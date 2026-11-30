@@ -200,6 +200,13 @@
 * **tracking:** capture consent-aware, first-touch Mailchimp campaign attribution and persist it with orders.
 * **warehouse:** add cache-only balance reads, changed-only writes, explicit clearing, partial-success bulk updates, and SKU-level warehouse results.
 
+## [0.2.388](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.387...Ekom-v0.2.388) (2026-11-30)
+
+
+### Bug Fixes
+
+* **currency:** redesign the Ekom Currency editor ([#1288](https://github.com/Vettvangur/Ekom/issues/1288)) ([741ce59](https://github.com/Vettvangur/Ekom/commit/741ce5909008cff333b07007e148c92af5402d08))
+
 ## [0.2.387](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.386...Ekom-v0.2.387) (2026-11-30)
 
 
