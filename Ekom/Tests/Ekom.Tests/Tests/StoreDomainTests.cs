@@ -16,6 +16,13 @@ using Xunit;
 
 namespace Ekom.Tests.Tests;
 
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class StoreDomainCollection
+{
+    public const string Name = "Store domain configuration";
+}
+
+[Collection(StoreDomainCollection.Name)]
 public class StoreDomainTests
 {
     [Theory]
