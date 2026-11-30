@@ -163,7 +163,7 @@ class UrlService : IUrlService
             }
         }
 
-        return urls.DistinctBy(x => (x.Domain, x.Url, x.Store)).ToList();
+        return urls.DistinctBy(x => (x.Domain, x.Url, x.Store, x.Culture)).ToList();
     }
 
     /// <summary>

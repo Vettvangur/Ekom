@@ -86,19 +86,40 @@ public class Store : NodeEntity, IStore
     {
         get
         {
-            if (!Properties.ContainsKey("cultures"))
+            var cultures = GetConfiguredCultureNames();
+            if (cultures.Count == 0)
             {
-                CultureInfo ci = new CultureInfo(Properties["culture"]);
-
-                ci = ci.TwoLetterISOLanguageName == "is" ? Configuration.IsCultureInfo : ci;
-
-                return new List<CultureInfoDto>() { CultureInfoDto.From(ci) };
+                cultures = Domains.Select(domain => domain.LanguageIsoCode)
+                    .Where(culture => !string.IsNullOrWhiteSpace(culture))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
             }
 
-            string cultures = Properties["cultures"];
+            if (cultures.Count == 0 && Properties.TryGetValue("culture", out var legacyCulture)
+                && !string.IsNullOrWhiteSpace(legacyCulture))
+            {
+                var info = new CultureInfo(legacyCulture);
+                return new List<CultureInfoDto>
+                {
+                    CultureInfoDto.From(info.TwoLetterISOLanguageName == "is" ? Configuration.IsCultureInfo : info),
+                };
+            }
 
-            return cultures.Split(["\r\n", "\n", "\r"], StringSplitOptions.None).Select(x => CultureInfoDto.From(new CultureInfo(x))).ToList();
+            return cultures.Select(culture => CultureInfoDto.From(new CultureInfo(culture))).ToList();
         }
+    }
+
+    private List<string> GetConfiguredCultureNames()
+    {
+        if (!Properties.TryGetValue("cultures", out var cultures) || string.IsNullOrWhiteSpace(cultures))
+        {
+            return new List<string>();
+        }
+
+        return cultures.Split(["\r\n", "\n", "\r"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(culture => new CultureInfo(culture).Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public virtual CurrencyModel Currency
@@ -238,24 +259,53 @@ public class Store : NodeEntity, IStore
             }
         }
 
-        if (storeDomainCache?.Cache.Any(x => x.Value.RootContentId == StoreRootNodeId) == true)
-        {
-            var defaultLanguageCode = umbracoService?.DefaultLanguage();
+        var configuredCultures = GetConfiguredCultureNames();
+        var rootDomains = storeDomainCache.Cache.Values
+            .Where(domain => domain.RootContentId == StoreRootNodeId)
+            .ToList();
+        var defaultLanguageCode = umbracoService.DefaultLanguage();
+        var domains = new List<UmbracoDomain>();
 
-            Domains = storeDomainCache.Cache
-                .Where(x => x.Value.RootContentId == StoreRootNodeId)
-                .Select(x => x.Value)
-                .OrderBy(x => !string.Equals(x.LanguageIsoCode, defaultLanguageCode, StringComparison.OrdinalIgnoreCase))
+        if (configuredCultures.Count == 0)
+        {
+            // Existing stores without Cultures retain the root node's configured languages.
+            domains.AddRange(rootDomains);
+            if (domains.Count == 0 && StoreRootNode != null)
+            {
+                configuredCultures.Add(defaultLanguageCode);
+            }
+        }
+
+        foreach (var culture in configuredCultures)
+        {
+            var matchingDomains = rootDomains
+                .Where(domain => string.Equals(domain.LanguageIsoCode, culture, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-        }
-        else
-        {
-            //TODO If not culture/domain is set then add default
-            //if (uCtx.HttpContext != null)
-            //{
-            //    Domains = Enumerable.Repeat(new Domain(uCtx.HttpContext.Request.Url?.Host, StoreRootNode), 1);
-            //}
 
+            if (matchingDomains.Count > 0)
+            {
+                domains.AddRange(matchingDomains);
+            }
+            else if (StoreRootNode != null)
+            {
+                // Supply URL context for a selected culture without a configured hostname.
+                var rootPath = nodeService.GetUrl(item.GetValue("storeRootNode"), culture);
+                if (string.IsNullOrWhiteSpace(rootPath) || rootPath == "#")
+                {
+                    rootPath = Url;
+                }
+
+                domains.Add(new UmbracoDomain(new Dictionary<string, string>
+                {
+                    ["DomainName"] = DomainHelper.GetDomainPrefix(rootPath).EnsureStartsAndEndsWithChar('/'),
+                    ["LanguageIsoCode"] = culture,
+                    ["RootContentId"] = StoreRootNodeId.ToString(CultureInfo.InvariantCulture),
+                }));
+            }
         }
+
+        Domains = domains
+            .OrderBy(domain => !string.Equals(domain.LanguageIsoCode, defaultLanguageCode, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 }

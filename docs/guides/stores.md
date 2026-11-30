@@ -60,6 +60,10 @@ For background work, do not call `SetStore` to create ambient state. Pass the al
 
 ## Cultures
 
+The store node's **Cultures** field is required and controls which languages get category and product URLs. Enter one culture code per line, for example `is-IS` and `en-US`. A root node can have more languages than the store; only domains matching the store's selected cultures are used. When a selected culture has no domain, Ekom uses the root node's URL path for that culture without requiring a hostname.
+
+For existing stores where **Cultures** is empty, Ekom uses the root node's configured domain cultures. If neither supplies a culture, it uses Umbraco's default language.
+
 `IStore.Cultures` is the complete culture list for the store. `IStore.Culture` is the effective culture for the current request:
 
 1. Ekom reads ASP.NET Core's `IRequestCultureFeature`.
