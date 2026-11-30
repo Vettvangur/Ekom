@@ -1277,6 +1277,7 @@ class EnsureNodesExist : IComponent
                                 new PropertyType(_shortStringHelper, multipleTextstringDt, "cultures")
                                 {
                                     Name = "Cultures",
+                                    Mandatory = true,
                                 },
                                 new PropertyType(_shortStringHelper, currencyDt, "currency")
                                 {
@@ -1509,6 +1510,7 @@ class EnsureNodesExist : IComponent
                 #endregion
             }
 
+            EnsureStoreCulturesRequired();
             EnsureDiscountPriceProperties();
             EnsureDisableDiscountsProperty();
             EnsureMigrationDataTypes();
@@ -1523,6 +1525,19 @@ class EnsureNodesExist : IComponent
         {
             _logger.LogError(ex, "Failed to Initialize EnsureNodesExist");
         }
+    }
+
+    private void EnsureStoreCulturesRequired()
+    {
+        var storeContentType = _contentTypeService.Get("ekmStore");
+        var cultures = storeContentType?.PropertyTypes.FirstOrDefault(property => property.Alias == "cultures");
+        if (storeContentType == null || cultures == null || cultures.Mandatory)
+        {
+            return;
+        }
+
+        cultures.Mandatory = true;
+        _contentTypeService.Save(storeContentType);
     }
 
     private EntityContainer EnsureDataTypeContainerExists()
