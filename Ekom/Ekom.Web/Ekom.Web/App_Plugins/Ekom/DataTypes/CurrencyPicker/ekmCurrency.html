@@ -1,22 +1,96 @@
-<div ng-controller="Ekom.Currency">
-  <table>
-    <tr>
-      <td valign="top">
-        <label for="currencyCulture">Currency Culture:</label><br />
-        <input type="text" name="currencyCulture" ng-model="currencyCulture" />
-      </td>
-      <td class="text-center" valign="top">
-        <label for="currencyFormat">Currency Format:</label><br />
-        <input type="text" name="currencyFormat" ng-model="currencyFormat" />
-      </td>
-      <td>
-        <button class="btn btn-success" ng-click="addCurrency()" style="margin-top: 24px;">Add</button>
-      </td>
-    </tr>
-  </table>
-  <br />
-  <label class="text-right" for="selectedCurrencies">Current Currencies:</label><br />
-  <select size="7" data-ng-options="item as combine(item) for item in currencies | orderBy:'Sort'" ng-model="currencySelected"></select>
-  <br />
-  <button class="btn btn-danger" ng-click="removeCurrency(currencySelected)">Remove</button>
+<div ng-controller="Ekom.Currency" class="ekom-currency-picker">
+  <style>
+    .ekom-currency-picker { display: grid; gap: 12px; max-width: 820px; color: #1b264f; }
+    .ekom-currency-picker p { margin: 0; }
+    .ekom-currency-picker label { margin: 0; }
+    .ekom-currency-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .ekom-currency-row { display: grid; grid-template-columns: auto minmax(120px, 1fr) 190px 110px auto; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid #d8d7d9; border-radius: 3px; background: #fff; }
+    .ekom-currency-code { min-width: 46px; padding: 4px 6px; border-radius: 3px; background: #f3f3f5; font-weight: 700; font-size: 13px; letter-spacing: 0.04em; text-align: center; }
+    .ekom-currency-name { min-width: 0; display: grid; gap: 2px; }
+    .ekom-currency-name strong { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+    .ekom-currency-name small, .ekom-currency-hint, .ekom-currency-empty { color: #515054; font-size: 12px; }
+    .ekom-currency-default { padding: 1px 7px; border-radius: 10px; background: #2bc37c; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; }
+    .ekom-currency-unknown { color: #d42054; }
+    .ekom-currency-format { display: grid; gap: 2px; font-size: 12px; color: #515054; }
+    .ekom-currency-format > span { display: grid; gap: 4px; }
+    .ekom-currency-preview { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+    .ekom-currency-preview small { display: block; font-weight: 400; color: #515054; font-size: 11px; }
+    .ekom-currency-actions { display: flex; gap: 2px; }
+    .ekom-currency-picker select, .ekom-currency-picker input[type='text'] { box-sizing: border-box; width: 100%; max-width: none; height: 32px; min-height: 32px; margin: 0; border: 1px solid #d8d7d9; border-radius: 3px; padding: 4px 8px; background: #fff; color: #1b264f; font: inherit; box-shadow: none; }
+    .ekom-currency-picker input.ekom-currency-custom { font-family: monospace; }
+    .ekom-currency-picker select:focus, .ekom-currency-picker input[type='text']:focus { outline: none; border-color: #3879ff; }
+    .ekom-currency-actions button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: #1b264f; cursor: pointer; }
+    .ekom-currency-actions button:hover:not(:disabled) { background: #e9e9eb; }
+    .ekom-currency-actions button.ekom-currency-remove:hover { color: #d42054; }
+    .ekom-currency-actions button:disabled { cursor: not-allowed; opacity: 0.45; }
+    .ekom-currency-actions svg { width: 16px; height: 16px; fill: currentColor; }
+    .ekom-currency-empty { padding: 12px; border: 1px dashed #d8d7d9; border-radius: 3px; }
+    .ekom-currency-add { position: relative; display: grid; gap: 4px; }
+    .ekom-currency-add label { font-weight: 600; }
+    .ekom-currency-results { position: absolute; z-index: 100; top: 100%; left: 0; right: 0; max-height: 280px; margin: 2px 0 0; padding: 4px; overflow-y: auto; list-style: none; border: 1px solid #d8d7d9; border-radius: 3px; background: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); }
+    .ekom-currency-results li { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 3px; cursor: pointer; }
+    .ekom-currency-results li.is-active { background: #e9e9eb; }
+    .ekom-currency-results li.is-added { cursor: default; opacity: 0.5; }
+    .ekom-currency-results li span.ekom-currency-result-name { flex: 1; min-width: 0; }
+    .ekom-currency-results li small { color: #515054; font-size: 12px; white-space: nowrap; }
+    .ekom-currency-results li.ekom-currency-none { cursor: default; color: #515054; }
+  </style>
+
+  <ul class="ekom-currency-list">
+    <li class="ekom-currency-empty" ng-if="rows.length === 0">
+      No currencies added yet. Until one is added, prices use the currency of the store's culture.
+    </li>
+    <li class="ekom-currency-row" ng-repeat="row in rows track by $index">
+      <span class="ekom-currency-code">{{row.info ? row.info.code : '?'}}</span>
+      <div class="ekom-currency-name">
+        <strong ng-if="row.info">
+          {{row.info.currencyName}}
+          <span class="ekom-currency-default" ng-if="$first" title="Used when the visitor has not chosen a currency and none matches the site language">Default</span>
+        </strong>
+        <strong ng-if="!row.info" class="ekom-currency-unknown">Unknown culture</strong>
+        <small><span ng-if="row.info">{{row.info.cultureName}} &middot; </span>{{row.item.currencyValue}}</small>
+      </div>
+      <label class="ekom-currency-format">
+        Decimals
+        <span>
+          <select ng-model="row.choice" ng-change="formatChanged(row)" ng-options="option.value as option.label for option in row.options" aria-label="Decimals for {{row.label}}"></select>
+          <input type="text" class="ekom-currency-custom" ng-if="row.isCustom" ng-model="row.customFormat" ng-change="customFormatChanged(row)" ng-model-options="{ debounce: 250 }" aria-label=".NET format string for {{row.label}}" autocomplete="off" spellcheck="false" />
+        </span>
+      </label>
+      <span class="ekom-currency-preview"><span ng-if="row.preview">{{row.preview}}<small>Example price</small></span></span>
+      <span class="ekom-currency-actions">
+        <button type="button" ng-click="move($index, -1)" ng-disabled="$first" title="Move up" aria-label="Move {{row.label}} up">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5 3 8.5l1.1 1.1L7.2 6.4V13h1.6V6.4l3.1 3.2L13 8.5z" /></svg>
+        </button>
+        <button type="button" ng-click="move($index, 1)" ng-disabled="$last" title="Move down" aria-label="Move {{row.label}} down">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5 3 7.5l1.1-1.1 3.1 3.2V3h1.6v6.6l3.1-3.2L13 7.5z" /></svg>
+        </button>
+        <button type="button" class="ekom-currency-remove" ng-click="removeCurrency($index)" title="Remove" aria-label="Remove {{row.label}}">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l.5 1H13v1.5H3V3h2.5zM4 5.5h8l-.6 8a1 1 0 0 1-1 .9H5.6a1 1 0 0 1-1-.9z" /></svg>
+        </button>
+      </span>
+    </li>
+  </ul>
+
+  <div class="ekom-currency-add">
+    <label for="ekomCurrencySearch">Add a currency</label>
+    <input id="ekomCurrencySearch" type="text" role="combobox" autocomplete="off" spellcheck="false"
+           aria-expanded="{{search.open}}" aria-controls="ekomCurrencyResults"
+           placeholder="Search by currency, country or culture, for example EUR, Iceland or da-DK"
+           ng-model="search.text" ng-focus="openResults()" ng-change="openResults()" ng-blur="closeResults()" ng-keydown="searchKeydown($event)" />
+    <ul id="ekomCurrencyResults" class="ekom-currency-results" role="listbox" ng-if="search.open">
+      <li class="ekom-currency-none" ng-if="search.results.length === 0">
+        No match. Try a currency code, a country, or a culture name such as fr-CH.
+      </li>
+      <li role="option" ng-repeat="result in search.results track by result.culture"
+          ng-class="{ 'is-active': $index === search.active && !isAdded(result.culture), 'is-added': isAdded(result.culture) }"
+          ng-mousedown="addCurrency(result, $event)">
+        <span class="ekom-currency-code">{{result.code}}</span>
+        <span class="ekom-currency-result-name">{{result.currencyName}}</span>
+        <small ng-if="isAdded(result.culture)">Added</small>
+        <small ng-if="!isAdded(result.culture)">{{result.cultureName}} &middot; {{result.culture}}</small>
+      </li>
+    </ul>
+    <p class="ekom-currency-hint">The country decides the currency and how prices are written. The first currency is the default.</p>
+  </div>
 </div>
