@@ -1333,6 +1333,7 @@ class EnsureNodesExist : IAsyncComponent
                                 new PropertyType(_shortStringHelper, multipleTextstringDt, "cultures")
                                 {
                                     Name = "Cultures",
+                                    Mandatory = true,
                                 },
                                 new PropertyType(_shortStringHelper, currencyDt, "currency")
                                 {
@@ -1566,6 +1567,7 @@ class EnsureNodesExist : IAsyncComponent
                 #endregion
             }
 
+            EnsureStoreCulturesRequired();
             EnsureDiscountPriceProperties();
             EnsureDisableDiscountsProperty();
             EnsureMigrationDataTypes();
@@ -1715,6 +1717,19 @@ class EnsureNodesExist : IAsyncComponent
         });
 
         SaveDataType(dataType);
+    }
+
+    private void EnsureStoreCulturesRequired()
+    {
+        var storeContentType = _contentTypeService.Get("ekmStore");
+        var cultures = storeContentType?.PropertyTypes.FirstOrDefault(property => property.Alias == "cultures");
+        if (storeContentType == null || cultures == null || cultures.Mandatory)
+        {
+            return;
+        }
+
+        cultures.Mandatory = true;
+        SaveContentType(storeContentType);
     }
 
     private void EnsureWarehouseDataTypeAndStoreProperty()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **urls:** use the store's Cultures to limit category and product URL languages, with relative URL fallbacks for cultures without hostnames. Empty Cultures falls back to the root node's domain cultures, then the default Umbraco language. Cultures is now required on new and existing store document types.
+
 * **cache:** retry the startup cache build after any failure, not only after a content change. A database timeout while the caches were filled at startup left the store empty, with every request failing on `No store found in cache`, until the caches were rebuilt from the backoffice. A site with no Ekom root or store yet is not retried.
 
 * **orders:** BREAKING: each of an order's three statuses has its own change event: `OrderEvents.OrderStatusChangedAsync`, `PaymentStatusChangedAsync` and `FulfillmentStatusChangedAsync`. Each is raised every time its status changes, after the change is stored, whatever changed it (a manager action, a recorded payment, checkout completion, or the legacy status set in code), with the order and the status before and after. The manager's **Trigger status events** switch and `ChangeOrderSettings.FireEvents = false` keep a change quiet, as before. They replace `OrderStatusChanging`, `OrderStatusChanged` and their async variants, which reported the legacy order status; `OrderStatusEventArgs` and `ChangeOrderSettings.FireOnOrderStatusChangingEvent` are removed. A handler can no longer change the requested status or keep the customer's order reference. Move handlers to the new events and the statuses in `Ekom.Models.Orders`.
