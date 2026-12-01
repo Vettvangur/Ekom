@@ -82,6 +82,7 @@ public class ImportService : IImportService
 
     public void FullSync(ImportData data, Guid? parentKey = null, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         _logger.LogInformation($"Full Sync running. ParentKey: {(parentKey.HasValue ? parentKey.Value.ToString() : "None")}, SyncUser: {syncUser}, Categories: {(data.Categories != null ?  (data.Categories.Count + data.Categories.SelectMany(x => x.SubCategories).Count()) : 0)} Products: {data.Products.Count}");
 
         BeginSync("Full Sync");
@@ -181,6 +182,7 @@ public class ImportService : IImportService
 
     public void MoveSync(ImportData data, Guid? parentKey = null, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         _logger.LogInformation($"Move Sync running. ParentKey: {(parentKey.HasValue ? parentKey.Value.ToString() : "None")}, SyncUser: {syncUser}, Categories: {(data.Categories != null ? (data.Categories.Count + data.Categories.SelectMany(x => x.SubCategories).Count()) : 0)} Products: {data.Products.Count}");
 
         BeginSync("Move Sync");
@@ -238,6 +240,7 @@ public class ImportService : IImportService
 
     public void CategorySync(ImportData data, Guid parentKey, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         BeginSync("Category Sync");
 
         try
@@ -331,6 +334,7 @@ public class ImportService : IImportService
 
     public void ProductSync(ImportProduct importProduct, Guid? parentKey, Guid mediaRootKey, int syncUser = -1, bool forceUpdate = false)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         _logger.LogInformation($"Product Sync running. SKU: {importProduct.SKU}, SyncUser: {syncUser}");
 
         using var backgroundScope = new BackgroundScope(_serverMessenger);
@@ -367,6 +371,7 @@ public class ImportService : IImportService
     }
     public void VariantGroupSync(ImportVariantGroup importVariantGroup, Guid parentKey, Guid mediaRootKey, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         _logger.LogInformation($"Variant Group Sync running. SKU: {importVariantGroup.Identifier}, SyncUser: {syncUser}");
 
         using var backgroundScope = new BackgroundScope(_serverMessenger);
@@ -393,6 +398,7 @@ public class ImportService : IImportService
     }
     public void VariantSync(ImportVariant importVariant, Guid parentKey, Guid mediaRootKey, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         _logger.LogInformation($"Variant Sync running. SKU: {importVariant.SKU}, SyncUser: {syncUser}");
 
         using var backgroundScope = new BackgroundScope(_serverMessenger);
@@ -419,6 +425,7 @@ public class ImportService : IImportService
     }
     public void ProductUpdateSync(ImportProduct importProduct, Guid? parentKey, Guid mediaRootKey, int syncUser = -1, bool forceUpdate = false)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         _logger.LogInformation($"Product Update Sync running. SKU: {importProduct.SKU}, SyncUser: {syncUser}");
 
         using var contextReference = _umbracoContextFactory.EnsureUmbracoContext();
@@ -451,6 +458,7 @@ public class ImportService : IImportService
     }
     public void VariantUpdateSync(ImportVariant importVariant, Guid? parentKey, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         ArgumentNullException.ThrowIfNull(importVariant);
 
         _logger.LogInformation($"Variant Update Sync running. SKU: {importVariant.SKU}, SyncUser: {syncUser}");
@@ -478,6 +486,7 @@ public class ImportService : IImportService
     }
     public void CategoryUpdateSync(ImportCategory importCategory, Guid? parentKey, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         ArgumentNullException.ThrowIfNull(importCategory);
 
         _logger.LogInformation($"Category Update Sync running. SKU: {importCategory.SKU}, SyncUser: {syncUser}");
@@ -508,6 +517,7 @@ public class ImportService : IImportService
 
     public void SyncProductMedia(string identifier, List<IImportMedia> medias, Guid mediaRootKey, ImportMediaTypes mediaType, ImportMediaContentTypes mediaContentType, bool replaceExisting, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         ArgumentException.ThrowIfNullOrEmpty(identifier);
         if (replaceExisting) ValidateReplacementMedia(medias);
 
@@ -531,6 +541,7 @@ public class ImportService : IImportService
 
     public void SyncVariantMedia(string identifier, List<IImportMedia> medias, Guid mediaRootKey, ImportMediaTypes mediaType, ImportMediaContentTypes mediaContentType, bool replaceExisting, int syncUser = -1)
     {
+        using var uiCultureScope = new ImportUiCultureScope();
         ArgumentException.ThrowIfNullOrEmpty(identifier);
         if (replaceExisting) ValidateReplacementMedia(medias);
 
