@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **import:** use a scoped `en-US` UI culture when background imports inherit an empty UI culture, preventing Umbraco localization warnings. Restore the caller's UI culture afterward; preserve existing UI cultures, product languages, numeric formatting, and process-wide defaults. Applies to Umbraco 13/17/18.
+
 * **backoffice:** redesign the Ekom Currency editor for Umbraco 13/17/18. Currencies are found by searching for a currency code, a country or a culture name instead of typing a culture and a format string, and each one is listed with its name, an example price, a decimals choice and controls to reorder or remove it. The first currency is marked as the default. The stored value is unchanged, and custom .NET format strings are kept and can still be edited.
 
 * **urls:** use the store's Cultures to limit category and product URL languages, with relative URL fallbacks for cultures without hostnames. Empty Cultures falls back to the root node's domain cultures, then the default Umbraco language. Cultures is now required on new and existing store document types.
