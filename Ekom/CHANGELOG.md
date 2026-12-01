@@ -202,6 +202,13 @@
 * **tracking:** capture consent-aware, first-touch Mailchimp campaign attribution and persist it with orders.
 * **warehouse:** add cache-only balance reads, changed-only writes, explicit clearing, partial-success bulk updates, and SKU-level warehouse results.
 
+## [0.2.389](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.388...Ekom-v0.2.389) (2026-12-01)
+
+
+### Bug Fixes
+
+* **import:** backport scoped UI culture fallback to 0.2 ([#1294](https://github.com/Vettvangur/Ekom/issues/1294)) ([934f094](https://github.com/Vettvangur/Ekom/commit/934f094113c771a1de36dc8d1d4d4527fb83d103))
+
 ## [0.2.388](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.387...Ekom-v0.2.388) (2026-11-30)
 
 
