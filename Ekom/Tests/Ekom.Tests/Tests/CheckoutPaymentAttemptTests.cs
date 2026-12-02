@@ -18,6 +18,77 @@ namespace Ekom.Tests.Tests;
 [Collection("Reservations")]
 public sealed class CheckoutPaymentAttemptTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConcurrentCallbackDoesNotWaitForReviewOrADifferentAttempt(bool requiresReview)
+    {
+        using var f = new Fixture();
+        var attempt = await f.SubmittedAsync();
+        using var db = f.Database.Factory.GetDatabase();
+        await db.GetTable<CheckoutPaymentOperationData>().Where(x => x.OrderId == f.OrderId)
+            .Set(x => x.Owner, "other-operation")
+            .Set(x => x.ReconciliationRequired, requiresReview).UpdateAsync();
+        var callbackAttempt = requiresReview ? attempt.AttemptId : Guid.NewGuid();
+        var completion = f.Service.CompleteAsync(f.OrderId, callbackAttempt,
+            () => throw new InvalidOperationException("Must not run fulfillment"));
+        await Assert.ThrowsAsync<CheckoutConflictException>(() => completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal("other-operation", (await db.GetTable<CheckoutPaymentOperationData>().SingleAsync()).Owner);
+    }
+
+    [Fact]
+    public async Task ConcurrentCallbacksWaitForCompletionAndRunFulfillmentOnce()
+    {
+        using var f = new Fixture();
+        var attempt = await f.SubmittedAsync();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var first = f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, async () =>
+        {
+            Interlocked.Increment(ref calls);
+            entered.SetResult();
+            await release.Task;
+        });
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // A separate service represents the competing request (or another server).
+        var second = f.NewService().CompleteAsync(f.OrderId, attempt.AttemptId, () =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.CompletedTask;
+        });
+        try
+        {
+            Assert.False(second.IsCompleted);
+        }
+        finally
+        {
+            release.SetResult();
+        }
+        Assert.True(await first.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(await second.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, calls);
+        using var db = f.Database.Factory.GetDatabase();
+        Assert.Null((await db.GetTable<CheckoutPaymentOperationData>().SingleAsync()).Owner);
+    }
+
+    [Fact]
+    public async Task CancellingConcurrentCallbackDoesNotReleaseTheActiveOwner()
+    {
+        using var f = new Fixture();
+        var attempt = await f.SubmittedAsync();
+        using var db = f.Database.Factory.GetDatabase();
+        await db.GetTable<CheckoutPaymentOperationData>().Where(x => x.OrderId == f.OrderId)
+            .Set(x => x.Owner, "active-callback").UpdateAsync();
+        using var cancellation = new CancellationTokenSource();
+        var waiting = f.Service.CompleteAsync(f.OrderId, attempt.AttemptId,
+            () => throw new InvalidOperationException("Must not run fulfillment"), cancellation.Token);
+        Assert.False(waiting.IsCompleted);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        Assert.Equal("active-callback", (await db.GetTable<CheckoutPaymentOperationData>().SingleAsync()).Owner);
+    }
+
     [Fact]
     public async Task SubmissionAlignsAllHoldsToOneDeadlineWithoutExtendingAnyHold()
     {
