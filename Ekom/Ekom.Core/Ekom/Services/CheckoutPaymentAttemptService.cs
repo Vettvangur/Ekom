@@ -495,7 +495,7 @@ internal sealed partial class CheckoutPaymentAttemptService
 
     public async Task<bool> CompleteAsync(Guid orderId, Guid? attemptId, Func<Task> complete, CancellationToken ct = default)
     {
-        await using var scope = await AcquireAsync(orderId, ct).ConfigureAwait(false);
+        await using var scope = await AcquireCompletionAsync(orderId, attemptId, ct).ConfigureAwait(false);
         using var activation = scope.Enter();
         // Internal offline completion can omit the return token only while it
         // carries the same checkout capability; external callbacks cannot do this.
@@ -632,6 +632,36 @@ internal sealed partial class CheckoutPaymentAttemptService
             throw Conflict("Release the current payment attempt under an edit operation before changing this order.",
                 active.State is CheckoutPaymentAttemptState.CompletionPending or CheckoutPaymentAttemptState.ReconciliationRequired
                     ? CheckoutConflictReason.PaymentReview : CheckoutConflictReason.Busy);
+    }
+
+    private async Task<CheckoutPaymentOperationScope> AcquireCompletionAsync(Guid orderId, Guid? attemptId, CancellationToken ct)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return await AcquireAsync(orderId, ct).ConfigureAwait(false);
+            }
+            catch (CheckoutConflictException ex) when (attemptId.HasValue &&
+                CheckoutPaymentOperationScope.Current?.OrderId != orderId &&
+                ex.Reason is CheckoutConflictReason.Busy or CheckoutConflictReason.PaymentReview or CheckoutConflictReason.Completed)
+            {
+                // A redirect and server callback can record the same payment concurrently.
+                // Only wait for the same attempt; never release another operation's owner,
+                // retry fulfillment itself, or hide a durable reconciliation requirement.
+                await using (var db = _factory.GetDatabase())
+                {
+                    var active = await ReadActiveAsync(db, orderId, ct).ConfigureAwait(false);
+                    if (active?.AttemptId != attemptId ||
+                        active.State is not (CheckoutPaymentAttemptState.Submitted or CheckoutPaymentAttemptState.CompletionPending or CheckoutPaymentAttemptState.Completed) ||
+                        await RequiresReconciliationAsync(db, orderId, ct).ConfigureAwait(false) ||
+                        started.Elapsed >= TimeSpan.FromSeconds(15))
+                        throw;
+                }
+                await Task.Delay(TimeSpan.FromMilliseconds(100), ct).ConfigureAwait(false);
+            }
+        }
     }
 
     private Task<CheckoutPaymentOperationScope> AcquireAsync(Guid orderId, CancellationToken ct)

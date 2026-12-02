@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **payments:** wait briefly for concurrent callbacks completing the same payment attempt, then reuse completed checkout state instead of reporting a transient ownership conflict. Reconciliation requirements, cancellation and bounded timeout remain enforced.
+
 * **import:** use a scoped `en-US` UI culture when background imports inherit an empty UI culture, preventing Umbraco localization warnings. Restore the caller's UI culture afterward; preserve existing UI cultures, product languages, numeric formatting, and process-wide defaults. Applies to Umbraco 13/17/18/19.
 
 * **backoffice:** redesign the Ekom Currency editor for Umbraco 13/17/18/19. Currencies are found by searching for a currency code, a country or a culture name instead of typing a culture and a format string, and each one is listed with its name, an example price, a decimals choice and controls to reorder or remove it. The first currency is marked as the default. The stored value is unchanged, and custom .NET format strings are kept and can still be edited.
