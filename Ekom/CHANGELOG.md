@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **backoffice:** prevent Tiptap block updates from replacing the Ekom language/store wrapper in Umbraco 17/18/19, which could leave rich-text tabs empty after upgrading.
+
 * **payments:** wait briefly for concurrent callbacks completing the same payment attempt, then reuse completed checkout state instead of reporting a transient ownership conflict. Reconciliation requirements, cancellation and bounded timeout remain enforced.
 
 * **import:** use a scoped `en-US` UI culture when background imports inherit an empty UI culture, preventing Umbraco localization warnings. Restore the caller's UI culture afterward; preserve existing UI cultures, product languages, numeric formatting, and process-wide defaults. Applies to Umbraco 13/17/18/19.

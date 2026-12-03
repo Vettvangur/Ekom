@@ -9,7 +9,21 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 const exports = {};
-const modules = { '@umbraco-cms/backoffice/lit-element': { UmbLitElement: class {} } };
+const modules = {
+  '@umbraco-cms/backoffice/lit-element': { UmbLitElement: class {} },
+  '@umbraco-cms/backoffice/context-api': { UmbContextProvider: class {
+    constructor(host, token, context) { this.context = context; }
+    hostConnected() {}
+    destroy() {}
+  } },
+  '@umbraco-cms/backoffice/observable-api': { UmbBasicState: class {
+    constructor(value) { this.current = value; }
+    getValue() { return this.current; }
+    setValue(value) { this.current = value; }
+    asObservable() { return this; }
+    destroy() {}
+  } },
+};
 runInNewContext(compiled, {
   exports,
   structuredClone,
@@ -162,4 +176,37 @@ test('legacy toggle values load as booleans and save back as "0"/"1"', () => {
   element.onWrappedEditorChange({ stopPropagation() {} });
   assert.equal(element.value.values['is-IS'], '0');
   assert.equal(createEditor('0', 'Umbraco.TextBox').editor.value, '0');
+});
+
+// RTE block-manager writes bypass the editor's change event, even on connection.
+test('Tiptap context updates preserve the language wrapper without dirtying it on load', () => {
+  const english = { markup: '<p>Colombia Aguadas</p>', blocks: { layout: { undefined: [] }, contentData: [], settingsData: [] } };
+  const finnish = { markup: '<p>Master Origins Colombia</p>', blocks: english.blocks };
+  const element = createEditor(undefined);
+  element.currentTab = { value: 'en-US' };
+  element.value = JSON.stringify({ values: { 'en-US': english, 'fi-FI': finnish }, dtdGuid: 'd90d07f1-c155-47f7-a353-9c3e5c8bfd88', type: 'Language' });
+  let writes = 0;
+  element.propertyContext = { setValue(value) { writes++; element.value = value; } };
+  element.editorContainer = {};
+  element.emitChange = () => element.propertyContext.setValue(element.value);
+  element.emitTitleChanged = () => {};
+  element.provideWrappedRichTextContext(element.editor);
+  const context = element.wrappedContextProvider.context;
+  const normalized = { markup: english.markup, blocks: { layout: {}, contentData: [], settingsData: [], expose: [] } };
+  context.setValue(normalized);
+  assert.equal(writes, 0);
+  assert.equal(element.value.values['en-US'].markup, english.markup);
+  const updated = { ...normalized, markup: '<p>Updated Colombia</p>', blocks: { ...normalized.blocks, contentData: [{ key: 'block-key' }] } };
+  context.setValue(updated);
+  assert.equal(writes, 1);
+  assert.equal(element.value.type, 'Language');
+  assert.equal(element.value.dtdGuid, 'd90d07f1-c155-47f7-a353-9c3e5c8bfd88');
+  assert.equal(JSON.stringify(element.value.values['fi-FI']), JSON.stringify(finnish));
+  assert.equal(JSON.stringify(element.value.values['en-US']), JSON.stringify(updated));
+  assert.equal(context.getValue().markup, updated.markup);
+  element.currentTab = { value: 'fi-FI' };
+  element.syncCurrentEditorValue();
+  assert.equal(element.editor.value.markup, finnish.markup);
+  context.setValue({ markup: '<p>Late English update</p>' });
+  assert.equal(writes, 1, 'a stale editor cannot write into a different tab');
 });

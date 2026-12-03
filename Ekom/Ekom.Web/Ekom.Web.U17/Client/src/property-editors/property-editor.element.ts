@@ -1,3 +1,5 @@
+import { UmbContextProvider } from '@umbraco-cms/backoffice/context-api';
+import { UmbBasicState } from '@umbraco-cms/backoffice/observable-api';
 import { UmbChangeEvent } from '@umbraco-cms/backoffice/event';
 import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document';
 import { createExtensionElement } from '@umbraco-cms/backoffice/extension-api';
@@ -73,6 +75,8 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
   mandatoryMessage?: string;
 
   private editor?: UmbPropertyEditorUiElement;
+  private wrappedContextProvider?: UmbContextProvider;
+  private wrappedValueState?: UmbBasicState<unknown>;
   private editorContainer?: HTMLDivElement;
   private status?: HTMLDivElement;
   private tabsContainer?: HTMLDivElement;
@@ -177,6 +181,10 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
   override destroy(): void {
     window.removeEventListener(titleChangedEventName, this.onTitleChanged);
     window.removeEventListener(tabChangedEventName, this.onTabChanged);
+    this.wrappedContextProvider?.destroy();
+    this.wrappedValueState?.destroy();
+    this.wrappedContextProvider = undefined;
+    this.wrappedValueState = undefined;
     this.editor?.destroy?.();
   }
 
@@ -272,6 +280,10 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
       throw new Error(`Could not find property editor UI "${propertyEditorUiAlias}".`);
     }
 
+    this.wrappedContextProvider?.destroy();
+    this.wrappedValueState?.destroy();
+    this.wrappedContextProvider = undefined;
+    this.wrappedValueState = undefined;
     this.editor?.destroy?.();
     this.editorContainer.replaceChildren();
 
@@ -296,8 +308,60 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
     editor.addEventListener('property-value-change', event => this.onWrappedEditorChange(event));
 
     this.editor = editor;
+    this.provideWrappedRichTextContext(editor);
     this.editorContainer.append(editor);
     this.tryAutofillFromNodeName(this.propertyDatasetContext?.getName());
+  }
+
+  private provideWrappedRichTextContext(editor: UmbPropertyEditorUiElement): void {
+    const parent = this.propertyContext;
+    const alias = this.wrappedDataType?.propertyEditorAlias;
+    if (parent == null || this.editorContainer == null || (alias !== 'Umbraco.RichText' && alias !== 'Umbraco.TinyMCE')) {
+      return;
+    }
+
+    const state = new UmbBasicState<unknown>(editor.value);
+    this.wrappedValueState = state;
+    const tab = this.currentTab?.value;
+    // RTE block updates call context.setValue directly, bypassing the editor's change event.
+    // Keep the parent context for metadata, but scope all value access to this editor.
+    const context = new Proxy(parent as UmbPropertyContext<unknown>, {
+      get: (target, key) => {
+        if (key === 'value') return state.asObservable();
+        if (key === 'getValue') return () => state.getValue();
+        if (key === 'setValue') return (value: unknown) => {
+          if (this.editor !== editor || this.currentTab?.value !== tab) return;
+          const previous = state.getValue();
+          state.setValue(value);
+          // Umbraco normalizes empty block metadata when connecting. That is not an edit.
+          if (this.richTextEquals(previous, value)) return;
+          this.storeWrappedEditorValue(value);
+        };
+        const member = Reflect.get(target, key, target);
+        return typeof member === 'function' ? member.bind(target) : member;
+      },
+    });
+    this.wrappedContextProvider = new UmbContextProvider(this.editorContainer, UMB_PROPERTY_CONTEXT, context);
+    this.wrappedContextProvider.hostConnected();
+  }
+
+  private richTextEquals(left: unknown, right: unknown): boolean {
+    const normalize = (value: unknown): unknown => {
+      if (value == null || typeof value !== 'object' || !('markup' in value)) return value;
+      const blocks = ('blocks' in value ? value.blocks : undefined) as Record<string, unknown> | undefined;
+      const layout = blocks?.layout as Record<string, unknown[]> | undefined;
+      return {
+        ...value,
+        blocks: {
+          ...blocks,
+          layout: Object.fromEntries(Object.entries(layout ?? {}).filter(([, entries]) => entries.length > 0)),
+          contentData: blocks?.contentData ?? [],
+          settingsData: blocks?.settingsData ?? [],
+          expose: blocks?.expose ?? [],
+        },
+      };
+    };
+    return JSON.stringify(normalize(left)) === JSON.stringify(normalize(right));
   }
 
   private onWrappedEditorChange(event: Event): void {
@@ -306,6 +370,13 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
     if (this.currentTab == null || this.editor == null) {
       return;
     }
+
+    this.storeWrappedEditorValue(this.editor.value);
+  }
+
+  private storeWrappedEditorValue(value: unknown): void {
+    if (this.currentTab == null) return;
+    this.wrappedValueState?.setValue(value);
 
     if (this.propertyAlias === 'slug') {
       this.manuallyEditedSlugTabs.add(this.currentTab.value);
@@ -320,7 +391,7 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
       values: {
         ...defaults,
         ...this.internalValue.values,
-        [this.currentTab.value]: this.toStoredValue(this.editor.value),
+        [this.currentTab.value]: this.toStoredValue(value),
       },
     };
     this.unwrappedValue = undefined;
@@ -528,6 +599,7 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
     }
 
     this.editor.value = this.getCurrentEditorValue();
+    this.wrappedValueState?.setValue(this.editor.value);
   }
 
   private setTabValue(tab: string, value: string): void {
