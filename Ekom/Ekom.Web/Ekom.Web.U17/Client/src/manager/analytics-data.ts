@@ -9,9 +9,15 @@ const day = 86400000;
 export const dateString = (date: Date): string => date.toISOString().slice(0, 10);
 export const parseDate = (value: string): Date => new Date(`${value}T00:00:00Z`);
 export function previousPeriod(start: string, end: string): { dateFrom: string; dateTo: string } {
-  const first = parseDate(start), last = parseDate(end);
-  const days = Math.round((last.getTime() - first.getTime()) / day) + 1;
-  return { dateFrom: dateString(new Date(first.getTime() - days * day)), dateTo: dateString(new Date(first.getTime() - day)) };
+  const lastYear = (value: string): string => {
+    const date = parseDate(value);
+    const month = date.getUTCMonth();
+    date.setUTCFullYear(date.getUTCFullYear() - 1);
+    // February 29 compares with February 28 when last year was not a leap year.
+    if (date.getUTCMonth() !== month) date.setUTCDate(0);
+    return dateString(date);
+  };
+  return { dateFrom: lastYear(start), dateTo: lastYear(end) };
 }
 export function presetRange(preset: string, now = new Date()): { dateFrom: string; dateTo: string } {
   const end = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
@@ -34,9 +40,10 @@ export function matchingPreset(dateFrom: string, dateTo: string, preferred?: str
 export function groupAnalytics(data: ChartData, previous: ChartData | undefined, grouping: string): AnalyticsBucket[] {
   const result: AnalyticsBucket[] = [];
   const points = data.ordersChart.points;
+  const previousAmounts = new Map(previous?.revenueChart.points.map(point => [point.x, Number(point.y || 0)]));
+  const previousOrderCounts = new Map(previous?.ordersChart.points.map(point => [point.x, Number(point.y || 0)]));
   let index = 0;
   while (index < points.length) {
-    const startIndex = index;
     const start = points[index].x!;
     const boundary = parseDate(start);
     if (grouping === 'month') { boundary.setUTCDate(1); boundary.setUTCMonth(boundary.getUTCMonth() + 1); }
@@ -46,12 +53,20 @@ export function groupAnalytics(data: ChartData, previous: ChartData | undefined,
     do {
       amount += Number(data.revenueChart.points[index]?.y || 0);
       orders += Number(points[index].y || 0);
-      previousAmount += Number(previous?.revenueChart.points[index]?.y || 0);
-      previousOrders += Number(previous?.ordersChart.points[index]?.y || 0);
       index++;
     } while (index < points.length && parseDate(points[index].x!).getTime() < boundary.getTime());
-    result.push({ start, end: points[index - 1].x!, amount, orders, average: orders ? amount / orders : null,
-      ...(previous ? { previousStart: previous.ordersChart.points[startIndex]?.x, previousEnd: previous.ordersChart.points[index - 1]?.x,
+    const end = points[index - 1].x!;
+    const comparison = previousPeriod(start, end);
+    if (previous) {
+      // Match calendar dates, not array positions: leap years have different day counts.
+      for (let date = parseDate(comparison.dateFrom).getTime(); date <= parseDate(comparison.dateTo).getTime(); date += day) {
+        const key = dateString(new Date(date));
+        previousAmount += previousAmounts.get(key) || 0;
+        previousOrders += previousOrderCounts.get(key) || 0;
+      }
+    }
+    result.push({ start, end, amount, orders, average: orders ? amount / orders : null,
+      ...(previous ? { previousStart: comparison.dateFrom, previousEnd: comparison.dateTo,
         previousAmount, previousOrders, previousAverage: previousOrders ? previousAmount / previousOrders : null } : {}),
     });
   }

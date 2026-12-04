@@ -14,19 +14,19 @@ function chart(start, amounts, orders) {
  return {revenueChart:{points:points(amounts)},ordersChart:{points:points(orders)},avarageChart:{points:[]}};
 }
 test('comparison and presets cross leap day and year boundaries',()=>{
- assert.equal(data.previousPeriod('2024-03-01','2024-03-02').dateFrom,'2024-02-28');
- assert.equal(data.previousPeriod('2024-01-01','2024-01-07').dateTo,'2023-12-31');
+ assert.equal(data.previousPeriod('2024-03-01','2024-03-02').dateFrom,'2023-03-01');
+ assert.equal(data.previousPeriod('2024-01-01','2024-01-07').dateTo,'2023-01-07');
  assert.equal(data.presetRange('7',new Date(2026,0,3)).dateFrom,'2025-12-28');
  assert.equal(data.presetRange('year',new Date(2026,10,8)).dateFrom,'2026-01-01');
 });
 test('calendar groups are clipped and averages are weighted by orders',()=>{
  const current=chart('2026-01-31',[100,900,0],[1,3,0]);
- const previous=chart('2026-01-28',[10,20,0],[1,1,0]);
+ const previous=chart('2025-01-31',[10,20,0],[1,1,0]);
  const months=data.groupAnalytics(current,previous,'month');
  assert.equal(months.length,2);
  assert.equal(months[1].end,'2026-02-02');
  assert.equal(months[1].average,300);
- assert.equal(months[1].previousStart,'2026-01-29');
+ assert.equal(months[1].previousStart,'2025-02-01');
  assert.equal(data.analyticsSummary(current).average,250);
  const weeks=data.groupAnalytics(current,previous,'week');
  assert.equal(weeks[0].end,'2026-02-01');
@@ -154,4 +154,42 @@ test('rendered preset selection survives rerenders and follows changed shared da
  Object.assign(shared.managerState.filters,{dateFrom:'2020-02-03',dateTo:'2020-02-05'});
  render();
  assert.doesNotMatch(instance.innerHTML,/<option value="(?:today|7|30|month|year)" selected>/);
+});
+
+test('year to date compares the screenshot date with the same date last year', () => {
+ const range=data.previousPeriod('2026-01-01','2026-12-04');
+ assert.equal(range.dateFrom,'2025-01-01');
+ assert.equal(range.dateTo,'2025-12-04');
+ const [bucket]=data.groupAnalytics(chart('2026-10-26',[100],[1]),chart('2025-10-26',[40],[2]),'day');
+ assert.equal(bucket.previousStart,'2025-10-26');
+ assert.equal(bucket.previousAmount,40);
+ assert.equal(bucket.previousOrders,2);
+});
+
+test('daily comparisons stay aligned after leap days in either year', () => {
+ const current=chart('2025-02-28',[1,2],[1,1]);
+ const previous=chart('2024-02-28',[10,20,30],[1,2,3]);
+ const buckets=data.groupAnalytics(current,previous,'day');
+ assert.equal(buckets[1].previousStart,'2024-03-01');
+ assert.equal(buckets[1].previousAmount,30);
+ // Use the matching prior year, including the February 29 fallback.
+ const prior=chart('2023-02-28',[40,50],[4,5]);
+ const leap=data.groupAnalytics(previous,prior,'day');
+ assert.equal(leap[1].previousStart,'2023-02-28');
+ assert.equal(leap[1].previousAmount,40);
+ assert.equal(leap[2].previousStart,'2023-03-01');
+ assert.equal(leap[2].previousAmount,50);
+});
+
+test('grouped comparisons sum the matching date range without duplicating February 28', () => {
+ const current=chart('2024-02-28',[100,200,300],[1,2,3]);
+ const previous=chart('2023-02-28',[10,20],[1,2]);
+ const months=data.groupAnalytics(current,previous,'month');
+ assert.equal(months[0].previousAmount,10);
+ assert.equal(months[1].previousAmount,20);
+ const [week]=data.groupAnalytics(current,previous,'week');
+ assert.equal(week.previousStart,'2023-02-28');
+ assert.equal(week.previousEnd,'2023-03-01');
+ assert.equal(week.previousAmount,30);
+ assert.equal(week.previousAverage,10);
 });

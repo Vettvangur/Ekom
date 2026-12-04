@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **analytics:** compare with the same calendar dates last year instead of shifting by the selected range length. Align chart, table and CSV comparisons by date, including leap years; February 29 falls back to February 28.
+
 * **backoffice:** prevent Tiptap block updates from replacing the Ekom language/store wrapper in Umbraco 17/18/19, which could leave rich-text tabs empty after upgrading.
 
 * **payments:** wait briefly for concurrent callbacks completing the same payment attempt, then reuse completed checkout state instead of reporting a transient ownership conflict. Reconciliation requirements, cancellation and bounded timeout remain enforced.
