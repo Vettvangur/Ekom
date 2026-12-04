@@ -2,7 +2,7 @@
 
 [Ekom docs](README.md) / [Manager](manager/README.md) / Analytics
 
-The **Analytics** view in Ekom Manager shows how a store sells over time: order amount, number of orders and average order value, how many buyers are new or returning, on which weekdays and hours orders are placed, and which products sell most. Use it to follow sales for a period and compare it with the period before.
+The **Analytics** view in Ekom Manager shows how a store sells over time: order amount, number of orders and average order value, how many buyers are new or returning, on which weekdays and hours orders are placed, and which products sell most. Use it to follow sales for a period and compare it with the same dates last year.
 
 **Who this page is for:** staff who read the figures. The last parts, [Endpoints](#endpoints) and [Query cost](#query-cost), are for developers.
 
@@ -24,7 +24,7 @@ Analytics uses the same store, currency, date range and status filters as Orders
 - **Date range**: includes the first and the last day, and is matched against the date each order was created.
 - **Order**, **Payment** and **Fulfillment**: the status filters at the top. With no status chosen, the figures include Open, Closed and **Cancelled** orders. Drafts are left out unless you select them. To leave Cancelled orders out, select Open and Closed in the **Order** filter.
 
-**Compare to previous period** adds the same number of days immediately before the selected range. For example, 1 to 31 March is compared with 29 January to 28 February in a year where February has 28 days. Changes are shown as a percentage, and for the returning customer rate in percentage points.
+**Compare to same dates last year** compares the selected range with the same calendar dates one year earlier. For example, 1 January to 4 December 2026 is compared with 1 January to 4 December 2025, and 26 October is paired with 26 October. February 29 falls back to February 28 when the previous year has no leap day. Weekly and monthly buckets sum their matching date ranges from last year. Changes are shown as a percentage, and for the returning customer rate in percentage points.
 
 The **Polling** menu reloads the figures every 2, 5, 10, 20 or 30 seconds. It is off when you open the view.
 
