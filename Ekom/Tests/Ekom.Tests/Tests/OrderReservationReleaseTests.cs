@@ -239,7 +239,7 @@ public sealed class OrderReservationReleaseTests
     }
 
     [Fact]
-    public async Task MetadataUpdateAllowsVerifiedCompletionRetryWithoutRewritingFrozenSnapshot()
+    public async Task MetadataUpdateDoesNotAuthorizeReplayingPartialCompletion()
     {
         using var fixture = new Fixture();
         await fixture.PrepareAsync(reserveStock: false);
@@ -250,15 +250,15 @@ public sealed class OrderReservationReleaseTests
         await fixture.UpdateMetadataAsync();
         var completed = false;
 
-        Assert.True(await fixture.Attempts.CompleteAsync(fixture.Order.UniqueId, fixture.AttemptId, () =>
+        Assert.False(await fixture.Attempts.CompleteAsync(fixture.Order.UniqueId, fixture.AttemptId, () =>
         {
             completed = true;
             return Task.CompletedTask;
         }));
 
-        Assert.True(completed);
+        Assert.False(completed);
         var retried = await fixture.AttemptAsync();
-        Assert.Equal(CheckoutPaymentAttemptState.Completed, retried.State);
+        Assert.Equal(CheckoutPaymentAttemptState.CompletionPending, retried.State);
         Assert.Equal(frozen.SubmittedOrderInfo, retried.SubmittedOrderInfo);
         Assert.Equal(frozen.SubmittedOrderData, retried.SubmittedOrderData);
     }

@@ -186,6 +186,7 @@ class EkomStartup : IComponent
             _factory.GetRequiredService<EkomCacheInitializer>().Initialize(false);
 
             Payments.Events.SuccessAsync += CompleteCheckoutAsync;
+            Payments.Events.CheckoutCompletionAsync += RetryCheckoutCompletionAsync;
 
             _logger.LogInformation("Ekom Started");
         }
@@ -193,6 +194,19 @@ class EkomStartup : IComponent
         {
             _logger.LogError(ex, "Ekom startup failed");
         }
+    }
+
+    private async Task RetryCheckoutCompletionAsync(object sender, SuccessEventArgs args)
+    {
+        var settings = args.OrderStatus.EkomPaymentSettings;
+        if (!settings.OrderCustomData.TryGetValue("ekomOrderUniqueId", out var value) || !Guid.TryParse(value, out var orderId))
+            throw new InvalidOperationException("Payment has no Ekom order reference for checkout completion.");
+        var checkout = _factory.GetRequiredService<CheckoutService>();
+        var attempts = _factory.GetRequiredService<CheckoutPaymentAttemptService>();
+        Guid? attemptId = settings.OrderCustomData.TryGetValue("ekomPaymentAttemptId", out var token)
+            && Guid.TryParse(token, out var parsed) ? parsed : null;
+        await attempts.CompleteAsync(orderId, attemptId, () => checkout.CompleteAsync(orderId), CancellationToken.None)
+            .ConfigureAwait(false);
     }
 
     private async Task CompleteCheckoutAsync(object sender, SuccessEventArgs args)
@@ -209,6 +223,8 @@ class EkomStartup : IComponent
                     string.IsNullOrWhiteSpace(settings.PaymentProviderName)
                         ? settings.PaymentProviderKey.ToString()
                         : settings.PaymentProviderName).ConfigureAwait(false);
+
+                if (args.CompletionHandledSeparately) return;
 
                 var checkoutSvc = _factory.GetRequiredService<CheckoutService>();
                 var attempts = _factory.GetService<CheckoutPaymentAttemptService>();
@@ -230,5 +246,6 @@ class EkomStartup : IComponent
     public void Terminate()
     {
         Payments.Events.SuccessAsync -= CompleteCheckoutAsync;
+        Payments.Events.CheckoutCompletionAsync -= RetryCheckoutCompletionAsync;
     }
 }

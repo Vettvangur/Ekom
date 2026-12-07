@@ -197,8 +197,8 @@
       },
       "Ekom.Payments.Core": {
         "type": "Transitive",
-        "resolved": "0.2.83",
-        "contentHash": "6c0cHIcQmLBsDIGfOoiKYgZJQ/tEWw37dtB20HyfwesSaS4fhUB6aHlZEmUXKYpHbxyCU1tg0Au+qaI41+Q9xw==",
+        "resolved": "0.2.100-checkout-retry.1",
+        "contentHash": "Fm9izhfMMf5+oD948QcJjtePwXEkzilAOH2fL58kvMmmKJ5cWeDlp98Nv2SeTB1CZ58xgO0QzIPyo3Zt0CEUQg==",
         "dependencies": {
           "Azure.Core": "1.51.0",
           "Azure.Identity": "1.17.1",
@@ -810,10 +810,10 @@
       },
       "Microsoft.Extensions.Logging.Abstractions": {
         "type": "Transitive",
-        "resolved": "10.0.2",
-        "contentHash": "RZkez/JjpnO+MZ6efKkSynN6ZztLpw3WbxNzjLCPBd97wWj1S9ZYPWi0nmT4kWBRa6atHsdM1ydGkUr8GudyDQ==",
+        "resolved": "10.0.0",
+        "contentHash": "FU/IfjDfwaMuKr414SSQNTIti/69bHEMb+QKrskRb26oVqpx3lNFXMjs/RC9ZUuhBhcwDM2BwOgoMw+PZ+beqQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.2"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "Microsoft.Extensions.Logging.Configuration": {
@@ -1707,7 +1707,7 @@
       "ekom.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "Ekom.Core": "[0.2.270, )"
+          "Ekom.Core": "[0.2.389, )"
         }
       },
       "ekom.common": {
@@ -1722,8 +1722,8 @@
         "dependencies": {
           "Azure.Identity": "[1.17.1, )",
           "CommonServiceLocator": "[2.0.7, )",
-          "Ekom.Common": "[0.2.270, )",
-          "Ekom.Payments.Core": "[0.2.83, )",
+          "Ekom.Common": "[0.2.389, )",
+          "Ekom.Payments.Core": "[0.2.100-checkout-retry.1, )",
           "Microsoft.AspNetCore.Mvc.NewtonsoftJson": "[8.0.11, )",
           "Microsoft.Data.SqlClient": "[6.1.2, )",
           "Microsoft.Data.Sqlite": "[8.0.11, )",
@@ -1735,7 +1735,7 @@
       "ekom.u17": {
         "type": "Project",
         "dependencies": {
-          "Ekom.AspNetCore": "[0.2.270, )",
+          "Ekom.AspNetCore": "[0.2.389, )",
           "Ekom.Payments.U17": "[0.2.83, )",
           "Umbraco.Cms.Api.Common": "[17.0.0, 18.0.0)",
           "Umbraco.Cms.Core": "[17.0.0, 18.0.0)",
@@ -1926,8 +1926,8 @@
       },
       "Ekom.Payments.Core": {
         "type": "Transitive",
-        "resolved": "0.2.83",
-        "contentHash": "6c0cHIcQmLBsDIGfOoiKYgZJQ/tEWw37dtB20HyfwesSaS4fhUB6aHlZEmUXKYpHbxyCU1tg0Au+qaI41+Q9xw==",
+        "resolved": "0.2.100-checkout-retry.1",
+        "contentHash": "Fm9izhfMMf5+oD948QcJjtePwXEkzilAOH2fL58kvMmmKJ5cWeDlp98Nv2SeTB1CZ58xgO0QzIPyo3Zt0CEUQg==",
         "dependencies": {
           "Azure.Core": "1.51.0",
           "Azure.Identity": "1.17.1",
@@ -3609,7 +3609,7 @@
       "ekom.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "Ekom.Core": "[0.2.270, )"
+          "Ekom.Core": "[0.2.389, )"
         }
       },
       "ekom.common": {
@@ -3624,8 +3624,8 @@
         "dependencies": {
           "Azure.Identity": "[1.17.1, )",
           "CommonServiceLocator": "[2.0.7, )",
-          "Ekom.Common": "[0.2.270, )",
-          "Ekom.Payments.Core": "[0.2.83, )",
+          "Ekom.Common": "[0.2.389, )",
+          "Ekom.Payments.Core": "[0.2.100-checkout-retry.1, )",
           "Microsoft.AspNetCore.Mvc.NewtonsoftJson": "[8.0.11, )",
           "Microsoft.Data.SqlClient": "[6.1.2, )",
           "Microsoft.Data.Sqlite": "[8.0.11, )",
@@ -3639,7 +3639,7 @@
       "ekom.u10": {
         "type": "Project",
         "dependencies": {
-          "Ekom.AspNetCore": "[0.2.270, )",
+          "Ekom.AspNetCore": "[0.2.389, )",
           "Ekom.Payments.U10": "[0.2.83, )",
           "Umbraco.Cms.Api.Common": "[13.13.0, )",
           "Umbraco.Cms.Core": "[13.13.0, )",

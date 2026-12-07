@@ -485,6 +485,29 @@ internal sealed partial class CheckoutPaymentAttemptService
 
     public async Task<bool> CompleteAsync(Guid orderId, Guid? attemptId, Func<Task> complete, CancellationToken ct = default)
     {
+        try
+        {
+            return await CompleteCoreAsync(orderId, attemptId, complete, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // Acquisition can fail before the completion/reconciliation paths run.
+            // Record the failure independently without changing another operation's
+            // ownership or turning a temporary conflict into manual reconciliation.
+            var reason = ex is CheckoutConflictException conflict ? conflict.Reason.ToString() : ex.GetType().Name;
+            _logger.LogError(ex, "Payment accepted but checkout completion failed. OrderId: {OrderId}; AttemptId: {AttemptId}", orderId, attemptId);
+            var guidance = ex is CheckoutConflictException { Reason: CheckoutConflictReason.Busy }
+                ? "Retry the verified payment callback after the current operation finishes."
+                : "Check the payment and completion state before recovery; partially completed orders require reconciliation.";
+            await LogAsync(orderId,
+                $"Payment accepted but checkout completion failed; attempt={attemptId}; reason={reason}. {guidance}",
+                OrderActivityLogType.Alert).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<bool> CompleteCoreAsync(Guid orderId, Guid? attemptId, Func<Task> complete, CancellationToken ct)
+    {
         await using var scope = await AcquireAsync(orderId, ct).ConfigureAwait(false);
         using var activation = scope.Enter();
         // Internal offline completion can omit the return token only while it
@@ -532,6 +555,13 @@ internal sealed partial class CheckoutPaymentAttemptService
             }
         }
         if (active.AttemptId == attemptId && active.State == CheckoutPaymentAttemptState.Completed) return true;
+        if (active.State == CheckoutPaymentAttemptState.CompletionPending)
+        {
+            // Fulfillment may have produced external effects before a failure or restart.
+            // A callback can retry lock acquisition, but must never replay that work.
+            await ReconciliationAsync(orderId, attemptId, "Checkout completion already started; inspect partial fulfillment before recovery", false).ConfigureAwait(false);
+            return false;
+        }
         // A customer who went back from the payment page, changed their details and then paid on the
         // old page has paid for the frozen purchase. When nothing else differs, the order is completed
         // with the details it was paid with, and the newer details are noted on the order.
@@ -590,9 +620,9 @@ internal sealed partial class CheckoutPaymentAttemptService
         }
         catch
         {
-            // CompletionPending is durable and blocks release/edit/retry. The same
-            // verified payment callback may retry idempotent completion.
-            await ReconciliationAsync(orderId, attemptId, "Paid completion failed; retry verified completion or reconcile", false).ConfigureAwait(false);
+            // Keep the durable CompletionPending marker even if recording the review fails.
+            // A later verified callback must not repeat partially performed fulfillment.
+            await ReconciliationAsync(orderId, attemptId, "Paid completion failed after fulfillment started; manual reconciliation required", false).ConfigureAwait(false);
             throw;
         }
     }
@@ -1177,8 +1207,8 @@ internal sealed partial class CheckoutPaymentAttemptService
             if (attemptId is Guid id)
             {
                 // Never mark the current/newer attempt when a historical token
-                // arrives. CompletionPending remains retriable by the verified
-                // matching callback, and completed receipts remain terminal.
+                // arrives. CompletionPending remains a durable partial-completion guard,
+                // and completed receipts remain terminal.
                 await db.GetTable<CheckoutPaymentAttemptData>()
                     .Where(x => x.OrderId == orderId && x.AttemptId == id &&
                         x.State != CheckoutPaymentAttemptState.Completed && x.State != CheckoutPaymentAttemptState.CompletionPending)

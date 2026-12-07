@@ -21,9 +21,9 @@
       },
       "Ekom.Payments.Core": {
         "type": "Direct",
-        "requested": "[0.2.83, )",
-        "resolved": "0.2.83",
-        "contentHash": "6c0cHIcQmLBsDIGfOoiKYgZJQ/tEWw37dtB20HyfwesSaS4fhUB6aHlZEmUXKYpHbxyCU1tg0Au+qaI41+Q9xw==",
+        "requested": "[0.2.100-checkout-retry.1, )",
+        "resolved": "0.2.100-checkout-retry.1",
+        "contentHash": "Fm9izhfMMf5+oD948QcJjtePwXEkzilAOH2fL58kvMmmKJ5cWeDlp98Nv2SeTB1CZ58xgO0QzIPyo3Zt0CEUQg==",
         "dependencies": {
           "Azure.Core": "1.51.0",
           "Azure.Identity": "1.17.1",
@@ -379,9 +379,9 @@
       },
       "Ekom.Payments.Core": {
         "type": "Direct",
-        "requested": "[0.2.83, )",
-        "resolved": "0.2.83",
-        "contentHash": "6c0cHIcQmLBsDIGfOoiKYgZJQ/tEWw37dtB20HyfwesSaS4fhUB6aHlZEmUXKYpHbxyCU1tg0Au+qaI41+Q9xw==",
+        "requested": "[0.2.100-checkout-retry.1, )",
+        "resolved": "0.2.100-checkout-retry.1",
+        "contentHash": "Fm9izhfMMf5+oD948QcJjtePwXEkzilAOH2fL58kvMmmKJ5cWeDlp98Nv2SeTB1CZ58xgO0QzIPyo3Zt0CEUQg==",
         "dependencies": {
           "Azure.Core": "1.51.0",
           "Azure.Identity": "1.17.1",
