@@ -29,13 +29,14 @@ The buttons above the list are views. Each shows the number of orders it holds f
 
 | View | Shows |
 | --- | --- |
-| **All orders** | Open, Closed and Cancelled orders. Drafts are left out. |
+| **All orders** | Open and Closed orders. Drafts and Cancelled orders are left out, also from the totals. |
 | **Needs review** | Every order with an open review, drafts included. The button is shown only when at least one order needs review. See [Order reviews](../guides/order-reviews.md). |
 | **Unfulfilled** | Open orders whose fulfillment is Unfulfilled, Picking, Picked, Packed or Partially Fulfilled. |
 | **Unpaid** | Open orders whose payment is Pending, Authorized, Partially Paid or Failed. |
 | **Open** | Open orders. |
 | **Closed** | Closed orders. |
-| **Drafts** | Checkouts that were never finished. No other view lists them. |
+| **Cancelled** | Cancelled orders. Besides **Needs review**, no other view lists them. |
+| **Drafts** | Checkouts that were never finished. Besides **Needs review**, no other view lists them. |
 
 The view opens on **All orders**.
 
@@ -69,7 +70,7 @@ The date range and the other filters still apply while you search.
 
 Click **Filter** to narrow the list further. The number on the button shows how many filters are set. Click **Apply** to use them.
 
-**Status.** Choose an order, payment and fulfillment status. Order status starts on **Open, closed and cancelled**. Choose **All** to include drafts, or **Draft** to see only drafts. Payment and fulfillment start on **Any**. The status filters also apply to Analytics and Customers.
+**Status.** Choose an order, payment and fulfillment status. Order status starts on **Open and closed**. Choose **All** to include drafts and cancelled orders, or **Draft** or **Cancelled** to see only those. Payment and fulfillment start on **Any**. The status filters also apply to Analytics and Customers.
 
 **Payment & shipping.**
 
@@ -174,9 +175,9 @@ The **Order** menu has:
 
 - **Close order**: only when payment is Paid and every item is fulfilled.
 - **Cancel order**: asks you to confirm. Cancelling does not refund a payment or undo fulfillment.
-- **Reopen order**, on a Closed order: the order becomes Open again with its payment and fulfillment unchanged, and it is not closed automatically again.
+- **Reopen order**, on a Closed or Cancelled order: the order becomes Open again with its payment and fulfillment unchanged, and it is not closed automatically again.
 
-Drafts become orders through checkout, not from this menu. The menu cannot turn a Draft or a Cancelled order into an Open order.
+Drafts become orders through checkout, not from this menu. The menu cannot turn a Draft into an Open order.
 
 In an open order, the status menus are disabled while the order's payment or fulfillment history needs review, while its checkout is locked, and when the Manager could not load its configuration. In the list, the payment and fulfillment badges cannot be changed while the history needs review.
 

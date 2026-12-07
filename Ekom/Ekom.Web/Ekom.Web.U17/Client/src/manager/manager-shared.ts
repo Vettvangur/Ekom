@@ -1450,28 +1450,31 @@ export function renderLineChart(canvas: HTMLCanvasElement, series: ChartSeries, 
 }
 
 export const orderViews = [
-  // Drafts are not orders yet, so this is every order while the filter's "All" is every status.
+  // Drafts are not orders yet and cancelled orders are not sales, so this is the Open and Closed orders
+  // while the filter's "All" is every status.
   { key: 'AllOrders', label: 'All orders' },
   { key: 'NeedsReview', label: 'Needs review' },
   { key: 'states:Open;;Unfulfilled,Picking,Picked,Packed,PartiallyFulfilled', label: 'Unfulfilled' },
   { key: 'states:Open;Pending,Authorized,PartiallyPaid,Failed;', label: 'Unpaid' },
   { key: 'states:Open;;', label: 'Open' },
   { key: 'states:Closed;;', label: 'Closed' },
+  // "All orders" and its totals leave cancelled orders out, so they get a view of their own.
+  { key: 'states:Cancelled;;', label: 'Cancelled' },
   // Unfinished checkouts. Every other view leaves them out, so they get a view of their own.
   { key: 'states:Draft;;', label: 'Drafts' },
 ];
 
-/** Every order state. Without an order status the server lists Open, Closed and Cancelled: drafts are opt-in. */
+/** Every order state. Without an order status the server lists Open and Closed: drafts and cancelled orders are opt-in. */
 export const allOrderStatesIncludingDrafts = 'Draft,Open,Closed,Cancelled';
 
 /**
  * The options of one status filter. Payment and fulfillment are not narrowed when empty, so "Any" is true there.
- * The order status is: its empty option names what the server lists, and drafts can be asked for.
+ * The order status is: its empty option names what the server lists, and drafts and cancelled orders can be asked for.
  */
 export function renderStatusFilterOptions(dimension: number, values: string[], selected: string): string {
   const option = (value: string, label: string) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`;
   return (dimension === 0
-    ? option('', 'Open, closed and cancelled') + option(allOrderStatesIncludingDrafts, 'All')
+    ? option('', 'Open and closed') + option(allOrderStatesIncludingDrafts, 'All')
     : option('', 'Any'))
     + values.map(value => option(value, value.replace(/([a-z])([A-Z])/g, '$1 $2'))).join('');
 }
@@ -1735,7 +1738,7 @@ export function renderStatusFilters(): string {
   ];
   return groups.map((group,index) => {
     const selected = (values[index] || '').split(',').filter(Boolean);
-    const label = selected.length === 1 ? selected[0].replace(/([a-z])([A-Z])/g, '$1 $2') : selected.length ? `${selected.length} selected` : 'Any';
+    const label = selected.length === 1 ? selected[0].replace(/([a-z])([A-Z])/g, '$1 $2') : selected.length ? `${selected.length} selected` : index === 0 ? 'Open and closed' : 'Any';
     return `<div class="ekom-status-filter"><span>${group.label}</span><details class="ekom-dropdown"><summary>${escapeHtml(label)}<span>▾</span></summary><div class="ekom-dropdown-options">${group.values.map(value => `<label><input type="checkbox" data-shared-status="${index}" value="${value}" ${selected.includes(value) ? 'checked' : ''}>${value.replace(/([a-z])([A-Z])/g, '$1 $2')}</label>`).join('')}</div></details></div>`;
   }).join('');
 }
@@ -1757,7 +1760,44 @@ function bindManagerVersion(root: HTMLElement | ShadowRoot): void {
   });
 }
 
-/** Keep loaded styles connected so refreshing content cannot flash unstyled markup. */
+const pendingStylesheets = new WeakMap<HTMLElement, Set<HTMLLinkElement>>();
+/** A stylesheet that never reports back, for example a blocked request, must not keep a view hidden. */
+const stylesheetWaitMs = 3000;
+
+function showWhenStyled(host: HTMLElement): void {
+  const pending = pendingStylesheets.get(host);
+  if (!pending) return;
+  // A link that was replaced or has its sheet no longer holds the view back.
+  for (const link of pending) if (!link.isConnected || link.sheet) pending.delete(link);
+  if (pending.size) return;
+  pendingStylesheets.delete(host);
+  host.style.removeProperty('visibility');
+}
+
+/**
+ * A stylesheet link applies a moment after it is added, even from cache. Keep the view hidden
+ * until then, so its content is never painted without its layout.
+ */
+function hideUntilStyled(root: HTMLElement | ShadowRoot, link: HTMLLinkElement): void {
+  if (link.sheet) return;
+  const host = ('host' in root ? root.host : root) as HTMLElement;
+  let pending = pendingStylesheets.get(host);
+  if (!pending) {
+    pendingStylesheets.set(host, pending = new Set());
+    host.style.visibility = 'hidden';
+  }
+  pending.add(link);
+  const waiting = pending;
+  const done = () => { waiting.delete(link); showWhenStyled(host); };
+  link.addEventListener('load', done, { once: true });
+  link.addEventListener('error', done, { once: true });
+  root.ownerDocument.defaultView?.setTimeout(done, stylesheetWaitMs);
+}
+
+/**
+ * Keep loaded styles connected so refreshing content cannot flash unstyled markup, and keep
+ * a view hidden while a stylesheet it just added is still loading.
+ */
 export function renderManagerContent(root: HTMLElement | ShadowRoot, html: string): void {
   const template = root.ownerDocument.createElement('template');
   template.innerHTML = html;
@@ -1766,7 +1806,10 @@ export function renderManagerContent(root: HTMLElement | ShadowRoot, html: strin
   for (const node of incoming) {
     const existing = styles.find(style => style.outerHTML === node.outerHTML);
     if (existing) styles.splice(styles.indexOf(existing), 1);
-    else root.appendChild(node.cloneNode(true));
+    else {
+      const added = root.appendChild(node.cloneNode(true)) as Element;
+      if (added.matches('link')) hideUntilStyled(root, added as HTMLLinkElement);
+    }
     node.remove();
   }
   for (const obsolete of styles) obsolete.remove();
@@ -1774,5 +1817,6 @@ export function renderManagerContent(root: HTMLElement | ShadowRoot, html: strin
     if (node.nodeType !== 1 || !(node as Element).matches('style, link[rel="stylesheet"]')) node.remove();
   }
   root.appendChild(template.content);
+  showWhenStyled(('host' in root ? root.host : root) as HTMLElement);
   bindManagerVersion(root);
 }

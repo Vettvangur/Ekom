@@ -97,6 +97,31 @@ public sealed class OrderStateRulesTests
     }
 
     [Fact]
+    public void ACancelledOrderCanBeReopenedAndKeepsItsPaymentAndFulfillment()
+    {
+        var order = PaidOrder();
+        order.FulfillmentStateCol = "Fulfilled";
+        OrderStateService.Apply(order, new(0, "Cancel"), null);
+        Assert.Throws<EkomHttpException>(() => OrderStateService.Apply(order, new(0, "Cancel"), null));
+        Assert.Throws<EkomHttpException>(() => OrderStateService.Apply(order, new(0, "Close"), null));
+
+        OrderStateService.Apply(order, new(0, "Reopen"), null);
+        // Paid and Fulfilled, but it was reopened on purpose: it must not close straight away.
+        OrderStateRules.AutoClose(order, true);
+
+        Assert.Equal(OrderStatus.Open, order.Status.OrderStatus);
+        Assert.Equal(PaymentStatus.Paid, order.Status.PaymentStatus);
+        Assert.Equal(FulfillmentStatus.Fulfilled, order.Status.FulfillmentStatus);
+        Assert.True(order.Status.AutoCloseSuppressed);
+        Assert.Equal("Dispatched", OrderStateRules.Project(order));
+        // Open and draft orders have nothing to reopen.
+        Assert.Throws<EkomHttpException>(() => OrderStateService.Apply(order, new(0, "Reopen"), null));
+        Assert.Throws<EkomHttpException>(() => OrderStateService.Apply(new OrderData { OrderStatusCol = "Incomplete" }, new(0, "Reopen"), null));
+        OrderStateService.Apply(order, new(0, "Cancel"), null);
+        Assert.Equal(OrderStatus.Cancelled, order.Status.OrderStatus);
+    }
+
+    [Fact]
     public void ReopeningSuppressesAutomaticClosingAndAllowsExplicitClose()
     {
         var order = PaidOrder();

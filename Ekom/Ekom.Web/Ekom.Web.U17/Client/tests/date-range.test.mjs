@@ -46,3 +46,39 @@ test('rerender keeps styles connected while replacing results and event targets'
  assert.ok(observer.takeRecords().every(record=>![...record.removedNodes].includes(sheet)&&![...record.removedNodes].includes(inline)));
  observer.disconnect();dom.window.close();
 });
+
+test('a view stays hidden until the stylesheets it adds have loaded, and re-renders do not hide it again', () => {
+ const {dom,exports}=fixture();const view=dom.window.document.createElement('section');dom.window.document.body.append(view);
+ const event=name=>new dom.window.Event(name);
+ const styles='<style>.result{color:red}</style><link rel="stylesheet" href="/manager.css"><link rel="stylesheet" href="/view.css">';
+ exports.renderManagerContent(view,styles+'<p>Loading</p>');
+ const [manager,own]=view.querySelectorAll('link');
+ assert.equal(view.style.visibility,'hidden');
+ manager.dispatchEvent(event('load'));
+ assert.equal(view.style.visibility,'hidden');
+ // Data arriving before the last stylesheet must not reveal the view.
+ exports.renderManagerContent(view,styles+'<p>Orders</p>');
+ assert.equal(view.style.visibility,'hidden');
+ own.dispatchEvent(event('error'));
+ assert.equal(view.style.visibility,'');
+ exports.renderManagerContent(view,styles+'<p>Filtered orders</p>');
+ assert.equal(view.style.visibility,'');
+ assert.equal(view.querySelectorAll('link').length,2);
+
+ // A stylesheet that is replaced before it loads no longer holds the view back.
+ exports.renderManagerContent(view,'<link rel="stylesheet" href="/manager.css"><link rel="stylesheet" href="/view.css?v=2"><p>Orders</p>');
+ assert.equal(view.style.visibility,'hidden');
+ exports.renderManagerContent(view,'<link rel="stylesheet" href="/manager.css"><p>Orders</p>');
+ assert.equal(view.style.visibility,'');
+
+ // A shadow root hides its host, and inline styles alone never hide anything.
+ const host=dom.window.document.createElement('div');dom.window.document.body.append(host);const shadow=host.attachShadow({mode:'open'});
+ exports.renderManagerContent(shadow,'<link rel="stylesheet" href="/printing.css"><main>Jobs</main>');
+ assert.equal(host.style.visibility,'hidden');
+ shadow.querySelector('link').dispatchEvent(event('load'));
+ assert.equal(host.style.visibility,'');
+ const classic=dom.window.document.createElement('section');dom.window.document.body.append(classic);
+ exports.renderManagerContent(classic,'<style>.result{color:red}</style><p>Classic</p>');
+ assert.equal(classic.style.visibility,'');
+ dom.window.close();
+});

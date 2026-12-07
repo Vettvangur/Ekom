@@ -20,19 +20,25 @@ namespace Ekom.Tests.Tests;
 public class ManagerRepositoryTests
 {
     [Theory]
-    [InlineData("AllOrders", 4)]
-    [InlineData("states:;;", 4)]
-    [InlineData("states:;Pending;", 4)]
+    [InlineData("AllOrders", 3)]
+    [InlineData("", 3)]
+    [InlineData("states:;;", 3)]
+    [InlineData("states:;Pending;", 3)]
     [InlineData("states:Draft;;", 3)]
     [InlineData("states:Draft,Open;;", 5)]
+    [InlineData("states:Cancelled;;", 2)]
+    [InlineData("states:Cancelled;Pending;", 2)]
+    [InlineData("states:Open,Closed,Cancelled;;", 5)]
+    [InlineData("states:Draft,Open,Closed,Cancelled;;", 8)]
     [InlineData("states:Open;;Unfulfilled,Picking,Picked,Packed,PartiallyFulfilled", 2)]
     [InlineData("states:Open;Pending,Authorized,PartiallyPaid,Failed;", 2)]
-    public async Task DraftsAreOptInForListsTotalsExportsAndCharts(string filter, int expected)
+    public async Task DraftsAndCancelledOrdersAreOptInForListsTotalsExportsAndCharts(string filter, int expected)
     {
         using var f = new OrderDatabase();
         foreach (var state in new[] {
             ("Incomplete", (string?)null), ("3", null), ("Pending", "Draft"),
-            ("Pending", null), ("Closed", null), ("Cancelled", null), ("Incomplete", "Open") })
+            // Cancelled both ways: by the legacy status alone, and by the order state over an older legacy status.
+            ("Pending", null), ("Closed", null), ("Cancelled", null), ("ReadyForDispatch", "Cancelled"), ("Incomplete", "Open") })
         {
             var id = f.Add(null, Guid.Empty, 10m);
             f.SetState(id, state.Item1, state.Item2);
@@ -53,13 +59,52 @@ public class ManagerRepositoryTests
         Assert.Equal(expected * 10m, chart.Revenue);
     }
 
+    [Theory]
+    [InlineData("AllOrders", 2, 40, 20)]
+    [InlineData("", 2, 40, 20)]
+    [InlineData("states:;Pending;", 2, 40, 20)]
+    [InlineData("states:Cancelled;;", 2, 3000, 1500)]
+    [InlineData("states:Open,Closed,Cancelled;;", 4, 3040, 760)]
+    [InlineData("states:Draft,Open,Closed,Cancelled;;", 4, 3040, 760)]
+    public async Task CancelledOrdersCountTowardsTheAmountsOnlyWhenAskedFor(string filter, int count, int total, int average)
+    {
+        using var f = new OrderDatabase();
+        // Cancelled both ways: by the order state, and by the legacy status of an order that predates the states.
+        foreach (var order in new[] {
+            (10m, "Pending", (string?)null), (30m, "Closed", null), (1000m, "ReadyForDispatch", "Cancelled"), (2000m, "Cancelled", null) })
+        {
+            f.SetState(f.Add(null, Guid.Empty, order.Item1), order.Item2, order.Item3);
+        }
+        var usd = CultureInfo.GetCultureInfo("en-US");
+
+        var result = await f.Repository.SearchOrdersAsync(f.Date, f.Date, "", "main", filter,
+            "", "", "", "", "", "", "", "", "1", "20", currency: "USD");
+
+        Assert.Equal(count, result.Count);
+        Assert.Equal(count, result.Orders.Count());
+        Assert.Equal(string.Format(usd, "{0:C}", total), result.GrandTotal);
+        Assert.Equal(string.Format(usd, "{0:C}", average), result.AverageAmount);
+        var export = await f.Repository.GetOrdersForExportAsync(f.Date, f.Date, "", "main", filter,
+            "", "", "", "", "", "", "", "", false, currency: "USD");
+        Assert.Equal(total, export.Sum(order => order.TotalAmount));
+        var chart = Assert.Single(await f.Repository.GetChartAggregatesAsync(f.Date, f.Date, "main", filter, currency: "USD"));
+        Assert.Equal(count, chart.Orders);
+        Assert.Equal(total, chart.Revenue);
+        // A view has a key, so the list without a status is counted as "All orders".
+        var counts = await f.Repository.GetOrderViewCountsAsync(f.Date, f.Date, "", "main", new[] { filter.Length == 0 ? "AllOrders" : filter },
+            "", "", "", "", "", "", "", "", currency: "USD");
+        Assert.Equal(count, counts.Sum(view => view.Count));
+        var sold = await f.Repository.MostSoldProductsPaged(f.Date, f.Date, "main", filter, 1, 20, currency: "USD");
+        Assert.Equal(count * 2m, sold.Products.Sum(product => product.ProductCount));
+    }
+
     [Fact]
     public async Task ViewCountsMatchSearchingEachViewSeparately()
     {
         using var f = new OrderDatabase();
         foreach (var state in new[] {
             ("Incomplete", (string?)null), ("3", null), ("Pending", "Draft"),
-            ("Pending", null), ("Closed", null), ("Cancelled", null), ("Incomplete", "Open"), ("ReadyForDispatch", null) })
+            ("Pending", null), ("Closed", null), ("Cancelled", null), ("ReadyForDispatch", "Cancelled"), ("Incomplete", "Open"), ("ReadyForDispatch", null) })
         {
             var id = f.Add(null, Guid.Empty, 10m);
             f.SetState(id, state.Item1, state.Item2);
@@ -68,7 +113,7 @@ public class ManagerRepositoryTests
         {
             "AllOrders", "NeedsReview", "states:Open;;Unfulfilled,Picking,Picked,Packed,PartiallyFulfilled",
             "states:Open;Pending,Authorized,PartiallyPaid,Failed;", "states:Open;;", "states:Closed;;",
-            "states:Draft;;", "states:Draft,Open,Closed,Cancelled;;",
+            "states:Cancelled;;", "states:Draft;;", "states:Draft,Open,Closed,Cancelled;;",
             "CompletedOrders", "Pending", "ReadyForDispatch",
         };
 
@@ -83,10 +128,12 @@ public class ManagerRepositoryTests
             Assert.Equal(search.Count, count.Count);
         }
         Assert.Contains(counts, count => count.Count > 0);
-        // Drafts are counted by their own view and by "All, including drafts", and by nothing else.
+        // Drafts and cancelled orders are counted by their own views and by the filter's "All", and not by "All orders".
         int Count(string view) => counts.Single(count => count.View == view).Count;
         Assert.True(Count("states:Draft;;") > 0);
-        Assert.Equal(Count("AllOrders") + Count("states:Draft;;"), Count("states:Draft,Open,Closed,Cancelled;;"));
+        Assert.Equal(2, Count("states:Cancelled;;"));
+        Assert.Equal(Count("states:Open;;") + Count("states:Closed;;"), Count("AllOrders"));
+        Assert.Equal(Count("AllOrders") + Count("states:Draft;;") + Count("states:Cancelled;;"), Count("states:Draft,Open,Closed,Cancelled;;"));
         Assert.Empty(await f.Repository.GetOrderViewCountsAsync(f.Date, f.Date, "", "main", Array.Empty<string>(), "", "", "", "", "", "", "", ""));
         Assert.All(await f.Repository.GetOrderViewCountsAsync(f.Date.AddYears(1), f.Date.AddYears(1), "", "main", views, "", "", "", "", "", "", "", ""),
             count => Assert.Equal(0, count.Count));

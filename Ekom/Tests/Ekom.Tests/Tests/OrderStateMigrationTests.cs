@@ -260,6 +260,27 @@ public sealed class OrderStateMigrationTests
     }
 
     [Fact]
+    public async Task ACancelledOrderIsReopenedWithItsLegacyStatusAndAnActivityLogEntry()
+    {
+        using var fixture = new Fixture();
+        var id = fixture.Add("ReadyForDispatch");
+        await fixture.Service.MigrateAsync();
+        var cancelled = await fixture.Service.ChangeAsync(id, new(1, "Cancel"));
+        Assert.Equal(OrderStatus.Cancelled, cancelled.OrderStatus);
+
+        var reopened = await fixture.Service.ChangeAsync(id, new(2, "Reopen"));
+
+        Assert.Equal(OrderStatus.Open, reopened.OrderStatus);
+        Assert.Equal(PaymentStatus.Paid, reopened.PaymentStatus);
+        using var db = fixture.Factory.GetDatabase();
+        var saved = db.OrderData.Single(x => x.UniqueId == id);
+        Assert.Equal("Open", saved.OrderStateCol);
+        Assert.Equal("ReadyForDispatch", saved.OrderStatusCol);
+        Assert.Contains(db.GetTable<OrderActivityLog>().Where(x => x.Key == id).Select(x => x.Log).ToList(),
+            log => log.StartsWith("Reopen: Cancelled/", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ReopenPersistsSuppressionAndExplicitCloseChecksRevision()
     {
         using var fixture = new Fixture();

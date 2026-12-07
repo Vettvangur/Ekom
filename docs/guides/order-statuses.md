@@ -33,7 +33,7 @@ On this page:
 | `Closed` | All work is done. A normal close needs Paid and Fulfilled. Reopen the order when more work is needed. Closed does not mean Cancelled. |
 | `Cancelled` | The order is no longer being processed. It keeps its payment and fulfillment statuses. Cancelling does not void a payment or return money. |
 
-Checkout and the order APIs move an accepted order from Draft to Open when its legacy status moves past the basket stage. The manager has no action that moves an order from Draft to Open, or from Cancelled to Open. Do not mark an unfinished checkout as Paid to make it show in **All orders**.
+Checkout and the order APIs move an accepted order from Draft to Open when its legacy status moves past the basket stage. The manager has no action that moves an order from Draft to Open. A Cancelled order can be reopened. Do not mark an unfinished checkout as Paid to make it show in **All orders**.
 
 ## Payment status
 
@@ -88,7 +88,7 @@ When you cancel an order that is paid or partly fulfilled, those statuses stay. 
 1. Open **Orders** and choose the store and currency.
 2. On an Open order, use the **Payment** or **Fulfillment** menu in the table to change the status at once. Press Escape or click outside to close the menu.
 3. In the order details, the **Order**, **Payment** and **Fulfillment** menus save as soon as you choose an option. There is no separate Save button.
-4. Use the order controls to **Close**, **Cancel** or **Reopen** the order. To correct the payment or fulfillment of a Closed order, reopen it first.
+4. Use the order controls to **Close**, **Cancel** or **Reopen** the order. To correct the payment or fulfillment of a Closed order, reopen it first. A Cancelled order can be reopened too.
 5. Check the saved statuses and the activity log. If someone else changed the order in the meantime, reload it before you try again.
 
 Every change checks that you have access to the order's store, that the order has not changed since you loaded it, and that no checkout or payment is holding the order. Choosing a different status does not get around a lock, or around an order whose history needs review.
@@ -128,7 +128,7 @@ Replace `Wholesale` with your store alias. The store setting wins over the globa
 
 ## Find orders by status in the manager
 
-- **All orders** shows Open, Closed and Cancelled orders. Drafts appear in the **Drafts** view, or when you choose **All** or **Draft** in the order status filter. Filtering on Pending payment or Unfulfilled does not bring in drafts.
+- **All orders** shows Open and Closed orders. Drafts appear in the **Drafts** view and cancelled orders in the **Cancelled** view, or when you choose **All**, **Draft** or **Cancelled** in the order status filter. Filtering on Pending payment or Unfulfilled does not bring in drafts or cancelled orders.
 - Counts, totals and exports follow the active filter, including store and currency. An export contains every matching order, not only the current page.
 - Customer reports count Open and Closed orders, whatever their payment status. They leave out Draft and Cancelled orders unless you filter for them.
 - **Needs review** lists orders with an open [order review](order-reviews.md). It is a view, not an order status, and it is hidden when no order needs review. The `RequiresReview` flag from the migration below is a different thing and does not create an order review.
@@ -199,7 +199,7 @@ OrderStatusSnapshot updated = await orderStates.ChangeAsync(
 - `expectedRevision` is the order's current `Revision`. Read it from the order. Do not guess it.
 - `notify` is the **Trigger status events** checkbox. The default is `false`.
 - Actions: `PaymentPending`, `PaymentAuthorized`, `PaymentPaid`, `PaymentPartiallyPaid`, `PaymentFailed`, `PaymentVoided`, `Unfulfilled`, `Picking`, `Picked`, `Packed`, `PartiallyFulfilled`, `Fulfill`, `Close`, `Cancel` and `Reopen`.
-- `Reopen` needs a Closed order. Every other action needs an Open order.
+- `Reopen` needs a Closed or Cancelled order. Every other action needs an Open order.
 
 `Fulfill` takes an optional `fulfilledQuantities`: a map from order line key to the total quantity fulfilled so far. Leave it out to fulfill every line in full. Each line must belong to the order, a quantity cannot be more than the ordered quantity, and it cannot go down. Ekom works out Fulfilled, PartiallyFulfilled or Unfulfilled from the quantities. The `PartiallyFulfilled` action only sets the status. It does not record shipments or line quantities.
 
