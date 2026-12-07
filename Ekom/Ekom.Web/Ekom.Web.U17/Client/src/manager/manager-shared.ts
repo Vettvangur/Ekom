@@ -1760,7 +1760,44 @@ function bindManagerVersion(root: HTMLElement | ShadowRoot): void {
   });
 }
 
-/** Keep loaded styles connected so refreshing content cannot flash unstyled markup. */
+const pendingStylesheets = new WeakMap<HTMLElement, Set<HTMLLinkElement>>();
+/** A stylesheet that never reports back, for example a blocked request, must not keep a view hidden. */
+const stylesheetWaitMs = 3000;
+
+function showWhenStyled(host: HTMLElement): void {
+  const pending = pendingStylesheets.get(host);
+  if (!pending) return;
+  // A link that was replaced or has its sheet no longer holds the view back.
+  for (const link of pending) if (!link.isConnected || link.sheet) pending.delete(link);
+  if (pending.size) return;
+  pendingStylesheets.delete(host);
+  host.style.removeProperty('visibility');
+}
+
+/**
+ * A stylesheet link applies a moment after it is added, even from cache. Keep the view hidden
+ * until then, so its content is never painted without its layout.
+ */
+function hideUntilStyled(root: HTMLElement | ShadowRoot, link: HTMLLinkElement): void {
+  if (link.sheet) return;
+  const host = ('host' in root ? root.host : root) as HTMLElement;
+  let pending = pendingStylesheets.get(host);
+  if (!pending) {
+    pendingStylesheets.set(host, pending = new Set());
+    host.style.visibility = 'hidden';
+  }
+  pending.add(link);
+  const waiting = pending;
+  const done = () => { waiting.delete(link); showWhenStyled(host); };
+  link.addEventListener('load', done, { once: true });
+  link.addEventListener('error', done, { once: true });
+  root.ownerDocument.defaultView?.setTimeout(done, stylesheetWaitMs);
+}
+
+/**
+ * Keep loaded styles connected so refreshing content cannot flash unstyled markup, and keep
+ * a view hidden while a stylesheet it just added is still loading.
+ */
 export function renderManagerContent(root: HTMLElement | ShadowRoot, html: string): void {
   const template = root.ownerDocument.createElement('template');
   template.innerHTML = html;
@@ -1769,7 +1806,10 @@ export function renderManagerContent(root: HTMLElement | ShadowRoot, html: strin
   for (const node of incoming) {
     const existing = styles.find(style => style.outerHTML === node.outerHTML);
     if (existing) styles.splice(styles.indexOf(existing), 1);
-    else root.appendChild(node.cloneNode(true));
+    else {
+      const added = root.appendChild(node.cloneNode(true)) as Element;
+      if (added.matches('link')) hideUntilStyled(root, added as HTMLLinkElement);
+    }
     node.remove();
   }
   for (const obsolete of styles) obsolete.remove();
@@ -1777,5 +1817,6 @@ export function renderManagerContent(root: HTMLElement | ShadowRoot, html: strin
     if (node.nodeType !== 1 || !(node as Element).matches('style, link[rel="stylesheet"]')) node.remove();
   }
   root.appendChild(template.content);
+  showWhenStyled(('host' in root ? root.host : root) as HTMLElement);
   bindManagerVersion(root);
 }
