@@ -106,7 +106,10 @@ internal sealed class OrderStateService : IOrderStateService
         var state = data.Status;
         if (request.Action == "Reopen")
         {
-            if (state.OrderStatus != OrderStatus.Closed) throw Invalid("Only a closed order can be reopened.");
+            // A cancelled order can be reopened too: a cancellation made by mistake must be reversible.
+            // Either way automatic closing is turned off, so a Paid and Fulfilled order stays Open.
+            if (state.OrderStatus != OrderStatus.Closed && state.OrderStatus != OrderStatus.Cancelled)
+                throw Invalid("Only a closed or cancelled order can be reopened.");
             data.OrderStateCol = nameof(OrderStatus.Open);
             data.AutoCloseSuppressed = true;
             return;

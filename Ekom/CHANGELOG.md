@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** let a cancelled order be reopened. The Order menu of a Cancelled order offered **Close order** and **Cancel order**, which both failed, and nothing that made it Open again. It now offers **Reopen order**, as a Closed order does: the order becomes Open with its payment and fulfillment unchanged, and it is not closed automatically. The `Reopen` action of the order status API accepts Cancelled orders too. Reopening does not restore stock, payments or anything else that cancelling did not change.
+
 * **manager:** stop the flash of unstyled layout when a manager view opens. Orders, Analytics, Customers and Printing add their layout stylesheets with their own markup, so the content was painted for a few frames before the layout applied, also when the stylesheets came from cache. A view now stays hidden until the stylesheets it added have loaded or failed, for at most three seconds. Later renders, such as filter and status updates, are not hidden. Applies to Umbraco 17/18/19 and to the Printing view in Umbraco 13.
 
 * **manager:** leave cancelled orders out of **All orders** in the Orders list, and out of its order count, order amount and average. They are listed, and counted, only when the Cancelled order status is asked for: a new **Cancelled** view in the Umbraco 17/18/19 manager, **Cancelled** or **All** in the Order status filter, or the Cancelled status in the Umbraco 13 manager. The filter's default is now named **Open and closed** instead of **Open, closed and cancelled**. The view counts, the CSV export and Analytics follow the same default, as Customers already did, also when only a payment or fulfillment status is filtered. **Needs review** still lists orders in every status.

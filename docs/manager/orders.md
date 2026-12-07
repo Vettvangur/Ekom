@@ -175,9 +175,9 @@ The **Order** menu has:
 
 - **Close order**: only when payment is Paid and every item is fulfilled.
 - **Cancel order**: asks you to confirm. Cancelling does not refund a payment or undo fulfillment.
-- **Reopen order**, on a Closed order: the order becomes Open again with its payment and fulfillment unchanged, and it is not closed automatically again.
+- **Reopen order**, on a Closed or Cancelled order: the order becomes Open again with its payment and fulfillment unchanged, and it is not closed automatically again.
 
-Drafts become orders through checkout, not from this menu. The menu cannot turn a Draft or a Cancelled order into an Open order.
+Drafts become orders through checkout, not from this menu. The menu cannot turn a Draft into an Open order.
 
 In an open order, the status menus are disabled while the order's payment or fulfillment history needs review, while its checkout is locked, and when the Manager could not load its configuration. In the list, the payment and fulfillment badges cannot be changed while the history needs review.
 
