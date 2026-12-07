@@ -18,6 +18,91 @@ namespace Ekom.Tests.Tests;
 [Collection("Reservations")]
 public sealed class CheckoutPaymentAttemptTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BusyCallbackCanRetryWithoutLosingOwnershipOrCompletingTwice(bool auditUnavailable)
+    {
+        using var f = new Fixture();
+        var attempt = await f.SubmittedAsync();
+        using var db = f.Database.Factory.GetDatabase();
+        await db.GetTable<CheckoutPaymentOperationData>().Where(x => x.OrderId == f.OrderId)
+            .Set(x => x.Owner, "other-operation").UpdateAsync();
+        if (auditUnavailable)
+            db.Execute("CREATE TRIGGER FailCallbackAudit BEFORE INSERT ON EkomOrdersActivityLog BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+        var completions = 0;
+        Task Complete() { completions++; return Task.CompletedTask; }
+
+        var error = await Assert.ThrowsAsync<CheckoutConflictException>(() => f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, Complete));
+
+        Assert.Equal(CheckoutConflictReason.Busy, error.Reason);
+        Assert.Equal(0, completions);
+        var operation = await db.GetTable<CheckoutPaymentOperationData>().SingleAsync();
+        Assert.Equal("other-operation", operation.Owner);
+        Assert.False(operation.ReconciliationRequired);
+        Assert.Equal(CheckoutPaymentAttemptState.Submitted, (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
+        if (!auditUnavailable)
+        {
+            var entry = Assert.Single(await db.GetTable<OrderActivityLog>().ToListAsync());
+            Assert.Equal(f.OrderId, entry.Key);
+            Assert.Equal(OrderActivityLogType.Alert, entry.LogType);
+            Assert.Contains("checkout completion failed", entry.Log, StringComparison.Ordinal);
+            Assert.Contains(attempt.AttemptId.ToString(), entry.Log, StringComparison.Ordinal);
+            Assert.Contains("reason=Busy", entry.Log, StringComparison.Ordinal);
+        }
+        else
+            db.Execute("DROP TRIGGER FailCallbackAudit");
+
+        await db.GetTable<CheckoutPaymentOperationData>().Where(x => x.OrderId == f.OrderId)
+            .Set(x => x.Owner, (string?)null).UpdateAsync();
+        Assert.True(await f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, Complete));
+        Assert.True(await f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, Complete));
+        Assert.Equal(1, completions);
+    }
+
+    [Fact]
+    public async Task InterruptedCompletionPendingNeverReplaysFulfillmentEvenWhenAuditFails()
+    {
+        using var f = new Fixture();
+        var attempt = await f.SubmittedAsync();
+        using var db = f.Database.Factory.GetDatabase();
+        await db.GetTable<CheckoutPaymentAttemptData>().Where(x => x.AttemptId == attempt.AttemptId)
+            .Set(x => x.State, CheckoutPaymentAttemptState.CompletionPending).UpdateAsync();
+        db.Execute("CREATE TRIGGER FailCallbackAudit BEFORE INSERT ON EkomOrdersActivityLog BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+
+        Assert.False(await f.NewService().CompleteAsync(f.OrderId, attempt.AttemptId,
+            () => throw new InvalidOperationException("Must not replay effects from an interrupted completion")));
+        Assert.Equal(CheckoutPaymentAttemptState.CompletionPending,
+            (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
+    }
+
+    [Fact]
+    public async Task ConcurrentCompletionCannotRunFulfillmentTwice()
+    {
+        using var f = new Fixture();
+        var attempt = await f.SubmittedAsync();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var effects = 0;
+        var first = f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, async () =>
+        {
+            effects++;
+            entered.TrySetResult();
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        });
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Assert.ThrowsAsync<CheckoutConflictException>(() => f.NewService().CompleteAsync(f.OrderId, attempt.AttemptId,
+                () => { effects++; return Task.CompletedTask; }));
+        }
+        finally { release.TrySetResult(); }
+        Assert.True(await first);
+        Assert.True(await f.NewService().CompleteAsync(f.OrderId, attempt.AttemptId,
+            () => { effects++; return Task.CompletedTask; }));
+        Assert.Equal(1, effects);
+    }
+
     [Fact]
     public async Task SubmissionAlignsAllHoldsToOneDeadlineWithoutExtendingAnyHold()
     {
@@ -821,18 +906,29 @@ public sealed class CheckoutPaymentAttemptTests
     }
 
     [Fact]
-    public async Task CompletionIsIdempotentAndFailedCompletionBlocksEditsAndRelease()
+    public async Task PartialCompletionRequiresReconciliationWithoutReplayingSideEffects()
     {
         using var f = new Fixture();
         var attempt = await f.SubmittedAsync();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, () => throw new InvalidOperationException("Paid completion failed")));
+        var effects = 0;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, () =>
+        {
+            effects++; // A coupon use or external fulfillment has already succeeded.
+            throw new InvalidOperationException("private-provider-detail");
+        }));
         Assert.Null(await f.Service.ReleaseAsync(f.OrderId, attempt.AttemptId, "Cannot cancel paid completion"));
         var order = new OrderInfo(await f.ReadAsync());
         await Assert.ThrowsAnyAsync<EkomHttpException>(() => f.Service.BeginEditAsync(order, "Cannot edit paid completion"));
-        var count = 0;
-        Assert.True(await f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, () => { count++; return Task.CompletedTask; }));
-        Assert.True(await f.Service.CompleteAsync(f.OrderId, attempt.AttemptId, () => { count++; return Task.CompletedTask; }));
-        Assert.Equal(1, count);
+        var restarted = f.NewService();
+        Assert.False(await restarted.CompleteAsync(f.OrderId, attempt.AttemptId, () => { effects++; return Task.CompletedTask; }));
+        Assert.False(await restarted.CompleteAsync(f.OrderId, attempt.AttemptId, () => { effects++; return Task.CompletedTask; }));
+        Assert.Equal(1, effects);
+        using var db = f.Database.Factory.GetDatabase();
+        Assert.Equal(CheckoutPaymentAttemptState.CompletionPending,
+            (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
+        var entries = await db.GetTable<OrderActivityLog>().ToListAsync();
+        Assert.Contains(entries, x => x.Log.Contains("manual reconciliation required", StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, x => x.Log.Contains("private-provider-detail", StringComparison.Ordinal));
     }
 
     [Fact]

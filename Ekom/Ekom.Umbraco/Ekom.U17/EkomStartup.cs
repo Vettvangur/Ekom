@@ -61,6 +61,7 @@ internal sealed class EkomStartup : IAsyncComponent
             orderRepository?.MigrateStockToDecimalAsync();
 
             Payments.Events.SuccessAsync += CompleteCheckoutAsync;
+            Payments.Events.CheckoutCompletionAsync += RetryCheckoutCompletionAsync;
 
             _logger.LogInformation("Ekom started");
         }
@@ -75,7 +76,21 @@ internal sealed class EkomStartup : IAsyncComponent
     public Task TerminateAsync(bool isRestarting, CancellationToken cancellationToken)
     {
         Payments.Events.SuccessAsync -= CompleteCheckoutAsync;
+        Payments.Events.CheckoutCompletionAsync -= RetryCheckoutCompletionAsync;
         return Task.CompletedTask;
+    }
+
+    private async Task RetryCheckoutCompletionAsync(object sender, SuccessEventArgs args)
+    {
+        var settings = args.OrderStatus.EkomPaymentSettings;
+        if (!settings.OrderCustomData.TryGetValue("ekomOrderUniqueId", out var value) || !Guid.TryParse(value, out var orderId))
+            throw new InvalidOperationException("Payment has no Ekom order reference for checkout completion.");
+        var checkout = _factory.GetRequiredService<CheckoutService>();
+        var attempts = _factory.GetRequiredService<CheckoutPaymentAttemptService>();
+        Guid? attemptId = settings.OrderCustomData.TryGetValue("ekomPaymentAttemptId", out var token)
+            && Guid.TryParse(token, out var parsed) ? parsed : null;
+        await attempts.CompleteAsync(orderId, attemptId, () => checkout.CompleteAsync(orderId), CancellationToken.None)
+            .ConfigureAwait(false);
     }
 
     private async Task CompleteCheckoutAsync(object sender, SuccessEventArgs args)
@@ -91,6 +106,8 @@ internal sealed class EkomStartup : IAsyncComponent
                 string.IsNullOrWhiteSpace(settings.PaymentProviderName)
                     ? settings.PaymentProviderKey.ToString()
                     : settings.PaymentProviderName).ConfigureAwait(false);
+
+            if (args.CompletionHandledSeparately) return;
 
             var checkoutService = _factory.GetRequiredService<CheckoutService>();
 
