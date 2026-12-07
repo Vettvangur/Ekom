@@ -29,8 +29,8 @@
       },
       "Ekom.Payments.Core": {
         "type": "Transitive",
-        "resolved": "0.2.100-checkout-retry.1",
-        "contentHash": "Fm9izhfMMf5+oD948QcJjtePwXEkzilAOH2fL58kvMmmKJ5cWeDlp98Nv2SeTB1CZ58xgO0QzIPyo3Zt0CEUQg==",
+        "resolved": "0.2.100",
+        "contentHash": "5gcQ84LhqJjpJxc835MFx/llD13lifWqgHSmJrqV14pF7aGbo4APHiHPRx4XnSXnNZXzM+pjIJcrgLXa9KI3gQ==",
         "dependencies": {
           "Azure.Core": "1.51.0",
           "Azure.Identity": "1.17.1",
@@ -350,7 +350,7 @@
           "Azure.Identity": "[1.17.1, )",
           "CommonServiceLocator": "[2.0.7, )",
           "Ekom.Common": "[0.2.389, )",
-          "Ekom.Payments.Core": "[0.2.100-checkout-retry.1, )",
+          "Ekom.Payments.Core": "[0.2.100, )",
           "Microsoft.AspNetCore.Mvc.NewtonsoftJson": "[8.0.11, )",
           "Microsoft.Data.SqlClient": "[6.1.2, )",
           "Microsoft.Data.Sqlite": "[8.0.11, )",
@@ -388,8 +388,8 @@
       },
       "Ekom.Payments.Core": {
         "type": "Transitive",
-        "resolved": "0.2.100-checkout-retry.1",
-        "contentHash": "Fm9izhfMMf5+oD948QcJjtePwXEkzilAOH2fL58kvMmmKJ5cWeDlp98Nv2SeTB1CZ58xgO0QzIPyo3Zt0CEUQg==",
+        "resolved": "0.2.100",
+        "contentHash": "5gcQ84LhqJjpJxc835MFx/llD13lifWqgHSmJrqV14pF7aGbo4APHiHPRx4XnSXnNZXzM+pjIJcrgLXa9KI3gQ==",
         "dependencies": {
           "Azure.Core": "1.51.0",
           "Azure.Identity": "1.17.1",
@@ -751,7 +751,7 @@
           "Azure.Identity": "[1.17.1, )",
           "CommonServiceLocator": "[2.0.7, )",
           "Ekom.Common": "[0.2.389, )",
-          "Ekom.Payments.Core": "[0.2.100-checkout-retry.1, )",
+          "Ekom.Payments.Core": "[0.2.100, )",
           "Microsoft.AspNetCore.Mvc.NewtonsoftJson": "[8.0.11, )",
           "Microsoft.Data.SqlClient": "[6.1.2, )",
           "Microsoft.Data.Sqlite": "[8.0.11, )",
