@@ -729,6 +729,8 @@ Other search methods target their own index types:
 - `SearchCategoriesAsync(...)` searches category records scoped by store alias and locale.
 - `SearchContentAsync(...)` searches configured standard content indexes.
 - `FederatedSearchAsync(...)` executes products, categories, query suggestions, and content searches in one Algolia multi-search request.
+  Each target is cached on its own under `Search:Cache`, sharing entries with the single-index methods, so only targets missing from the cache are sent.
+  A target of kind `Custom` with `IndexName` set queries an index Ekom does not build; its hits are returned as stored, under the target key in `Custom`.
 
 ### Search caching and user tokens
 
