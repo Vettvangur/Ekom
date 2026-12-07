@@ -4,6 +4,8 @@
 
 ### Features
 
+* **algolia:** cache federated search per target, using the same cache entries and `Search:Cache` settings as the single-index search methods. Only targets missing from the cache are sent to Algolia, and a fully cached federated search makes no request.
+* **algolia:** add `AlgoliaFederatedSearchTargetKind.Custom` to include an index outside Ekom in a federated search. Set `IndexName` on the target; hits are returned under the target key in `AlgoliaFederatedSearchResponse.Custom`.
 * **prices:** coalesce table-price notifications, resolve variant parents in the background, and batch price reads during indexing.
 
 * **algolia:** support `|splitcomma` for comma-separated product properties and facet attributes.

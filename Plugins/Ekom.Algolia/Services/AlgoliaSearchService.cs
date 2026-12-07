@@ -308,7 +308,7 @@ internal sealed class AlgoliaSearchService : IAlgoliaSearchService
             return new AlgoliaFederatedSearchResponse();
 
         var store = _storeResolver.Resolve(request.StoreAlias);
-        var preparedTargets = new List<(AlgoliaFederatedSearchTarget Target, SearchForHits Query, string IndexName)>();
+        var preparedTargets = new List<(AlgoliaFederatedSearchTarget Target, SearchForHits Query, string CacheKey)>();
 
         foreach (var target in request.Targets)
         {
@@ -316,54 +316,95 @@ internal sealed class AlgoliaSearchService : IAlgoliaSearchService
             ArgumentException.ThrowIfNullOrWhiteSpace(target.Key);
             ArgumentNullException.ThrowIfNull(target.Query);
 
-            if (!TryPrepareFederatedTarget(request, store, target, out var query, out var indexName))
+            if (!TryPrepareFederatedTarget(request, store, target, out var query, out var cacheKey))
                 continue;
 
-            preparedTargets.Add((target, query, indexName));
+            preparedTargets.Add((target, query, cacheKey));
         }
 
         if (preparedTargets.Count == 0)
             return new AlgoliaFederatedSearchResponse();
 
-        var response = await _queryClient.SearchAsync<Dictionary<string, object?>>(
-            new SearchMethodParams
+        // Each target is cached on its own, under the same key the single-index methods use, so a
+        // federated search and a single-index search for the same query share one entry. Only the
+        // targets that are not cached are sent to Algolia, still as one request.
+        var useCache = _options.Search.Cache.Enabled && !request.BypassCache;
+        var responses = new object?[preparedTargets.Count];
+        var missing = new List<int>();
+
+        for (var i = 0; i < preparedTargets.Count; i++)
+        {
+            var (target, _, cacheKey) = preparedTargets[i];
+
+            if (useCache && _cache.TryGetValue(cacheKey, out object? cached) && IsFederatedResponse(target.Kind, cached))
+                responses[i] = cached;
+            else
+                missing.Add(i);
+        }
+
+        if (missing.Count > 0)
+        {
+            var response = await _queryClient.SearchAsync<Dictionary<string, object?>>(
+                new SearchMethodParams
+                {
+                    Requests = missing.Select(i => new SearchQuery(preparedTargets[i].Query)).ToList()
+                },
+                ct).ConfigureAwait(false);
+
+            var resultList = response.Results.Select(x => x.AsSearchResponse()).ToList();
+            var ttlMinutes = _options.Search.Cache.DurationMinutes <= 0 ? 60 : _options.Search.Cache.DurationMinutes;
+
+            for (var j = 0; j < missing.Count; j++)
             {
-                Requests = preparedTargets.Select(x => new SearchQuery(x.Query)).ToList()
-            },
-            ct).ConfigureAwait(false);
+                var index = missing[j];
+                var (target, query, cacheKey) = preparedTargets[index];
+                var result = j < resultList.Count ? resultList[j] : null;
+
+                // A target Algolia did not answer is returned empty and left out of the cache.
+                if (result is null)
+                {
+                    responses[index] = EmptyFederatedResponse(target.Kind, query);
+                    continue;
+                }
+
+                var mapped = ToFederatedResponse(target.Kind, result);
+                responses[index] = mapped;
+
+                if (useCache && (_options.Search.Cache.CacheEmptyResults || FederatedHitCount(mapped) > 0))
+                    _cache.Set(cacheKey, mapped, TimeSpan.FromMinutes(ttlMinutes));
+            }
+        }
+        else
+        {
+            _logger.LogDebug("Algolia federated search served from cache for store {Store}. Targets={Targets}", request.StoreAlias, preparedTargets.Count);
+        }
 
         AlgoliaSearchResponse<AlgoliaQuerySuggestionRecord>? suggestions = null;
         AlgoliaSearchResponse<AlgoliaProductRecord>? products = null;
         AlgoliaSearchResponse<AlgoliaCategoryRecord>? categories = null;
         var content = new Dictionary<string, AlgoliaSearchResponse<AlgoliaContentRecord>>(StringComparer.OrdinalIgnoreCase);
-        var resultList = response.Results.Select(x => x.AsSearchResponse()).ToList();
+        var custom = new Dictionary<string, AlgoliaSearchResponse<Dictionary<string, JsonElement>>>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < preparedTargets.Count; i++)
         {
-            var (target, query, _) = preparedTargets[i];
-            var result = i < resultList.Count ? resultList[i] : null;
+            var target = preparedTargets[i].Target;
 
-            switch (target.Kind)
+            switch (responses[i])
             {
-                case AlgoliaFederatedSearchTargetKind.QuerySuggestions:
-                    suggestions = result is null
-                        ? EmptyResponse<AlgoliaQuerySuggestionRecord>(query.Query, query.Page, query.HitsPerPage)
-                        : ToSearchResponse<AlgoliaQuerySuggestionRecord>(result);
+                case AlgoliaSearchResponse<AlgoliaQuerySuggestionRecord> value:
+                    suggestions = value;
                     break;
-                case AlgoliaFederatedSearchTargetKind.Products:
-                    products = result is null
-                        ? EmptyResponse<AlgoliaProductRecord>(query.Query, query.Page, query.HitsPerPage)
-                        : ToSearchResponse<AlgoliaProductRecord>(result);
+                case AlgoliaSearchResponse<AlgoliaProductRecord> value:
+                    products = value;
                     break;
-                case AlgoliaFederatedSearchTargetKind.Categories:
-                    categories = result is null
-                        ? EmptyResponse<AlgoliaCategoryRecord>(query.Query, query.Page, query.HitsPerPage)
-                        : ToSearchResponse<AlgoliaCategoryRecord>(result);
+                case AlgoliaSearchResponse<AlgoliaCategoryRecord> value:
+                    categories = value;
                     break;
-                case AlgoliaFederatedSearchTargetKind.Content:
-                    content[target.Key] = result is null
-                        ? EmptyResponse<AlgoliaContentRecord>(query.Query, query.Page, query.HitsPerPage)
-                        : ToSearchResponse<AlgoliaContentRecord>(result);
+                case AlgoliaSearchResponse<AlgoliaContentRecord> value:
+                    content[target.Key] = value;
+                    break;
+                case AlgoliaSearchResponse<Dictionary<string, JsonElement>> value:
+                    custom[target.Key] = value;
                     break;
             }
         }
@@ -373,9 +414,54 @@ internal sealed class AlgoliaSearchService : IAlgoliaSearchService
             Suggestions = suggestions,
             Products = products,
             Categories = categories,
-            Content = content
+            Content = content,
+            Custom = custom
         };
     }
+
+    private static bool IsFederatedResponse(AlgoliaFederatedSearchTargetKind kind, object? value)
+        => kind switch
+        {
+            AlgoliaFederatedSearchTargetKind.QuerySuggestions => value is AlgoliaSearchResponse<AlgoliaQuerySuggestionRecord>,
+            AlgoliaFederatedSearchTargetKind.Products => value is AlgoliaSearchResponse<AlgoliaProductRecord>,
+            AlgoliaFederatedSearchTargetKind.Categories => value is AlgoliaSearchResponse<AlgoliaCategoryRecord>,
+            AlgoliaFederatedSearchTargetKind.Content => value is AlgoliaSearchResponse<AlgoliaContentRecord>,
+            AlgoliaFederatedSearchTargetKind.Custom => value is AlgoliaSearchResponse<Dictionary<string, JsonElement>>,
+            _ => false
+        };
+
+    private static object ToFederatedResponse(AlgoliaFederatedSearchTargetKind kind, dynamic result)
+        => kind switch
+        {
+            AlgoliaFederatedSearchTargetKind.QuerySuggestions => ToSearchResponse<AlgoliaQuerySuggestionRecord>(result),
+            AlgoliaFederatedSearchTargetKind.Products => ToSearchResponse<AlgoliaProductRecord>(result),
+            AlgoliaFederatedSearchTargetKind.Categories => ToSearchResponse<AlgoliaCategoryRecord>(result),
+            AlgoliaFederatedSearchTargetKind.Content => ToSearchResponse<AlgoliaContentRecord>(result),
+            AlgoliaFederatedSearchTargetKind.Custom => ToSearchResponse<Dictionary<string, JsonElement>>(result),
+            _ => throw new InvalidOperationException($"Unknown Algolia federated search target kind '{kind}'.")
+        };
+
+    private static object EmptyFederatedResponse(AlgoliaFederatedSearchTargetKind kind, SearchForHits query)
+        => kind switch
+        {
+            AlgoliaFederatedSearchTargetKind.QuerySuggestions => EmptyResponse<AlgoliaQuerySuggestionRecord>(query.Query, query.Page, query.HitsPerPage),
+            AlgoliaFederatedSearchTargetKind.Products => EmptyResponse<AlgoliaProductRecord>(query.Query, query.Page, query.HitsPerPage),
+            AlgoliaFederatedSearchTargetKind.Categories => EmptyResponse<AlgoliaCategoryRecord>(query.Query, query.Page, query.HitsPerPage),
+            AlgoliaFederatedSearchTargetKind.Content => EmptyResponse<AlgoliaContentRecord>(query.Query, query.Page, query.HitsPerPage),
+            AlgoliaFederatedSearchTargetKind.Custom => EmptyResponse<Dictionary<string, JsonElement>>(query.Query, query.Page, query.HitsPerPage),
+            _ => throw new InvalidOperationException($"Unknown Algolia federated search target kind '{kind}'.")
+        };
+
+    private static int FederatedHitCount(object response)
+        => response switch
+        {
+            AlgoliaSearchResponse<AlgoliaQuerySuggestionRecord> value => value.Hits.Count,
+            AlgoliaSearchResponse<AlgoliaProductRecord> value => value.Hits.Count,
+            AlgoliaSearchResponse<AlgoliaCategoryRecord> value => value.Hits.Count,
+            AlgoliaSearchResponse<AlgoliaContentRecord> value => value.Hits.Count,
+            AlgoliaSearchResponse<Dictionary<string, JsonElement>> value => value.Hits.Count,
+            _ => 0
+        };
 
     private Task<AlgoliaSearchResponse<AlgoliaProductRecord>> QueryProductsAsync(SearchForHits query, CancellationToken ct)
         => QueryAsync<AlgoliaProductRecord>(query, ct);
@@ -385,10 +471,11 @@ internal sealed class AlgoliaSearchService : IAlgoliaSearchService
         AlgoliaResolvedStore store,
         AlgoliaFederatedSearchTarget target,
         out SearchForHits query,
-        out string indexName)
+        out string cacheKey)
     {
         query = CloneQuery(target.Query);
-        indexName = string.Empty;
+        cacheKey = string.Empty;
+        string indexName;
         var trimmedQuery = query.Query?.Trim();
 
         if (_options.Search.MinimumQueryLength > 0 && string.IsNullOrWhiteSpace(trimmedQuery))
@@ -407,6 +494,7 @@ internal sealed class AlgoliaSearchService : IAlgoliaSearchService
             AlgoliaFederatedSearchTargetKind.Categories when _options.Search.Categories => _indexNameBuilder.BuildPrimary(CategoriesEntity, store.WithSelection(store.ResolveLocale(request.Locale), currency: null), currencyOverride: string.Empty),
             AlgoliaFederatedSearchTargetKind.QuerySuggestions when _options.Search.QuerySuggestions => _indexNameBuilder.BuildQuerySuggestions(QuerySuggestionsEntity, store.WithSelection(store.ResolveLocale(request.Locale), request.Currency ?? store.Currency)),
             AlgoliaFederatedSearchTargetKind.Content when _options.ContentIndexing.Enabled && !string.IsNullOrWhiteSpace(target.ContentIndexName) && !string.IsNullOrWhiteSpace(contentCulture) => _contentIndexNameResolver.Resolve(target.ContentIndexName, contentCulture),
+            AlgoliaFederatedSearchTargetKind.Custom when !string.IsNullOrWhiteSpace(target.IndexName) => target.IndexName.Trim(),
             _ => string.Empty
         };
 
@@ -417,9 +505,50 @@ internal sealed class AlgoliaSearchService : IAlgoliaSearchService
         if (target.Kind == AlgoliaFederatedSearchTargetKind.Products)
             ApplyVariantGrouping(query, store.Indexing);
 
+        // The key is built before the user token goes back on the query, as in the single-index methods.
         var userToken = PrepareUserTokenForCache(query);
+        cacheKey = BuildFederatedCacheKey(request, target, query, indexName, contentCulture);
         ApplyUserToken(query, userToken);
         return true;
+    }
+
+    private string BuildFederatedCacheKey(
+        AlgoliaFederatedSearchRequest request,
+        AlgoliaFederatedSearchTarget target,
+        SearchForHits query,
+        string indexName,
+        string? contentCulture)
+    {
+        if (target.Kind == AlgoliaFederatedSearchTargetKind.Custom)
+            return _cacheKeyBuilder.BuildCustomKey(query, indexName);
+
+        if (target.Kind == AlgoliaFederatedSearchTargetKind.Content)
+        {
+            return _cacheKeyBuilder.BuildContentKey(
+                new AlgoliaContentSearchRequest
+                {
+                    IndexName = target.ContentIndexName!,
+                    Culture = contentCulture!,
+                    Query = query
+                },
+                query,
+                indexName);
+        }
+
+        var searchRequest = new AlgoliaSearchRequest
+        {
+            StoreAlias = request.StoreAlias,
+            Locale = request.Locale,
+            Currency = request.Currency,
+            Query = query
+        };
+
+        return target.Kind switch
+        {
+            AlgoliaFederatedSearchTargetKind.Products => _cacheKeyBuilder.BuildProductsKey(searchRequest, query, indexName),
+            AlgoliaFederatedSearchTargetKind.Categories => _cacheKeyBuilder.BuildCategoriesKey(searchRequest, query, indexName),
+            _ => _cacheKeyBuilder.BuildQuerySuggestionsKey(searchRequest, query, indexName)
+        };
     }
 
     private void ApplyVariantGrouping(SearchForHits query, AlgoliaIndexingOptions indexing)
