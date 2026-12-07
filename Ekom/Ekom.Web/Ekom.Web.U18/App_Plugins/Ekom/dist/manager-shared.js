@@ -874,19 +874,22 @@ function Ye(r, e, a, t = {}) {
   }, Y();
 }
 const Me = [
-  // Drafts are not orders yet, so this is every order while the filter's "All" is every status.
+  // Drafts are not orders yet and cancelled orders are not sales, so this is the Open and Closed orders
+  // while the filter's "All" is every status.
   { key: "AllOrders", label: "All orders" },
   { key: "NeedsReview", label: "Needs review" },
   { key: "states:Open;;Unfulfilled,Picking,Picked,Packed,PartiallyFulfilled", label: "Unfulfilled" },
   { key: "states:Open;Pending,Authorized,PartiallyPaid,Failed;", label: "Unpaid" },
   { key: "states:Open;;", label: "Open" },
   { key: "states:Closed;;", label: "Closed" },
+  // "All orders" and its totals leave cancelled orders out, so they get a view of their own.
+  { key: "states:Cancelled;;", label: "Cancelled" },
   // Unfinished checkouts. Every other view leaves them out, so they get a view of their own.
   { key: "states:Draft;;", label: "Drafts" }
 ], Le = "Draft,Open,Closed,Cancelled";
 function We(r, e, a) {
   const t = (o, n) => `<option value="${o}" ${a === o ? "selected" : ""}>${n}</option>`;
-  return (r === 0 ? t("", "Open, closed and cancelled") + t(Le, "All") : t("", "Any")) + e.map((o) => t(o, o.replace(/([a-z])([A-Z])/g, "$1 $2"))).join("");
+  return (r === 0 ? t("", "Open and closed") + t(Le, "All") : t("", "Any")) + e.map((o) => t(o, o.replace(/([a-z])([A-Z])/g, "$1 $2"))).join("");
 }
 function Ze() {
   var a;
@@ -1092,7 +1095,7 @@ function st() {
     { label: "Payment", values: ["Pending", "Authorized", "Paid", "PartiallyPaid", "Failed", "Voided"] },
     { label: "Fulfillment", values: ["Unfulfilled", "Picking", "Picked", "Packed", "PartiallyFulfilled", "Fulfilled"] }
   ].map((a, t) => {
-    const o = (r[t] || "").split(",").filter(Boolean), n = o.length === 1 ? o[0].replace(/([a-z])([A-Z])/g, "$1 $2") : o.length ? `${o.length} selected` : "Any";
+    const o = (r[t] || "").split(",").filter(Boolean), n = o.length === 1 ? o[0].replace(/([a-z])([A-Z])/g, "$1 $2") : o.length ? `${o.length} selected` : t === 0 ? "Open and closed" : "Any";
     return `<div class="ekom-status-filter"><span>${a.label}</span><details class="ekom-dropdown"><summary>${u(n)}<span>▾</span></summary><div class="ekom-dropdown-options">${a.values.map((s) => `<label><input type="checkbox" data-shared-status="${t}" value="${s}" ${o.includes(s) ? "checked" : ""}>${s.replace(/([a-z])([A-Z])/g, "$1 $2")}</label>`).join("")}</div></details></div>`;
   }).join("");
 }

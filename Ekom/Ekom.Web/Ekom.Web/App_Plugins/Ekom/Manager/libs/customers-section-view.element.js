@@ -655,13 +655,16 @@ function C(o) {
   return `<span class="ekom-badge ekom-badge--${r}">${l(t)}</span>`;
 }
 const K = [
-  // Drafts are not orders yet, so this is every order while the filter's "All" is every status.
+  // Drafts are not orders yet and cancelled orders are not sales, so this is the Open and Closed orders
+  // while the filter's "All" is every status.
   { key: "AllOrders", label: "All orders" },
   { key: "NeedsReview", label: "Needs review" },
   { key: "states:Open;;Unfulfilled,Picking,Picked,Packed,PartiallyFulfilled", label: "Unfulfilled" },
   { key: "states:Open;Pending,Authorized,PartiallyPaid,Failed;", label: "Unpaid" },
   { key: "states:Open;;", label: "Open" },
   { key: "states:Closed;;", label: "Closed" },
+  // "All orders" and its totals leave cancelled orders out, so they get a view of their own.
+  { key: "states:Cancelled;;", label: "Cancelled" },
   // Unfinished checkouts. Every other view leaves them out, so they get a view of their own.
   { key: "states:Draft;;", label: "Drafts" }
 ];
@@ -863,7 +866,7 @@ function me() {
     { label: "Payment", values: ["Pending", "Authorized", "Paid", "PartiallyPaid", "Failed", "Voided"] },
     { label: "Fulfillment", values: ["Unfulfilled", "Picking", "Picked", "Packed", "PartiallyFulfilled", "Fulfilled"] }
   ].map((t, e) => {
-    const a = (o[e] || "").split(",").filter(Boolean), s = a.length === 1 ? a[0].replace(/([a-z])([A-Z])/g, "$1 $2") : a.length ? `${a.length} selected` : "Any";
+    const a = (o[e] || "").split(",").filter(Boolean), s = a.length === 1 ? a[0].replace(/([a-z])([A-Z])/g, "$1 $2") : a.length ? `${a.length} selected` : e === 0 ? "Open and closed" : "Any";
     return `<div class="ekom-status-filter"><span>${t.label}</span><details class="ekom-dropdown"><summary>${l(s)}<span>▾</span></summary><div class="ekom-dropdown-options">${t.values.map((n) => `<label><input type="checkbox" data-shared-status="${e}" value="${n}" ${a.includes(n) ? "checked" : ""}>${n.replace(/([a-z])([A-Z])/g, "$1 $2")}</label>`).join("")}</div></details></div>`;
   }).join("");
 }

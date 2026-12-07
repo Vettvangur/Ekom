@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** leave cancelled orders out of **All orders** in the Orders list, and out of its order count, order amount and average. They are listed, and counted, only when the Cancelled order status is asked for: a new **Cancelled** view in the Umbraco 17/18/19 manager, **Cancelled** or **All** in the Order status filter, or the Cancelled status in the Umbraco 13 manager. The filter's default is now named **Open and closed** instead of **Open, closed and cancelled**. The view counts, the CSV export and Analytics follow the same default, as Customers already did, also when only a payment or fulfillment status is filtered. **Needs review** still lists orders in every status.
+
 * **analytics:** compare with the same calendar dates last year instead of shifting by the selected range length. Align chart, table and CSV comparisons by date, including leap years; February 29 falls back to February 28.
 
 * **backoffice:** prevent Tiptap block updates from replacing the Ekom language/store wrapper in Umbraco 17/18/19, which could leave rich-text tabs empty after upgrading.

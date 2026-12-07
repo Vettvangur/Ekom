@@ -29,13 +29,14 @@ The buttons above the list are views. Each shows the number of orders it holds f
 
 | View | Shows |
 | --- | --- |
-| **All orders** | Open, Closed and Cancelled orders. Drafts are left out. |
+| **All orders** | Open and Closed orders. Drafts and Cancelled orders are left out, also from the totals. |
 | **Needs review** | Every order with an open review, drafts included. The button is shown only when at least one order needs review. See [Order reviews](../guides/order-reviews.md). |
 | **Unfulfilled** | Open orders whose fulfillment is Unfulfilled, Picking, Picked, Packed or Partially Fulfilled. |
 | **Unpaid** | Open orders whose payment is Pending, Authorized, Partially Paid or Failed. |
 | **Open** | Open orders. |
 | **Closed** | Closed orders. |
-| **Drafts** | Checkouts that were never finished. No other view lists them. |
+| **Cancelled** | Cancelled orders. Besides **Needs review**, no other view lists them. |
+| **Drafts** | Checkouts that were never finished. Besides **Needs review**, no other view lists them. |
 
 The view opens on **All orders**.
 
@@ -69,7 +70,7 @@ The date range and the other filters still apply while you search.
 
 Click **Filter** to narrow the list further. The number on the button shows how many filters are set. Click **Apply** to use them.
 
-**Status.** Choose an order, payment and fulfillment status. Order status starts on **Open, closed and cancelled**. Choose **All** to include drafts, or **Draft** to see only drafts. Payment and fulfillment start on **Any**. The status filters also apply to Analytics and Customers.
+**Status.** Choose an order, payment and fulfillment status. Order status starts on **Open and closed**. Choose **All** to include drafts and cancelled orders, or **Draft** or **Cancelled** to see only those. Payment and fulfillment start on **Any**. The status filters also apply to Analytics and Customers.
 
 **Payment & shipping.**
 

@@ -371,8 +371,10 @@ test('the order status filter names what it lists and offers drafts, while payme
   const labels = html => [...html.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(match => [match[1], match[2]]);
 
   const order = labels(shared.renderStatusFilterOptions(0, ['Draft', 'Open', 'Closed', 'Cancelled'], ''));
-  // Without an order status the server lists Open, Closed and Cancelled: "Any" would be untrue.
-  assert.deepEqual(order.slice(0, 2), [['', 'Open, closed and cancelled'], ['Draft,Open,Closed,Cancelled', 'All']]);
+  // Without an order status the server lists Open and Closed: "Any" would be untrue.
+  assert.deepEqual(order.slice(0, 2), [['', 'Open and closed'], ['Draft,Open,Closed,Cancelled', 'All']]);
+  // Cancelled orders are left out by default, so they must stay selectable.
+  assert.ok(order.some(([value, label]) => value === 'Cancelled' && label === 'Cancelled'));
   assert.ok(!order.some(([, label]) => label === 'Any'));
   assert.deepEqual(labels(shared.renderStatusFilterOptions(1, ['Pending', 'PartiallyPaid'], ''))
     , [['', 'Any'], ['Pending', 'Pending'], ['PartiallyPaid', 'Partially Paid']]);
@@ -388,4 +390,16 @@ test('drafts have a view of their own, last, and All still leaves them out', () 
   assert.equal(shared.orderViews[0].key, 'AllOrders');
   // The filter's "All" includes drafts; this view does not, so it is named differently.
   assert.equal(shared.orderViews[0].label, 'All orders');
+});
+
+test('cancelled orders have a view of their own, since All orders leaves them out', () => {
+  const { shared, state } = createFixture();
+  const cancelled = shared.orderViews.find(view => view.label === 'Cancelled');
+  assert.equal(cancelled?.key, 'states:Cancelled;;');
+  assert.ok(shared.orderViews.indexOf(cancelled) < shared.orderViews.length - 1);
+  // The shared status filter names the same default for the order status, and keeps Any for the others.
+  state.filters.orderStatus = 'AllOrders';
+  const summaries = [...shared.renderStatusFilters().matchAll(/<summary>([^<]*)</g)].map(match => match[1]);
+  assert.deepEqual(summaries, ['Open and closed', 'Any', 'Any']);
+  assert.match(shared.renderStatusFilters(), /data-shared-status="0" value="Cancelled"/);
 });

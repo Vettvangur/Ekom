@@ -128,7 +128,7 @@ Replace `Wholesale` with your store alias. The store setting wins over the globa
 
 ## Find orders by status in the manager
 
-- **All orders** shows Open, Closed and Cancelled orders. Drafts appear in the **Drafts** view, or when you choose **All** or **Draft** in the order status filter. Filtering on Pending payment or Unfulfilled does not bring in drafts.
+- **All orders** shows Open and Closed orders. Drafts appear in the **Drafts** view and cancelled orders in the **Cancelled** view, or when you choose **All**, **Draft** or **Cancelled** in the order status filter. Filtering on Pending payment or Unfulfilled does not bring in drafts or cancelled orders.
 - Counts, totals and exports follow the active filter, including store and currency. An export contains every matching order, not only the current page.
 - Customer reports count Open and Closed orders, whatever their payment status. They leave out Draft and Cancelled orders unless you filter for them.
 - **Needs review** lists orders with an open [order review](order-reviews.md). It is a view, not an order status, and it is hidden when no order needs review. The `RequiresReview` flag from the migration below is a different thing and does not create an order review.

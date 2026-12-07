@@ -1450,28 +1450,31 @@ export function renderLineChart(canvas: HTMLCanvasElement, series: ChartSeries, 
 }
 
 export const orderViews = [
-  // Drafts are not orders yet, so this is every order while the filter's "All" is every status.
+  // Drafts are not orders yet and cancelled orders are not sales, so this is the Open and Closed orders
+  // while the filter's "All" is every status.
   { key: 'AllOrders', label: 'All orders' },
   { key: 'NeedsReview', label: 'Needs review' },
   { key: 'states:Open;;Unfulfilled,Picking,Picked,Packed,PartiallyFulfilled', label: 'Unfulfilled' },
   { key: 'states:Open;Pending,Authorized,PartiallyPaid,Failed;', label: 'Unpaid' },
   { key: 'states:Open;;', label: 'Open' },
   { key: 'states:Closed;;', label: 'Closed' },
+  // "All orders" and its totals leave cancelled orders out, so they get a view of their own.
+  { key: 'states:Cancelled;;', label: 'Cancelled' },
   // Unfinished checkouts. Every other view leaves them out, so they get a view of their own.
   { key: 'states:Draft;;', label: 'Drafts' },
 ];
 
-/** Every order state. Without an order status the server lists Open, Closed and Cancelled: drafts are opt-in. */
+/** Every order state. Without an order status the server lists Open and Closed: drafts and cancelled orders are opt-in. */
 export const allOrderStatesIncludingDrafts = 'Draft,Open,Closed,Cancelled';
 
 /**
  * The options of one status filter. Payment and fulfillment are not narrowed when empty, so "Any" is true there.
- * The order status is: its empty option names what the server lists, and drafts can be asked for.
+ * The order status is: its empty option names what the server lists, and drafts and cancelled orders can be asked for.
  */
 export function renderStatusFilterOptions(dimension: number, values: string[], selected: string): string {
   const option = (value: string, label: string) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`;
   return (dimension === 0
-    ? option('', 'Open, closed and cancelled') + option(allOrderStatesIncludingDrafts, 'All')
+    ? option('', 'Open and closed') + option(allOrderStatesIncludingDrafts, 'All')
     : option('', 'Any'))
     + values.map(value => option(value, value.replace(/([a-z])([A-Z])/g, '$1 $2'))).join('');
 }
@@ -1735,7 +1738,7 @@ export function renderStatusFilters(): string {
   ];
   return groups.map((group,index) => {
     const selected = (values[index] || '').split(',').filter(Boolean);
-    const label = selected.length === 1 ? selected[0].replace(/([a-z])([A-Z])/g, '$1 $2') : selected.length ? `${selected.length} selected` : 'Any';
+    const label = selected.length === 1 ? selected[0].replace(/([a-z])([A-Z])/g, '$1 $2') : selected.length ? `${selected.length} selected` : index === 0 ? 'Open and closed' : 'Any';
     return `<div class="ekom-status-filter"><span>${group.label}</span><details class="ekom-dropdown"><summary>${escapeHtml(label)}<span>▾</span></summary><div class="ekom-dropdown-options">${group.values.map(value => `<label><input type="checkbox" data-shared-status="${index}" value="${value}" ${selected.includes(value) ? 'checked' : ''}>${value.replace(/([a-z])([A-Z])/g, '$1 $2')}</label>`).join('')}</div></details></div>`;
   }).join('');
 }
