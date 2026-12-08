@@ -1,3 +1,6 @@
+using Ekom.Models;
+using Ekom.Services;
+using Ekom.Utilities;
 using Ekom.Umb.SkuProductPicker.Models;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Infrastructure.Scoping;
@@ -9,17 +12,20 @@ internal sealed class SkuProductPickerService : ISkuProductPickerService
     private const string ProductContentTypeAlias = "ekmProduct";
     private const string SkuPropertyAlias = "sku";
 
+    private readonly SkuProductPickerStoreScope _storeScope;
     private readonly IContentService _contentService;
     private readonly IScopeProvider _scopeProvider;
 
-    public SkuProductPickerService(IContentService contentService, IScopeProvider scopeProvider)
+    public SkuProductPickerService(IContentService contentService, IScopeProvider scopeProvider, INodeService nodes, IStoreService stores)
     {
+        _storeScope = new SkuProductPickerStoreScope(nodes, stores);
         _contentService = contentService;
         _scopeProvider = scopeProvider;
     }
 
-    public IReadOnlyList<SkuProductPickerItem> ResolveKeys(IReadOnlyList<Guid> keys)
+    public IReadOnlyList<SkuProductPickerItem> ResolveKeys(IReadOnlyList<Guid> keys, Guid documentKey)
     {
+        var store = _storeScope.ResolveStore(documentKey);
         var productSkus = new List<SkuProductPickerItem>();
 
         foreach (var key in keys.Distinct())
@@ -41,17 +47,21 @@ internal sealed class SkuProductPickerService : ISkuProductPickerService
             productSkus.Add(new SkuProductPickerItem { Key = key, Sku = sku });
         }
 
-        var productsBySku = GetProductsBySku(productSkus.Select(x => x.Sku));
-        return productSkus
+        var productsBySku = GetProductsBySku(productSkus.Select(x => x.Sku), store);
+        var resolved = productSkus
             .Where(item => productsBySku.TryGetValue(item.Sku, out var matches)
                 && matches.Count == 1
                 && matches[0].Key == item.Key)
             .ToList();
+        if (resolved.Count != keys.Distinct().Count())
+            throw new InvalidOperationException($"Every selected product must have a unique SKU within store {store.Alias}. Check the selected products and their store settings.");
+        return resolved;
     }
 
-    public IReadOnlyList<SkuProductPickerItem> ResolveSkus(IReadOnlyList<string> skus)
+    public IReadOnlyList<SkuProductPickerItem> ResolveSkus(IReadOnlyList<string> skus, Guid documentKey)
     {
-        var productsBySku = GetProductsBySku(skus);
+        var store = _storeScope.ResolveStore(documentKey);
+        var productsBySku = GetProductsBySku(skus, store);
         var results = new List<SkuProductPickerItem>();
 
         foreach (var sku in skus)
@@ -61,7 +71,7 @@ internal sealed class SkuProductPickerService : ISkuProductPickerService
                 || !productsBySku.TryGetValue(normalizedSku, out var matches)
                 || matches.Count != 1)
             {
-                continue;
+                throw new InvalidOperationException($"SKU '{normalizedSku}' must match exactly one product in store {store.Alias}. The saved selection has been preserved.");
             }
 
             results.Add(matches[0]);
@@ -70,7 +80,7 @@ internal sealed class SkuProductPickerService : ISkuProductPickerService
         return results;
     }
 
-    private IReadOnlyDictionary<string, List<SkuProductPickerItem>> GetProductsBySku(IEnumerable<string> skus)
+    private IReadOnlyDictionary<string, List<SkuProductPickerItem>> GetProductsBySku(IEnumerable<string> skus, IStore store)
     {
         var requestedSkus = skus
             .Select(sku => sku?.Trim())
@@ -102,7 +112,7 @@ WHERE n.trashed = 0
             requestedSkus);
 
         return rows
-            .Where(row => !string.IsNullOrWhiteSpace(row.Sku))
+            .Where(row => !string.IsNullOrWhiteSpace(row.Sku) && _storeScope.Contains(row.Key, store))
             .GroupBy(row => row.Sku, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,

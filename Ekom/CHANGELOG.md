@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **backoffice:** resolve SKU product picker selections within the document's store in Umbraco 17/18/19, so the same SKU in separate IS/FI catalogs is retained. Preserve saved selections and display an error for missing or ambiguous products instead of silently removing them.
+
 * **backoffice:** restore the Update Slug save action for products and categories in Umbraco 17/18/19. Checking it fills missing slug values from titles, normalizes existing slugs and resets the checkbox to false in the same save.
 
 * **cache:** skip products with missing slugs during cache initialization instead of failing the rebuild; log the product ID, GUID and store alias.
