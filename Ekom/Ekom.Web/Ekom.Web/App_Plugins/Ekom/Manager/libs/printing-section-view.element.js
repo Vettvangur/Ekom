@@ -1,10 +1,10 @@
-var U = Object.defineProperty;
-var F = (a, e, r) => e in a ? U(a, e, { enumerable: !0, configurable: !0, writable: !0, value: r }) : a[e] = r;
-var g = (a, e, r) => F(a, typeof e != "symbol" ? e + "" : e, r);
-const q = /* @__PURE__ */ new Date(), z = new Date(q.getFullYear(), 0, 1), h = {
+var z = Object.defineProperty;
+var J = (a, e, r) => e in a ? z(a, e, { enumerable: !0, configurable: !0, writable: !0, value: r }) : a[e] = r;
+var g = (a, e, r) => J(a, typeof e != "symbol" ? e + "" : e, r);
+const I = /* @__PURE__ */ new Date(), G = new Date(I.getFullYear(), 0, 1), h = {
   filters: {
-    dateFrom: D(z),
-    dateTo: D(q),
+    dateFrom: j(G),
+    dateTo: j(I),
     orderStatus: "AllOrders",
     store: "",
     paymentProvider: "",
@@ -191,7 +191,7 @@ class v {
     }, n);
   }
   async getJson(e, r, t) {
-    const n = await fetch(e + L(r), {
+    const n = await fetch(e + E(r), {
       credentials: "same-origin",
       signal: t,
       headers: { Accept: "application/json" }
@@ -201,7 +201,7 @@ class v {
     return n.json();
   }
   async getBlob(e, r) {
-    const t = await fetch(e + L(r), {
+    const t = await fetch(e + E(r), {
       credentials: "same-origin",
       headers: { Accept: "text/csv, application/octet-stream" }
     });
@@ -210,7 +210,7 @@ class v {
     return t.blob();
   }
   async postJson(e, r) {
-    const t = await fetch(e + L(r), {
+    const t = await fetch(e + E(r), {
       method: "POST",
       credentials: "same-origin",
       headers: { Accept: "application/json" }
@@ -248,7 +248,7 @@ class v {
     return new Error(n || `${r} Status ${e.status}.`);
   }
 }
-function L(a) {
+function E(a) {
   if (!a)
     return "";
   const e = new URLSearchParams();
@@ -257,7 +257,7 @@ function L(a) {
   const r = e.toString();
   return r ? `?${r}` : "";
 }
-function D(a) {
+function j(a) {
   const e = String(a.getMonth() + 1).padStart(2, "0"), r = String(a.getDate()).padStart(2, "0");
   return `${a.getFullYear()}-${e}-${r}`;
 }
@@ -265,7 +265,7 @@ function x() {
   var a;
   return (a = h.stores.find((e) => e.alias === h.filters.store)) == null ? void 0 : a.dateFormat;
 }
-function A(a) {
+function M(a) {
   if (typeof a == "string" && /^\d{4}-\d{2}-\d{2}$/.test(a))
     return { year: Number(a.slice(0, 4)), month: Number(a.slice(5, 7)), day: Number(a.slice(8, 10)), hour: 0, minute: 0, second: 0 };
   const e = a instanceof Date ? a : new Date(a);
@@ -324,15 +324,15 @@ function C(a, e, r) {
     }
   });
 }
-function J(a) {
+function B(a) {
   if (!a) return "";
-  const e = A(a);
+  const e = M(a);
   if (!e) return String(a);
   const r = x();
   return r ? C(e, r.shortDate, r) : new Date(e.year, e.month - 1, e.day).toLocaleDateString();
 }
-function G(a, e, r = !0) {
-  const t = A(a);
+function H(a, e, r = !0) {
+  const t = M(a);
   if (!t) return String(a);
   const n = x(), i = new Date(Date.UTC(t.year, t.month - 1, t.day));
   if (!n)
@@ -340,13 +340,13 @@ function G(a, e, r = !0) {
   const s = n.yearMonth;
   return C(t, r ? s.replace(/M{4}/g, "MMM") : s, n);
 }
-function B(a) {
+function Y(a) {
   if (!a)
     return "";
   const e = a instanceof Date ? a : new Date(a);
   if (Number.isNaN(e.getTime()))
     return String(a);
-  const r = x(), t = A(e);
+  const r = x(), t = M(e);
   return r && t ? `${C(t, r.shortDate, r)} ${C(t, r.shortTime, r)}` : new Intl.DateTimeFormat(void 0, {
     day: "2-digit",
     month: "2-digit",
@@ -355,15 +355,15 @@ function B(a) {
     minute: "2-digit"
   }).format(e);
 }
-function y(a) {
+function b(a) {
   return String(a ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
-const H = `
+const V = `
   .ekmOrderCustomData { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; padding: 14px 16px; border: 1px solid #e1e3e8; border-radius: 12px; }
   .ekmOrderCustomData__item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; max-width: 100%; padding: 7px 12px; border: 1px solid #e1e3e8; border-radius: 8px; background: #f6f7f9; line-height: 1.5; break-inside: avoid; }
   .ekmOrderCustomData__key { margin: 0; color: #686d7c; font-weight: 400; overflow-wrap: anywhere; }
   .ekmOrderCustomData__value { margin: 0; min-width: 0; color: #252830; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
-`, Y = `
+`, W = `
 .ekmOrderLineProduct { display: flex; align-items: flex-start; gap: 14px; min-width: 0; width: 100%; }
 .ekmOrderLineProduct__details { min-width: 0; overflow-wrap: anywhere; }
 .ekmOrderLineProduct__details > span:first-child, .ekmOrderLineProduct__details > div:first-child { font-weight: 600; }
@@ -375,7 +375,7 @@ const H = `
 .ekmOrderLineThumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #f6f6f8; }
 .ekmOrderLineThumbnail img[hidden] { display: none; }
 
-  ${H}
+  ${V}
   :host { display: block; height: 100%; color: var(--uui-color-text, #1b264f); }
   .ekmManager { min-height: 100%; background: var(--uui-color-surface, #f6f4f4); }
   .ekmManager__body { padding: 24px; }
@@ -515,7 +515,7 @@ const H = `
     .umb-table { border-color: #bbb; overflow: visible; }
     .umb-table-cell { border-color: #ddd; color: #000; padding: 7px 8px; }
   }
-`, j = {
+`, P = {
   "#fff": "--ekom-surface",
   "#f6f4f4": "--ekom-bg",
   "#f6f6f8": "--ekom-surface-alt",
@@ -540,8 +540,8 @@ const H = `
   "#247f45": "--ekom-positive",
   "#ad5f00": "--ekom-warning"
 };
-Y.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (a) => j[a.toLowerCase()] ? `var(${j[a.toLowerCase()]})` : a);
-function P() {
+W.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (a) => P[a.toLowerCase()] ? `var(${P[a.toLowerCase()]})` : a);
+function T() {
   var r;
   const a = h.stores.find((t) => t.alias === h.filters.store), e = (a == null ? void 0 : a.currencies) || [];
   if (!e.includes(h.filters.currency || "")) {
@@ -549,19 +549,19 @@ function P() {
     h.filters.currency = e.find((n) => n === t) || e[0] || "";
   }
 }
-function V(a = "data-field") {
+function Z(a = "data-field") {
   const e = h.stores.find((t) => t.alias === h.filters.store), r = h.filters.currency || "";
-  return `<div class="ekom-store-switch"><span>Store</span><details class="ekom-dropdown ekom-store-currency"><summary aria-label="Store and currency"><strong>${y((e == null ? void 0 : e.title) || "Select store")}</strong>${r ? `<span class="ekom-currency-code">${y(r)}</span>` : ""}<span class="ekom-store-chevron">▾</span></summary><div class="ekom-currency-popover"><div class="ekom-currency-heading"><strong>Store ·<br>Currency</strong><span>Amounts shown in the selected currency</span></div>${h.stores.map((t) => `<section class="ekom-currency-store ${t.alias === (e == null ? void 0 : e.alias) ? "is-selected" : ""}" aria-label="${y(t.title)}"><h3>${y(t.title)}</h3><div class="ekom-currency-choices">${(t.currencies || []).map((n) => `<button type="button" data-header-store="${y(t.alias)}" data-header-currency="${y(n)}" aria-label="${y(t.title)} — ${y(n)}" aria-pressed="${t.alias === (e == null ? void 0 : e.alias) && n === r}">${y(n)}${t.alias === (e == null ? void 0 : e.alias) && n === r ? '<span aria-hidden="true">✓</span>' : ""}</button>`).join("") || '<span class="ekom-currency-empty">No currencies configured or recorded</span>'}</div></section>`).join("")}</div></details><select hidden aria-label="Store" ${a}="store">${h.stores.map((t) => `<option value="${y(t.alias)}" ${t.alias === (e == null ? void 0 : e.alias) ? "selected" : ""}>${y(t.title)}</option>`).join("")}</select></div>`;
+  return `<div class="ekom-store-switch"><span>Store</span><details class="ekom-dropdown ekom-store-currency"><summary aria-label="Store and currency"><strong>${b((e == null ? void 0 : e.title) || "Select store")}</strong>${r ? `<span class="ekom-currency-code">${b(r)}</span>` : ""}<span class="ekom-store-chevron">▾</span></summary><div class="ekom-currency-popover"><div class="ekom-currency-heading"><strong>Store ·<br>Currency</strong><span>Amounts shown in the selected currency</span></div>${h.stores.map((t) => `<section class="ekom-currency-store ${t.alias === (e == null ? void 0 : e.alias) ? "is-selected" : ""}" aria-label="${b(t.title)}"><h3>${b(t.title)}</h3><div class="ekom-currency-choices">${(t.currencies || []).map((n) => `<button type="button" data-header-store="${b(t.alias)}" data-header-currency="${b(n)}" aria-label="${b(t.title)} — ${b(n)}" aria-pressed="${t.alias === (e == null ? void 0 : e.alias) && n === r}">${b(n)}${t.alias === (e == null ? void 0 : e.alias) && n === r ? '<span aria-hidden="true">✓</span>' : ""}</button>`).join("") || '<span class="ekom-currency-empty">No currencies configured or recorded</span>'}</div></section>`).join("")}</div></details><select hidden aria-label="Store" ${a}="store">${h.stores.map((t) => `<option value="${b(t.alias)}" ${t.alias === (e == null ? void 0 : e.alias) ? "selected" : ""}>${b(t.title)}</option>`).join("")}</select></div>`;
 }
-function W(a, e = "data-field", r = !0) {
+function Q(a, e = "data-field", r = !0) {
   if (typeof document < "u" && !document.querySelector("link[data-ekom-fonts]")) {
     const i = document.createElement("link");
     i.rel = "stylesheet", i.href = "/App_Plugins/Ekom/dist/manager-fonts.css", i.dataset.ekomFonts = "", document.head.append(i);
   }
   const t = ["orders", "analytics", "customers", "printing"], n = typeof location > "u" ? "/umbraco/section/ekommanager" : location.pathname.replace(/\/view\/(orders|analytics|customers|printing)\/?$/, "").replace(/\/$/, "");
-  return `<header class="ekom-design-header"><img src="/App_Plugins/Ekom/dist/ekom-logo.svg" alt="Ekom" class="ekom-design-logo"><nav aria-label="Ekom sections" class="ekom-section-switch">${t.map((i) => `<a href="${y(n + "/view/" + i)}" ${i === a ? 'aria-current="page"' : ""}>${i[0].toUpperCase() + i.slice(1)}</a>`).join("")}</nav>${r ? V(e) : '<span class="ekom-store-switch">Accessible stores</span>'}</header>`;
+  return `<header class="ekom-design-header"><img src="/App_Plugins/Ekom/dist/ekom-logo.svg" alt="Ekom" class="ekom-design-logo"><nav aria-label="Ekom sections" class="ekom-section-switch">${t.map((i) => `<a href="${b(n + "/view/" + i)}" ${i === a ? 'aria-current="page"' : ""}>${i[0].toUpperCase() + i.slice(1)}</a>`).join("")}</nav>${r ? Z(e) : '<span class="ekom-store-switch">Accessible stores</span>'}</header>`;
 }
-function Z(a = /* @__PURE__ */ new Date()) {
+function X(a = /* @__PURE__ */ new Date()) {
   const e = (n) => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`, r = (n) => new Date(a.getFullYear(), a.getMonth(), a.getDate() + n), t = e(a);
   return [
     { label: "Today", from: t, to: t },
@@ -574,12 +574,12 @@ function Z(a = /* @__PURE__ */ new Date()) {
     { label: "This year", from: e(new Date(a.getFullYear(), 0, 1)), to: t }
   ];
 }
-const E = /* @__PURE__ */ new WeakMap();
-function Q(a) {
-  const e = a.ownerDocument, r = E.has(e);
-  if (E.set(e, a), r) return;
+const A = /* @__PURE__ */ new WeakMap();
+function K(a) {
+  const e = a.ownerDocument, r = A.has(e);
+  if (A.set(e, a), r) return;
   const t = () => {
-    const n = E.get(e);
+    const n = A.get(e);
     return n != null && n.open && n.isConnected ? n : void 0;
   };
   e.addEventListener("pointerdown", (n) => {
@@ -591,11 +591,11 @@ function Q(a) {
     !i || n.key !== "Escape" || (i.open = !1, (s = i.querySelector("summary")) == null || s.focus(), n.preventDefault(), n.stopPropagation());
   }, !0);
 }
-function X(a, e) {
+function ee(a, e) {
   var t;
-  K();
+  ne();
   const r = a.querySelector(".ekom-store-currency");
-  r && Q(r), a.querySelectorAll("[data-header-store]").forEach((n) => n.addEventListener("click", () => {
+  r && K(r), a.querySelectorAll("[data-header-store]").forEach((n) => n.addEventListener("click", () => {
     var s;
     const i = a.querySelector('[data-field="store"], [data-filter="store"]');
     i && (h.filters.currency = n.dataset.headerCurrency || "", (s = n.closest("details")) == null || s.removeAttribute("open"), i.value = n.dataset.headerStore || "", i.dispatchEvent(new Event("change", { bubbles: !0 })));
@@ -607,7 +607,25 @@ function X(a, e) {
     h.filters.dateFrom = i.from, h.filters.dateTo = i.to, e();
   });
 }
-function K() {
+const te = "/App_Plugins/Ekom/dist/date-range.css";
+let _;
+const q = /* @__PURE__ */ new WeakSet();
+function re() {
+  return _ === void 0 ? `<link rel="stylesheet" href="${te}">` : `<style>${_}</style>`;
+}
+function ae(a) {
+  const e = a.querySelector('link[rel="stylesheet"]');
+  !e || _ !== void 0 || q.has(e) || (q.add(e), e.addEventListener("load", () => {
+    var r;
+    try {
+      const t = Array.from(((r = e.sheet) == null ? void 0 : r.cssRules) || [], (n) => n.cssText).join(`
+`);
+      t && !t.includes("</style") && (_ = t);
+    } catch {
+    }
+  }, { once: !0 }));
+}
+function ne() {
   if (typeof customElements > "u" || !customElements.get || customElements.get("ekom-date-range")) return;
   class a extends HTMLElement {
     constructor() {
@@ -649,19 +667,19 @@ function K() {
       this.open = !1, this.render(), t && ((n = this.root.querySelector("[data-toggle]")) == null || n.focus());
     }
     date(t) {
-      return t ? x() ? J(t) : `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : "Pick a date";
+      return t ? x() ? B(t) : `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : "Pick a date";
     }
     calendar(t) {
       const n = new Date(Math.floor(t / 12), t % 12, 1), i = (n.getDay() + 6) % 7, s = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate();
-      return `<section class="month"><h3>${y(x() ? G(n, "yearMonth", !1) : n.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(x() ? [1, 2, 3, 4, 5, 6, 0].map((l) => y(x().shortestDayNames[l] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((l) => `<span class="weekday">${l}</span>`).join("")}${"<span></span>".repeat(i)}${Array.from({ length: s }, (l, u) => {
+      return `<section class="month"><h3>${b(x() ? H(n, "yearMonth", !1) : n.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(x() ? [1, 2, 3, 4, 5, 6, 0].map((l) => b(x().shortestDayNames[l] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((l) => `<span class="weekday">${l}</span>`).join("")}${"<span></span>".repeat(i)}${Array.from({ length: s }, (l, u) => {
         const p = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(u + 1).padStart(2, "0")}`, d = p === this.from || p === this.to, f = this.from && this.to && p > this.from && p < this.to;
         return `<button type="button" data-day="${p}" aria-label="${p}" aria-pressed="${d || !!f}" class="day ${d ? "edge" : f ? "inside" : ""} ${p === this.from ? "start" : ""} ${p === this.to ? "end" : ""} ${!this.to || this.to === this.from ? "single" : ""}">${u + 1}</button>`;
       }).join("")}</div></section>`;
     }
     render() {
       var l, u, p, d, f;
-      const t = this.getAttribute("from") || "", n = this.getAttribute("to") || "", i = Z(), s = ((l = i.find((c) => c.from === t && c.to === n)) == null ? void 0 : l.label) || "Custom";
-      I(this.root, `<link rel="stylesheet" href="/App_Plugins/Ekom/dist/date-range.css"><div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${s}</strong><span class="dates">${this.date(t)} – ${this.date(n)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${i.map((c, b) => `<button type="button" data-preset="${b}" aria-pressed="${c.from === this.from && c.to === this.to}">${c.label}<span>${c.from === this.from && c.to === this.to ? "✓" : ""}</span></button>`).join("")}</nav><div class="custom"><div class="draft"><div class="${this.from ? "" : "active"}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? "active" : ""}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : "Select an end date"}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? "disabled" : ""}>Apply</button></footer></div></div>` : ""}</div></div>`), (u = this.root.querySelector("link")) == null || u.addEventListener("load", this.reposition), this.reposition(), (p = this.root.querySelector("[data-toggle]")) == null || p.addEventListener("click", () => {
+      const t = this.getAttribute("from") || "", n = this.getAttribute("to") || "", i = X(), s = ((l = i.find((c) => c.from === t && c.to === n)) == null ? void 0 : l.label) || "Custom";
+      F(this.root, `${re()}<div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${s}</strong><span class="dates">${this.date(t)} – ${this.date(n)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${i.map((c, y) => `<button type="button" data-preset="${y}" aria-pressed="${c.from === this.from && c.to === this.to}">${c.label}<span>${c.from === this.from && c.to === this.to ? "✓" : ""}</span></button>`).join("")}</nav><div class="custom"><div class="draft"><div class="${this.from ? "" : "active"}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? "active" : ""}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : "Select an end date"}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? "disabled" : ""}>Apply</button></footer></div></div>` : ""}</div></div>`), ae(this.root), (u = this.root.querySelector("link")) == null || u.addEventListener("load", this.reposition), this.reposition(), (p = this.root.querySelector("[data-toggle]")) == null || p.addEventListener("click", () => {
         var c;
         if (this.open) {
           this.close();
@@ -672,17 +690,17 @@ function K() {
         !this.from || !this.to || this.from > this.to || (this.setAttribute("from", this.from), this.setAttribute("to", this.to), this.close(), this.dispatchEvent(new CustomEvent("date-range-apply", { bubbles: !0, composed: !0, detail: { from: this.from, to: this.to } })));
       }), this.root.querySelectorAll("[data-preset]").forEach((c) => c.addEventListener("click", () => {
         var $;
-        const b = i[Number(c.dataset.preset)];
-        this.from = b.from, this.to = b.to;
+        const y = i[Number(c.dataset.preset)];
+        this.from = y.from, this.to = y.to;
         const w = /* @__PURE__ */ new Date(`${this.from}T12:00:00`);
         this.month = w.getFullYear() * 12 + w.getMonth(), this.render(), ($ = this.root.querySelector(`[data-preset="${c.dataset.preset}"]`)) == null || $.focus();
       })), this.root.querySelectorAll("[data-month]").forEach((c) => c.addEventListener("click", () => {
-        var b;
-        this.month += Number(c.dataset.month), this.render(), (b = this.root.querySelector(`[data-month="${c.dataset.month}"]`)) == null || b.focus();
+        var y;
+        this.month += Number(c.dataset.month), this.render(), (y = this.root.querySelector(`[data-month="${c.dataset.month}"]`)) == null || y.focus();
       })), this.root.querySelectorAll("[data-day]").forEach((c) => c.addEventListener("click", () => {
         var w;
-        const b = c.dataset.day;
-        !this.from || this.to || b < this.from ? (this.from = b, this.to = "") : this.to = b, this.render(), (w = this.root.querySelector(`[data-day="${b}"]`)) == null || w.focus();
+        const y = c.dataset.day;
+        !this.from || this.to || y < this.from ? (this.from = y, this.to = "") : this.to = y, this.render(), (w = this.root.querySelector(`[data-day="${y}"]`)) == null || w.focus();
       })), this.onkeydown = (c) => {
         c.key === "Escape" && this.open && (c.preventDefault(), c.stopPropagation(), this.close());
       };
@@ -690,34 +708,34 @@ function K() {
   }
   customElements.define("ekom-date-range", a);
 }
-let T;
-function ee(a) {
+let N;
+function ie(a) {
   const e = a.querySelector(".ekom-design-logo");
-  e && (T ?? (T = new v().config().then((r) => r.ekomVersion).catch(() => {
-  })), T.then((r) => {
+  e && (N ?? (N = new v().config().then((r) => r.ekomVersion).catch(() => {
+  })), N.then((r) => {
     r && (e.title = `Ekom ${r}`, e.alt = `Ekom ${r}`);
   }));
 }
-const _ = /* @__PURE__ */ new WeakMap(), te = 3e3;
-function N(a) {
-  const e = _.get(a);
+const O = /* @__PURE__ */ new WeakMap(), oe = 3e3;
+function U(a) {
+  const e = O.get(a);
   if (e) {
     for (const r of e) (!r.isConnected || r.sheet) && e.delete(r);
-    e.size || (_.delete(a), a.style.removeProperty("visibility"));
+    e.size || (O.delete(a), a.style.removeProperty("visibility"));
   }
 }
-function re(a, e) {
+function se(a, e) {
   var s;
   if (e.sheet) return;
   const r = "host" in a ? a.host : a;
-  let t = _.get(r);
-  t || (_.set(r, t = /* @__PURE__ */ new Set()), r.style.visibility = "hidden"), t.add(e);
+  let t = O.get(r);
+  t || (O.set(r, t = /* @__PURE__ */ new Set()), r.style.visibility = "hidden"), t.add(e);
   const n = t, i = () => {
-    n.delete(e), N(r);
+    n.delete(e), U(r);
   };
-  e.addEventListener("load", i, { once: !0 }), e.addEventListener("error", i, { once: !0 }), (s = a.ownerDocument.defaultView) == null || s.setTimeout(i, te);
+  e.addEventListener("load", i, { once: !0 }), e.addEventListener("error", i, { once: !0 }), (s = a.ownerDocument.defaultView) == null || s.setTimeout(i, oe);
 }
-function I(a, e) {
+function F(a, e) {
   const r = a.ownerDocument.createElement("template");
   r.innerHTML = e;
   const t = Array.from(a.children).filter((i) => i.matches('style, link[rel="stylesheet"]')), n = Array.from(r.content.children).filter((i) => i.matches('style, link[rel="stylesheet"]'));
@@ -726,25 +744,25 @@ function I(a, e) {
     if (s) t.splice(t.indexOf(s), 1);
     else {
       const l = a.appendChild(i.cloneNode(!0));
-      l.matches("link") && re(a, l);
+      l.matches("link") && se(a, l);
     }
     i.remove();
   }
   for (const i of t) i.remove();
   for (const i of Array.from(a.childNodes))
     (i.nodeType !== 1 || !i.matches('style, link[rel="stylesheet"]')) && i.remove();
-  a.appendChild(r.content), N("host" in a ? a.host : a), ee(a);
+  a.appendChild(r.content), U("host" in a ? a.host : a), ie(a);
 }
-const ae = (a) => class extends a {
+const de = (a) => class extends a {
   connectedCallback() {
   }
   disconnectedCallback() {
   }
-}, ne = "/ekom/printer/manager", m = (a) => String(a ?? "").replace(/[&<>"']/g, (e) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[e]), S = (a) => {
+}, le = "/ekom/printer/manager", m = (a) => String(a ?? "").replace(/[&<>"']/g, (e) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[e]), S = (a) => {
   if (!a) return "Never";
   const e = new Date(/[zZ]$|[+-]\d\d:\d\d$/.test(a) ? a : a + "Z");
-  return x() ? B(e) : e.toLocaleString(void 0, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-}, ie = (a) => ({
+  return x() ? Y(e) : e.toLocaleString(void 0, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}, ce = (a) => ({
   PendingRender: "Generating slip",
   Ready: "Queued",
   Claimed: "With agent",
@@ -754,11 +772,11 @@ const ae = (a) => class extends a {
   Cancelled: "Cancelled",
   RenderFailed: "Generation failed"
 })[a] ?? a;
-function oe(a, e) {
+function pe(a, e) {
   const r = a.hasHtml ? ["preview", "history"] : ["history"];
   return e && (a.state === "RenderFailed" && r.push("retry"), ["PendingRender", "Ready", "RenderFailed"].includes(a.state) && r.push("cancel"), ["Submitted", "ConfirmedPrinted"].includes(a.state) && a.hasHtml && r.push("reprint"), a.state === "NeedsReview" && (r.push("resolve-printed"), a.hasHtml && r.push("resolve-reprint"))), r;
 }
-function se(a) {
+function me(a) {
   const e = document.createElement("template");
   e.innerHTML = a;
   const r = document.implementation.createHTMLDocument("Picking slip"), t = new Set("div span p h1 h2 h3 h4 h5 h6 header footer main section article aside table thead tbody tfoot tr th td caption colgroup col ul ol li dl dt dd strong em b i u small br hr pre code blockquote img style".split(" ")), n = new Set("script iframe frame object embed svg math template meta link base form input button textarea select".split(" ")), i = new Set("class id style colspan rowspan scope width height alt title".split(" ")), s = (l, u) => {
@@ -778,7 +796,7 @@ function se(a) {
   for (const l of Array.from(e.content.childNodes)) s(l, r.body);
   return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; font-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;; connect-src &#39;none&#39;">' + r.head.innerHTML + "</head><body>" + r.body.innerHTML + "</body></html>";
 }
-class de extends ae(HTMLElement) {
+class he extends de(HTMLElement) {
   constructor() {
     super(...arguments);
     g(this, "panel", this.attachShadow({ mode: "open" }));
@@ -809,7 +827,7 @@ class de extends ae(HTMLElement) {
     this.generation++, (r = this.cancelConfirmation) == null || r.call(this), super.disconnectedCallback();
   }
   async json(r, t) {
-    const n = await fetch(ne + r, {
+    const n = await fetch(le + r, {
       credentials: "same-origin",
       ...t,
       headers: { Accept: "application/json", ...t == null ? void 0 : t.headers }
@@ -820,7 +838,7 @@ class de extends ae(HTMLElement) {
   async initialize() {
     var r;
     try {
-      this.hasAttribute("classic") || (h.stores = await new v().stores(), h.stores.some((t) => t.alias === h.filters.store) || (h.filters.store = ((r = h.stores[0]) == null ? void 0 : r.alias) || ""), P()), this.capabilities = await this.json("/capabilities"), await this.load();
+      this.hasAttribute("classic") || (h.stores = await new v().stores(), h.stores.some((t) => t.alias === h.filters.store) || (h.filters.store = ((r = h.stores[0]) == null ? void 0 : r.alias) || ""), T()), this.capabilities = await this.json("/capabilities"), await this.load();
     } catch (t) {
       this.error = String(t.message), this.loading = !1, this.render();
     }
@@ -841,9 +859,9 @@ class de extends ae(HTMLElement) {
     }
   }
   render() {
-    var f, c, b, w, $, M, R;
+    var f, c, y, w, $, R, D;
     const r = this.loading || this.busy ? "disabled" : "", t = this.stations.filter((o) => o.health.online && o.health.compatible).length, n = this.jobs.jobs.filter((o) => ["NeedsReview", "RenderFailed"].includes(o.state)).length, i = Math.max(1, Math.ceil(this.jobs.total / this.jobs.pageSize)), s = (o) => ({ NeedsReview: "warning", RenderFailed: "danger", Submitted: "success", ConfirmedPrinted: "success", Ready: "info", Claimed: "info" })[o] ?? "neutral", l = (o) => o.replace(/([a-z])([A-Z])/g, "$1 $2");
-    I(this.panel, `<link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css"><link rel="stylesheet" href="/App_Plugins/Ekom/dist/printing-layout.css"><main aria-busy="${this.loading}">${W("printing", "data-field", !this.hasAttribute("classic"))}
+    F(this.panel, `<link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css"><link rel="stylesheet" href="/App_Plugins/Ekom/dist/printing-layout.css"><main aria-busy="${this.loading}">${Q("printing", "data-field", !this.hasAttribute("classic"))}
       <header class="page-heading"><div><p class="subtitle">Track picking slips and warehouse printer connections.</p></div><div class="heading-actions"><span class="connection"><span class="dot"></span>${this.loading ? "Checking stations…" : `${t} of ${this.stations.length} stations online`}</span><button data-reload ${r}>${this.loading ? "Refreshing…" : "Refresh"}</button></div></header>
       <section class="card" aria-labelledby="jobs-heading"><div class="ekom-print-toolbar"><div class="section-heading"><div class="title-group"><h2 id="jobs-heading">Print jobs</h2><span class="count" aria-live="polite">${this.loading ? "Loading…" : `${this.jobs.total} ${this.jobs.total === 1 ? "job" : "jobs"}`}</span></div>${this.state || this.station || this.search ? "<button data-clear>Clear filters</button>" : ""}</div>
       <div class="filters"><label>Status<select data-filter="state">${[["", "All statuses"], ["attention", "Needs attention"], ["PendingRender", "Generating slip"], ["Ready", "Queued"], ["Claimed", "With agent"], ["Submitted", "Submitted to printer"], ["ConfirmedPrinted", "Confirmed printed"], ["Cancelled", "Cancelled"]].map(([o, k]) => `<option value="${o}" ${o === this.state ? "selected" : ""}>${k}</option>`).join("")}</select></label>
@@ -855,8 +873,8 @@ class de extends ae(HTMLElement) {
       ${this.jobs.jobs.map((o) => {
       var k;
       return `<tr><td><strong>${m(o.orderNumber || "Order unavailable")}</strong><small>${m(o.storeAlias)}</small></td><td>${m(o.stationAlias)}<small>${o.copies} ${o.copies === 1 ? "copy" : "copies"}</small></td>
-      <td class="status-cell"><span class="badge ${s(o.state)}"><span class="dot"></span>${m(ie(o.state))}</span>${o.state === "NeedsReview" ? "<small>Printing could not be confirmed.</small>" : o.state === "RenderFailed" ? "<small>The picking slip could not be generated.</small>" : ""}</td><td class="created">${m(S(o.createdUtc))}</td>
-      <td><div class="actions">${oe(o, ((k = this.capabilities) == null ? void 0 : k.canManage) === !0).map((O) => `<button aria-label="${m({ preview: "Preview", history: "History for", retry: "Retry generation for", cancel: "Cancel", reprint: "Reprint", "resolve-printed": "Mark as printed", "resolve-reprint": "Print again after checking" }[O] + " " + o.orderNumber)}" data-job="${m(o.id)}" data-action="${O}" ${r}>${{ preview: "Preview", history: "History", retry: "Retry generation", cancel: "Cancel", reprint: "Reprint", "resolve-printed": "Mark as printed", "resolve-reprint": "Print again after checking" }[O]}</button>`).join("")}</div></td></tr>`;
+      <td class="status-cell"><span class="badge ${s(o.state)}"><span class="dot"></span>${m(ce(o.state))}</span>${o.state === "NeedsReview" ? "<small>Printing could not be confirmed.</small>" : o.state === "RenderFailed" ? "<small>The picking slip could not be generated.</small>" : ""}</td><td class="created">${m(S(o.createdUtc))}</td>
+      <td><div class="actions">${pe(o, ((k = this.capabilities) == null ? void 0 : k.canManage) === !0).map((L) => `<button aria-label="${m({ preview: "Preview", history: "History for", retry: "Retry generation for", cancel: "Cancel", reprint: "Reprint", "resolve-printed": "Mark as printed", "resolve-reprint": "Print again after checking" }[L] + " " + o.orderNumber)}" data-job="${m(o.id)}" data-action="${L}" ${r}>${{ preview: "Preview", history: "History", retry: "Retry generation", cancel: "Cancel", reprint: "Reprint", "resolve-printed": "Mark as printed", "resolve-reprint": "Print again after checking" }[L]}</button>`).join("")}</div></td></tr>`;
     }).join("")}
       ${this.jobs.jobs.length === 0 ? `<tr><td colspan="5"><div class="empty"><strong>${this.loading ? "Loading print jobs…" : "No print jobs to show"}</strong><p>${this.loading ? "Fetching the latest queue and station information." : this.state || this.station || this.search ? "Try a different order number or clear your filters." : "Picking slips appear here when orders reach a configured status."}</p></div></td></tr>` : ""}</tbody></table></div>
       <div class="pager"><span>${this.jobs.total ? `${(this.page - 1) * this.jobs.pageSize + 1}–${Math.min(this.page * this.jobs.pageSize, this.jobs.total)} of ${this.jobs.total} jobs` : "0 jobs"}</span><div class="pager-controls"><button data-page="-1" ${this.page <= 1 || this.loading ? "disabled" : ""}>Previous</button><span>Page ${this.page} of ${i}</span><button data-page="1" ${this.page >= i || this.loading ? "disabled" : ""}>Next</button></div></div>
@@ -865,17 +883,17 @@ class de extends ae(HTMLElement) {
       <section class="station-grid" aria-labelledby="stations-heading">${this.stations.map((o) => `<article class="station-card"><div class="station-top"><div><h3>${m(o.alias)}</h3><p class="printer-name">${m(o.health.printerName || "No printer reported")}</p></div><span class="badge ${o.health.online ? o.health.compatible ? "success" : "warning" : "neutral"}"><span class="dot"></span>${o.health.online ? o.health.compatible ? "Online" : "Update required" : "Offline"}</span></div><dl><dt>Store</dt><dd>${m(o.stores.join(", "))}</dd><dt>Print when</dt><dd><div class="chips">${o.triggerMode === "ExplicitCapture" ? '<span class="chip">Explicit capture API</span>' : o.statuses.map((k) => `<span class="chip">${m(l(k))}</span>`).join("") || "No statuses configured"}</div></dd><dt>Copies</dt><dd>${o.copies} ${o.copies === 1 ? "copy" : "copies"} · ${m(o.policy === "OncePerOrder" ? "Once per order" : o.policy === "OncePerStatus" ? "Once per status" : l(o.policy))}</dd><dt>Automation</dt><dd>${o.enabled ? "Enabled" : "Disabled"}</dd><dt>Last connected</dt><dd>${m(S(o.health.lastSeenUtc))}</dd></dl><div class="station-bottom"><span>${o.health.agentVersion ? `Agent ${m(o.health.agentVersion)}` : "Agent not connected"}</span><span>Settings managed externally</span></div></article>`).join("")}
       ${!this.loading && !this.stations.length ? '<div class="station-card empty"><strong>No printer stations</strong><p>No stations are available for your stores.</p></div>' : ""}</section>
       <details class="setup-help"><summary>How do I change printer settings?</summary><p>Change status rules and copies in the website’s Ekom printing configuration. Select the physical printer in the Windows agent. Station settings are read-only here.</p></details>
-      <dialog aria-labelledby="detail-heading"><div class="dialog-heading"><h2 id="detail-heading">Print job details</h2><button data-close>Close</button></div><div data-detail></div></dialog></main>`), X(this.panel, () => {
+      <dialog aria-labelledby="detail-heading"><div class="dialog-heading"><h2 id="detail-heading">Print job details</h2><button data-close>Close</button></div><div data-detail></div></dialog></main>`), ee(this.panel, () => {
       this.load();
     }), (f = this.panel.querySelector('[data-field="store"]')) == null || f.addEventListener("change", (o) => {
-      h.filters.store = o.target.value, P(), this.station = "", this.page = 1, this.load();
+      h.filters.store = o.target.value, T(), this.station = "", this.page = 1, this.load();
     });
     const u = this.panel.querySelector('[data-filter="search"]'), p = () => {
       this.search !== (u == null ? void 0 : u.value) && (this.search = (u == null ? void 0 : u.value) || "", this.page = 1, this.load());
     };
     u == null || u.addEventListener("change", p), (c = this.panel.querySelector("[data-reload]")) == null || c.addEventListener("click", () => {
       this.load();
-    }), (b = this.panel.querySelector("[data-clear]")) == null || b.addEventListener("click", () => {
+    }), (y = this.panel.querySelector("[data-clear]")) == null || y.addEventListener("click", () => {
       this.state = "", this.station = "", this.search = "", this.page = 1, this.load();
     }), (w = this.panel.querySelector("[data-attention]")) == null || w.addEventListener("click", () => {
       this.state = "attention", this.station = "", this.search = "", this.page = 1, this.load();
@@ -883,7 +901,7 @@ class de extends ae(HTMLElement) {
     for (const o of ["state", "station"]) ($ = this.panel.querySelector(`[data-filter="${o}"]`)) == null || $.addEventListener("change", (k) => {
       this[o] = k.target.value, this.page = 1, this.load();
     });
-    (M = this.panel.querySelector('[data-filter="search"]')) == null || M.addEventListener("keydown", (o) => {
+    (R = this.panel.querySelector('[data-filter="search"]')) == null || R.addEventListener("keydown", (o) => {
       o.key === "Enter" && p();
     }), this.panel.querySelectorAll("[data-page]").forEach((o) => o.addEventListener("click", () => {
       this.page += Number(o.dataset.page), this.load();
@@ -891,7 +909,7 @@ class de extends ae(HTMLElement) {
       this.action(o.dataset.job, o.dataset.action);
     }));
     const d = this.panel.querySelector("dialog");
-    (R = this.panel.querySelector("[data-close]")) == null || R.addEventListener("click", () => d.close()), d.addEventListener("cancel", (o) => {
+    (D = this.panel.querySelector("[data-close]")) == null || D.addEventListener("click", () => d.close()), d.addEventListener("cancel", (o) => {
       o.preventDefault(), d.close();
     }), d.addEventListener("keydown", (o) => {
       o.key === "Escape" && (o.preventDefault(), o.stopPropagation(), d.close());
@@ -919,7 +937,7 @@ class de extends ae(HTMLElement) {
           const l = this.panel.querySelector("dialog"), u = this.panel.querySelector("[data-detail]");
           if (t === "preview") {
             const p = await this.json(`/jobs/${r}/preview`), d = document.createElement("iframe");
-            d.title = "Picking slip preview", d.setAttribute("sandbox", ""), d.referrerPolicy = "no-referrer", d.srcdoc = se(p.html), u.replaceChildren(d), u.style.height = "90%";
+            d.title = "Picking slip preview", d.setAttribute("sandbox", ""), d.referrerPolicy = "no-referrer", d.srcdoc = me(p.html), u.replaceChildren(d), u.style.height = "90%";
           } else {
             const p = await this.json(`/jobs/${r}/history`);
             u.style.height = "auto", u.innerHTML = `<h3>Job history</h3>${p.delivery ? `<p>Claimed: ${m(S(p.delivery.claimedUtc))}</p><p>Reported: ${m(S(p.delivery.reportedUtc))}</p><p>Windows queue reference: ${m(p.delivery.spoolJobId || "Not reported")}</p>` : "<p>Not yet claimed by an agent.</p>"}<ul>${p.actions.map((d) => `<li>${m(S(d.createdUtc))} — ${m({ "resolve-printed": "Confirmed physical printing", "resolve-reprint": "Closed uncertain job and queued replacement" }[d.action] ?? d.action)} by ${m(d.actor)}</li>`).join("")}</ul>`;
@@ -938,10 +956,10 @@ class de extends ae(HTMLElement) {
       }
   }
 }
-customElements.get("ekom-printing-section-view") || customElements.define("ekom-printing-section-view", de);
+customElements.get("ekom-printing-section-view") || customElements.define("ekom-printing-section-view", he);
 export {
-  oe as availableActions,
-  se as createPreviewDocument,
-  de as default,
-  ie as stateLabel
+  pe as availableActions,
+  me as createPreviewDocument,
+  he as default,
+  ce as stateLabel
 };

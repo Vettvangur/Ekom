@@ -82,3 +82,29 @@ test('a view stays hidden until the stylesheets it adds have loaded, and re-rend
  assert.equal(classic.style.visibility,'');
  dom.window.close();
 });
+
+test('date ranges after the first are styled inline, so replacing one on every render does not hide it', () => {
+ const {dom,element,root}=fixture();
+ const next=()=>{const range=dom.window.document.createElement('ekom-date-range');range.setAttribute('from','2026-01-15');range.setAttribute('to','2026-01-25');dom.window.document.querySelector('main').append(range);return range;};
+ // The first one loads the stylesheet through a link, and stays hidden until it has.
+ const link=root.querySelector('link');
+ assert.equal(link.getAttribute('href'),'/App_Plugins/Ekom/dist/date-range.css');
+ assert.equal(element.style.visibility,'hidden');
+ // Until the link has loaded there are no rules to reuse, and re-rendering keeps the same link.
+ assert.ok(next().shadowRoot.querySelector('link'));
+ root.querySelector('[data-toggle]').click();root.querySelector('[data-cancel]').click();
+ assert.equal(root.querySelector('link'),link);
+ Object.defineProperty(link,'sheet',{value:{cssRules:[{cssText:'.range { display: flex; }'},{cssText:'.label { color: red; }'}]}});
+ link.dispatchEvent(new dom.window.Event('load'));
+ assert.equal(element.style.visibility,'');
+ for(const range of [next(),next()]){
+  assert.equal(range.shadowRoot.querySelector('link'),null);
+  assert.equal(range.shadowRoot.querySelector('style').textContent,'.range { display: flex; }\n.label { color: red; }');
+  assert.equal(range.style.visibility,'');
+  assert.ok(range.shadowRoot.querySelector('[data-toggle]'));
+ }
+ // Re-rendering the first one swaps its link for the inline styles without hiding it again.
+ root.querySelector('[data-toggle]').click();
+ assert.equal(root.querySelector('link'),null);assert.ok(root.querySelector('style'));assert.equal(element.style.visibility,'');
+ dom.window.close();
+});

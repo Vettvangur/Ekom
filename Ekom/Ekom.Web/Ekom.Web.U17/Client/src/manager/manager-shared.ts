@@ -1645,6 +1645,31 @@ export function bindDateRange(host: HTMLElement | ShadowRoot, apply: () => void)
   });
 }
 
+const dateRangeStylesheet = '/App_Plugins/Ekom/dist/date-range.css';
+let dateRangeStyles: string | undefined;
+const dateRangeLinks = new WeakSet<HTMLLinkElement>();
+
+/**
+ * A view replaces its date range each time it renders, and a new stylesheet link applies a moment
+ * after it is added. Once a link has loaded, its rules are kept and written inline, so every later
+ * date range is styled as soon as it renders instead of being hidden while a link loads.
+ */
+function dateRangeStyleMarkup(): string {
+  return dateRangeStyles === undefined ? `<link rel="stylesheet" href="${dateRangeStylesheet}">` : `<style>${dateRangeStyles}</style>`;
+}
+
+function keepDateRangeStyles(root: ShadowRoot): void {
+  const link = root.querySelector<HTMLLinkElement>('link[rel="stylesheet"]');
+  if (!link || dateRangeStyles !== undefined || dateRangeLinks.has(link)) return;
+  dateRangeLinks.add(link);
+  link.addEventListener('load', () => {
+    try {
+      const text = Array.from(link.sheet?.cssRules || [], rule => rule.cssText).join('\n');
+      if (text && !text.includes('</style')) dateRangeStyles = text;
+    } catch { /* Rules that cannot be read leave the link in use. */ }
+  }, { once: true });
+}
+
 // Lazy registration keeps shared data helpers usable by classic clients and server-side tests.
 export function registerDateRange(): void {
   if (typeof customElements === 'undefined' || !customElements.get || customElements.get('ekom-date-range')) return;
@@ -1697,7 +1722,8 @@ export function registerDateRange(): void {
       const savedTo = this.getAttribute('to') || '';
       const presets = dateRangePresets();
       const label = presets.find(p => p.from === savedFrom && p.to === savedTo)?.label || 'Custom';
-      renderManagerContent(this.root, `<link rel="stylesheet" href="/App_Plugins/Ekom/dist/date-range.css"><div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${label}</strong><span class="dates">${this.date(savedFrom)} – ${this.date(savedTo)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${presets.map((preset, index) => `<button type="button" data-preset="${index}" aria-pressed="${preset.from === this.from && preset.to === this.to}">${preset.label}<span>${preset.from === this.from && preset.to === this.to ? '✓' : ''}</span></button>`).join('')}</nav><div class="custom"><div class="draft"><div class="${!this.from ? 'active' : ''}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? 'active' : ''}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : 'Select an end date'}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? 'disabled' : ''}>Apply</button></footer></div></div>` : ''}</div></div>`);
+      renderManagerContent(this.root, `${dateRangeStyleMarkup()}<div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${label}</strong><span class="dates">${this.date(savedFrom)} – ${this.date(savedTo)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${presets.map((preset, index) => `<button type="button" data-preset="${index}" aria-pressed="${preset.from === this.from && preset.to === this.to}">${preset.label}<span>${preset.from === this.from && preset.to === this.to ? '✓' : ''}</span></button>`).join('')}</nav><div class="custom"><div class="draft"><div class="${!this.from ? 'active' : ''}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? 'active' : ''}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : 'Select an end date'}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? 'disabled' : ''}>Apply</button></footer></div></div>` : ''}</div></div>`);
+      keepDateRangeStyles(this.root);
       this.root.querySelector('link')?.addEventListener('load', this.reposition);
       this.reposition();
       this.root.querySelector('[data-toggle]')?.addEventListener('click', () => {
