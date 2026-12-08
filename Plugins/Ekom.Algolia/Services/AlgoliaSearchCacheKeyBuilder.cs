@@ -43,6 +43,23 @@ internal sealed class AlgoliaSearchCacheKeyBuilder
         return "algolia-search:" + raw;
     }
 
+    /// <summary>
+    /// Key for an index Ekom does not build. Nothing in Ekom reindexes it, so the key carries no
+    /// cache version and the entry lives until the cache duration runs out.
+    /// </summary>
+    public string BuildCustomKey(SearchForHits query, string indexName)
+    {
+        var payload = JsonSerializer.Serialize(query, JsonOptions);
+
+        var raw = string.Join(
+            '|',
+            "custom",
+            indexName.Trim().ToLowerInvariant(),
+            ComputeHash(payload));
+
+        return "algolia-search:" + raw;
+    }
+
     private string BuildKey(string entity, AlgoliaSearchRequest request, SearchForHits query, string indexName)
     {
         var payload = JsonSerializer.Serialize(query, JsonOptions);

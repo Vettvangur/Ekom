@@ -4,6 +4,8 @@
 
 ### Features
 
+* **algolia:** restore federated per-target caching and custom index targets on the current release line, including shared single-index cache entries and `BypassCache` support.
+
 * **prices:** coalesce table-price notifications, resolve variant parents in the background, and batch price reads during indexing.
 
 * **algolia:** index `DiscountAmount` and `DiscountPercentage` on product and variant records for filtering and ranking by discount.
