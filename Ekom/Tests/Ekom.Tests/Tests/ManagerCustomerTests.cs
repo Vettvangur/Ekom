@@ -115,6 +115,34 @@ public sealed class ManagerCustomerTests
     }
 
     [Fact]
+    public async Task AnalyticsRanksPurchasesByPaidDateThenOrderNumber()
+    {
+        using var f = new Fixture();
+        var day = new DateTime(2026, 1, 5);
+        // Same moment: the lower order number is the first purchase.
+        f.Add("tie@example.com", day.AddHours(9), 10m);
+        f.Add("tie@example.com", day.AddHours(9), 20m);
+        // Created first but paid after the customer's other order, so it is the repeat purchase.
+        f.Add("paid@example.com", day.AddHours(8), 40m, paid: day.AddDays(3));
+        f.Add("paid@example.com", day.AddDays(1), 80m);
+        // An earlier order that is not counted does not make this one a repeat.
+        f.Add("draft@example.com", day.AddDays(-9), 999m, status: OrderStatus.Incomplete);
+        f.Add("draft@example.com", day.AddHours(7), 160m);
+        // Nor does one in another store.
+        f.Add("elsewhere@example.com", day.AddDays(-9), 999m, store: "other");
+        f.Add("elsewhere@example.com", day.AddHours(6), 320m);
+        var result = await f.Repository.GetAnalyticsAsync("main", day, day, "AllOrders");
+        Assert.Equal(4, result.UniqueCustomers);
+        Assert.Equal(3, result.NewCustomers);
+        Assert.Equal(2, result.ReturningCustomers);
+        Assert.Equal(3, result.FirstOrders);
+        Assert.Equal(2, result.RepeatOrders);
+        Assert.Equal(10m + 160m + 320m, result.FirstOrderAmount);
+        Assert.Equal(20m + 40m, result.RepeatOrderAmount);
+        Assert.Equal(0, result.MissingIdentifiers);
+    }
+
+    [Fact]
     public async Task AnalyticsDoesNotUseFuturePurchasesToReclassifyNewBuyers()
     {
         using var f = new Fixture();

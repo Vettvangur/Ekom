@@ -126,6 +126,12 @@ public class ManagerRepositoryTests
             var search = await f.Repository.SearchOrdersAsync(f.Date, f.Date, "", "main", count.View,
                 "", "", "", "", "", "", "", "", "1", "1", currency: "USD");
             Assert.Equal(search.Count, count.Count);
+            // Asking for the views with the search returns the same counts and leaves its totals unchanged.
+            var folded = await f.Repository.SearchOrdersAsync(f.Date, f.Date, "", "main", count.View,
+                "", "", "", "", "", "", "", "", "1", "1", currency: "USD", views: views);
+            Assert.Equal(counts.Select(x => (x.View, x.Count)), folded.ViewCounts!.Select(x => (x.View, x.Count)));
+            Assert.Equal((search.Count, search.GrandTotal, search.AverageAmount), (folded.Count, folded.GrandTotal, folded.AverageAmount));
+            Assert.Null(search.ViewCounts);
         }
         Assert.Contains(counts, count => count.Count > 0);
         // Drafts and cancelled orders are counted by their own views and by the filter's "All", and not by "All orders".

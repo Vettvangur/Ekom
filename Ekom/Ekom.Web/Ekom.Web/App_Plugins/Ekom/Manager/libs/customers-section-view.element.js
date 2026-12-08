@@ -40,13 +40,15 @@ class b {
   async config() {
     return this.getJson("/ekom/backoffice/Config");
   }
-  async searchOrders(t, r, e = 20) {
+  /** `views` asks for the counts of other order views in the same request, so the orders are read once for both. */
+  async searchOrders(t, r, e = 20, a = []) {
     return this.getJson("/ekom/manager/SearchOrders", {
       ...t,
       start: t.dateFrom,
       end: t.dateTo,
       page: r,
-      pageSize: e
+      pageSize: e,
+      ...a.length ? { views: a } : {}
     });
   }
   /** A value that changes whenever an order or order review changes; empty when the server has none. */
@@ -172,6 +174,16 @@ class b {
   }
   async charts(t, r) {
     return this.getJson("/ekom/manager/charts", {
+      start: t.dateFrom,
+      end: t.dateTo,
+      orderStatus: t.orderStatus,
+      store: t.store,
+      currency: t.currency
+    }, r);
+  }
+  /** Buyer figures and order times. Slower than the charts: it ranks every purchase in the store's history. */
+  async customerInsights(t, r) {
+    return this.getJson("/ekom/manager/customerInsights", {
       start: t.dateFrom,
       end: t.dateTo,
       orderStatus: t.orderStatus,

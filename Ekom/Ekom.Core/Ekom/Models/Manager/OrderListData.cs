@@ -6,6 +6,9 @@ namespace Ekom.Models.Manager
     public class OrderListData
     {
 
+        /// <summary>The number of orders in each requested view. Null unless views were asked for.</summary>
+        public IReadOnlyList<OrderViewCount>? ViewCounts { get; set; }
+
         public OrderListData(IEnumerable<OrderData> orders, OrderListDataTotals totals, string? currency = null)
         {
             Orders = orders;

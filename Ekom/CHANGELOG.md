@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* **manager:** stop a slow customer insights query from failing the whole Analytics view in Umbraco 13/17/18/19. The buyer figures and the weekday and hour counts are now loaded by their own request, `GET /ekom/manager/customerInsights`, beside the charts: the sales figures show as soon as they are ready, and if the insights fail they show an error with a retry instead of taking the charts down. `GET /ekom/manager/charts` no longer returns `customerInsights`. The insights are no longer polled.
+
+* **manager:** stop Analytics ranking a store's whole order history to tell first purchases from repeat ones. It now reads the period's orders and looks up one earlier order per customer. On SQL Server the lookup uses a new index on the store and the customer's email or username, `IX_EkomOrders_StoreAlias_CustomerEmail` (or `...CustomerUsername`), created at startup, online where the edition allows it. Analytics falls back to copying the store's orders per request if it cannot be created. The lookup compares the saved email, so an order whose email was saved with a leading space, or in a different case on a case-sensitive database, is counted as a first purchase. See [Query cost](../docs/analytics.md#query-cost).
+
+* **manager:** speed up the Orders view and a customer's page on large stores. `SearchOrders` takes `views` and returns the view counts with its totals, so the Orders view reads the orders once for both instead of calling `OrderViewCounts` separately. A new SQL Server index on the store and the creation date, `IX_EkomOrders_StoreAlias_CreateDate`, serves the totals, the view counts, the charts and a text search. A customer's page in the Customers view seeks to that customer with the store and email index. A text search converts the reference ID and customer ID to text only when the query consists of digits. `store-currencies` keeps each store's recorded currencies for five minutes.
+
+* **manager:** send the order export as it is read, 500 orders at a time, instead of building the whole file in memory. The file is unchanged; the response no longer has a `Content-Length`.
+
+* **manager:** remove `GET /ekom/manager/AllOrders` and `ManagerRepository.GetOrdersAsync`, which returned every order of the user's stores with its full content in one response. Nothing in Ekom called them. Use `SearchOrders`, or `ExportOrders` for a whole period.
+
 * **backoffice:** resolve SKU product picker selections within the document's store in Umbraco 17/18/19, so the same SKU in separate IS/FI catalogs is retained. Preserve saved selections and display an error for missing or ambiguous products instead of silently removing them.
 
 * **backoffice:** restore the Update Slug save action for products and categories in Umbraco 17/18/19. Checking it fills missing slug values from titles, normalizes existing slugs and resets the checkbox to false in the same save.

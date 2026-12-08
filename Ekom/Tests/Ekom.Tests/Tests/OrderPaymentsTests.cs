@@ -453,6 +453,24 @@ public sealed class OrderPaymentsTests
             .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Single(payments);
+        // The streamed export is byte for byte the same file, with its byte order mark.
+        foreach (bool includeLines in new[] { false, true })
+        {
+            using var stream = new MemoryStream();
+            int batches = 0;
+            await Ekom.Controllers.EkomManagerController.WriteOrderCsvAsync(stream, orders, includeLines, batch => { batches++; return Task.FromResult(payments); });
+            Assert.Equal(1, batches);
+            Assert.Equal(
+                System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(Ekom.Controllers.EkomManagerController.CreateOrderCsv(orders, includeLines, payments))),
+                stream.ToArray());
+        }
+        using (var empty = new MemoryStream())
+        {
+            await Ekom.Controllers.EkomManagerController.WriteOrderCsvAsync(empty, Array.Empty<OrderData>(), false, batch => Task.FromResult(payments));
+            Assert.Equal(
+                System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(Ekom.Controllers.EkomManagerController.CreateOrderCsv(Array.Empty<OrderData>(), false))),
+                empty.ToArray());
+        }
         // Existing columns keep their positions; the payment columns follow them.
         Assert.StartsWith("uniqueId,referenceId,orderInfo,orderNumber,", lines[0], StringComparison.Ordinal);
         Assert.EndsWith(",paidDate,paymentStatus,paymentProvider,paymentProviderType,paymentTransactionId,paymentAuthorizationCode,paymentCardType,paymentCardNumber,paymentMethod,paymentCapturedDate", lines[0], StringComparison.Ordinal);

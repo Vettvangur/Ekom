@@ -106,6 +106,8 @@ export type OrderSearchResult = {
   page?: number;
   grandTotal?: string;
   averageAmount?: string;
+  /** The counts of the views asked for with the search. Absent from servers that do not return them. */
+  viewCounts?: OrderViewCount[];
 };
 
 export type OrderViewCount = {
@@ -131,7 +133,6 @@ export type CustomerAnalytics = {
 };
 
 export type ChartData = {
-  customerInsights?: CustomerAnalytics;
   dateBasis?: string;
   currency?: string;
   mixedCurrencies?: boolean;
@@ -412,13 +413,15 @@ export class EkomManagerApi {
     return this.getJson('/ekom/backoffice/Config');
   }
 
-  async searchOrders(filters: ManagerFilters, page: number, pageSize = 20): Promise<OrderSearchResult> {
+  /** `views` asks for the counts of other order views in the same request, so the orders are read once for both. */
+  async searchOrders(filters: ManagerFilters, page: number, pageSize = 20, views: string[] = []): Promise<OrderSearchResult> {
     return this.getJson('/ekom/manager/SearchOrders', {
       ...filters,
       start: filters.dateFrom,
       end: filters.dateTo,
       page,
       pageSize,
+      ...(views.length ? { views } : {}),
     });
   }
 
@@ -579,6 +582,17 @@ export class EkomManagerApi {
 
   async charts(filters: ManagerFilters, signal?: AbortSignal): Promise<ChartData> {
     return this.getJson('/ekom/manager/charts', {
+      start: filters.dateFrom,
+      end: filters.dateTo,
+      orderStatus: filters.orderStatus,
+      store: filters.store,
+      currency: filters.currency,
+    }, signal);
+  }
+
+  /** Buyer figures and order times. Slower than the charts: it ranks every purchase in the store's history. */
+  async customerInsights(filters: ManagerFilters, signal?: AbortSignal): Promise<CustomerAnalytics> {
+    return this.getJson('/ekom/manager/customerInsights', {
       start: filters.dateFrom,
       end: filters.dateTo,
       orderStatus: filters.orderStatus,

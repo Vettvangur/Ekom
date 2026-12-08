@@ -201,7 +201,7 @@ class Fe extends xe(HTMLElement) {
     const a = ++this.orderListRequest;
     this.loading = !0;
     try {
-      const o = await this.api.searchOrders(t, this.page);
+      const o = await this.api.searchOrders(t, this.page, 20, this.otherViews(t));
       if (a !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
       const d = { ...o, orders: o.orders || [] };
       if (t.orderStatus === "NeedsReview" && o.count === 0) {
@@ -211,7 +211,7 @@ class Fe extends xe(HTMLElement) {
       {
         const l = { [t.orderStatus]: o.count };
         try {
-          for (const p of await this.api.orderViewCounts(t, this.otherViews(t))) l[p.view] = p.count;
+          for (const p of o.viewCounts ?? await this.api.orderViewCounts(t, this.otherViews(t))) l[p.view] = p.count;
         } catch {
         }
         if (a !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
@@ -291,15 +291,14 @@ class Fe extends xe(HTMLElement) {
     const e = ++this.orderListRequest, t = { ...m.filters }, r = this.pendingListKey = JSON.stringify([t, this.page]);
     this.loading = !0, this.error = "", this.stateSaving || this.render();
     try {
-      const i = await this.api.searchOrders(t, this.page);
+      const i = this.otherViews(t), a = await this.api.searchOrders(t, this.page, 20, i);
       if (e !== this.orderListRequest) return;
-      if (this.shownListKey = r, this.viewCounts[t.orderStatus] = i.count, t.orderStatus === "NeedsReview" && i.count === 0) {
+      if (this.shownListKey = r, this.viewCounts[t.orderStatus] = a.count, t.orderStatus === "NeedsReview" && a.count === 0) {
         m.filters.orderStatus = "AllOrders", this.page = 1, await this.loadOrders();
         return;
       }
-      const a = this.otherViews(t);
-      this.api.orderViewCounts(t, a).catch(() => []).then((o) => {
-        e === this.orderListRequest && (a.forEach((d) => delete this.viewCounts[d]), o.forEach((d) => {
+      (a.viewCounts ? Promise.resolve(a.viewCounts) : this.api.orderViewCounts(t, i).catch(() => [])).then((o) => {
+        e === this.orderListRequest && (i.forEach((d) => delete this.viewCounts[d]), o.forEach((d) => {
           this.viewCounts[d.view] = d.count;
         }));
       }).then(() => {
@@ -314,8 +313,8 @@ class Fe extends xe(HTMLElement) {
           l || (l = document.createElement("span"), o.appendChild(l)), l.textContent = String(d);
         });
       }), this.result = {
-        ...i,
-        orders: i.orders || []
+        ...a,
+        orders: a.orders || []
       };
     } catch (i) {
       if (e !== this.orderListRequest) return;

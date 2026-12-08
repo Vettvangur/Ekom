@@ -88,6 +88,9 @@ test('search and both export modes forward the same new filters', async () => {
   await api.exportOrders(state.filters, 50, true);
 
   assert.equal(calls.length, 3);
+  assert.equal('views' in calls[0].parameters, false, 'a search asks for view counts only when given views');
+  await api.searchOrders(state.filters, 1, 20, ['states:Open;;', 'NeedsReview']);
+  assert.deepEqual(calls.pop().parameters.views, ['states:Open;;', 'NeedsReview']);
   for (const { parameters } of calls) {
     assert.equal(parameters.couponCode, 'SPRING10');
     assert.equal(parameters.giftcardCode, '001234567890');

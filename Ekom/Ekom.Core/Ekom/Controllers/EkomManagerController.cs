@@ -67,14 +67,6 @@ public partial class EkomManagerController : ControllerBase
     }
 
     [HttpGet]
-    [Route("AllOrders")]
-    [UmbracoUserAuthorize]
-    public async Task<IEnumerable<OrderData>> GetOrdersAsync()
-    {
-        return await _repo.GetOrdersAsync(_managerAccessService.GetAllowedStoreAliases());
-    }
-
-    [HttpGet]
     [Route("Order/{orderId}")]
     [UmbracoUserAuthorize]
     public async Task<IActionResult> GetOrderAsync(Guid orderId, CancellationToken ct = default)
@@ -552,14 +544,14 @@ public partial class EkomManagerController : ControllerBase
     [HttpGet]
     [Route("SearchOrders")]
     [UmbracoUserAuthorize]
-    public async Task<IActionResult> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null)
+    public async Task<IActionResult> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null, [FromQuery] string[]? views = null)
     {
         if (!CanAccessStore(store))
         {
             return ForbidStore(store);
         }
 
-        return Ok(await _repo.SearchOrdersAsync(start, end, query, store, orderStatus, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, page, pageSize, couponCode, shippingProvider, giftcardCode, currency, needsReview));
+        return Ok(await _repo.SearchOrdersAsync(start, end, query, store, orderStatus, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, page, pageSize, couponCode, shippingProvider, giftcardCode, currency, needsReview, views));
     }
 
     /// <summary>
@@ -598,18 +590,65 @@ public partial class EkomManagerController : ControllerBase
 
         try
         {
-            List<OrderData> orders = await _repo.GetOrdersForExportAsync(start, end, query, store, orderStatus, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, includeOrderLines, couponCode, shippingProvider, giftcardCode, currency).ConfigureAwait(false);
-            string csv = CreateOrderCsv(orders, includeOrderLines, await LoadExportPaymentsAsync(orders, ct).ConfigureAwait(false));
-            string fileName = includeOrderLines ? "orders-with-orderlines.csv" : "orders.csv";
+            // The first order is read before the response starts, so a query that fails still answers 500.
+            using IEnumerator<OrderData> orders = _repo.StreamOrdersForExport(start, end, query, store, orderStatus, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, includeOrderLines, couponCode, shippingProvider, giftcardCode, currency).GetEnumerator();
+            bool any = orders.MoveNext();
 
-            return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv", fileName);
+            Response.ContentType = "text/csv";
+            Response.Headers.ContentDisposition = $"attachment; filename={(includeOrderLines ? "orders-with-orderlines.csv" : "orders.csv")}";
+            await WriteOrderCsvAsync(Response.Body, Remaining(orders, any), includeOrderLines, batch => LoadExportPaymentsAsync(batch, ct), ct).ConfigureAwait(false);
+
+            return new EmptyResult();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!Response.HasStarted)
         {
             _logger.LogError(ex, "Failed to export orders for store {StoreAlias}.", store);
 
             return StatusCode(500, "An unexpected error occurred.");
         }
+    }
+
+    private static IEnumerable<OrderData> Remaining(IEnumerator<OrderData> orders, bool any)
+    {
+        while (any)
+        {
+            yield return orders.Current;
+            any = orders.MoveNext();
+        }
+    }
+
+    private const int ExportBatchSize = 500;
+
+    /// <summary>
+    /// Writes the export a batch of orders at a time: each batch's payments are looked up together
+    /// and its rows are sent before the next batch is read.
+    /// </summary>
+    internal static async Task WriteOrderCsvAsync(Stream output, IEnumerable<OrderData> orders, bool includeOrderLines,
+        Func<IReadOnlyCollection<OrderData>, Task<IReadOnlyDictionary<Guid, OrderPaymentAttempt>>> loadPayments, CancellationToken ct = default)
+    {
+        string[] headers = includeOrderLines
+            ? OrderExportHeaders.LineExportHeaders
+            : OrderExportHeaders.OrderHeaders;
+        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+        var csv = new StringBuilder();
+        csv.AppendLine(string.Join(',', headers));
+        await output.WriteAsync(Encoding.UTF8.GetPreamble(), ct).ConfigureAwait(false);
+
+        foreach (OrderData[] batch in orders.Chunk(ExportBatchSize))
+        {
+            var payments = await loadPayments(batch).ConfigureAwait(false);
+            foreach (OrderData order in batch)
+            {
+                AppendOrderCsv(csv, headers, order, includeOrderLines, payments.TryGetValue(order.UniqueId, out var found) ? found : null);
+            }
+
+            await output.WriteAsync(utf8.GetBytes(csv.ToString()), ct).ConfigureAwait(false);
+            csv.Clear();
+        }
+
+        // An export without orders is still a file with its header row.
+        await output.WriteAsync(utf8.GetBytes(csv.ToString()), ct).ConfigureAwait(false);
     }
 
     [NonAction]
@@ -651,12 +690,18 @@ public partial class EkomManagerController : ControllerBase
     [HttpGet]
     [Route("store-currencies")]
     [UmbracoUserAuthorize]
-    public async Task<IActionResult> GetStoreCurrencies()
+    public async Task<IActionResult> GetStoreCurrencies([FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
     {
         var result = new List<object>();
         foreach (var store in _managerAccessService.GetAllowedStores())
         {
-            var recorded = await _repo.GetRecordedCurrenciesAsync(store.Alias).ConfigureAwait(false);
+            // Finding them reads every order of the store, and a store rarely trades in a new
+            // currency, so the answer is kept for a few minutes.
+            var recorded = await Microsoft.Extensions.Caching.Memory.CacheExtensions.GetOrCreateAsync(cache, "Ekom.Manager.RecordedCurrencies:" + store.Alias, entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+                return _repo.GetRecordedCurrenciesAsync(store.Alias);
+            }).ConfigureAwait(false) ?? new List<string>();
             var currencies = store.Currencies.Select(c => c.CurrencyValue).Concat(recorded)
                 .Select(ManagerCurrencyScope.Code).Where(code => code != null).Distinct().ToArray();
             // Browsers do not ship number formats for every culture (Icelandic among them),
@@ -1060,24 +1105,50 @@ public partial class EkomManagerController : ControllerBase
     [HttpGet]
     [Route("charts")]
     [UmbracoUserAuthorize]
-    public async Task<IActionResult> GetChartsData(DateTime start, DateTime end, string store, string orderStatus, [FromServices] CustomerRepository customers, CancellationToken ct = default, string? currency = null)
+    public async Task<IActionResult> GetChartsData(DateTime start, DateTime end, string store, string orderStatus, CancellationToken ct = default, string? currency = null)
     {
         if (!CanAccessStore(store))
         {
             return ForbidStore(store);
         }
 
-        if (start == default || end < start || end.Date >= DateTime.MaxValue.Date || (end.Date - start.Date).TotalDays > 3660)
+        if (!IsValidChartRange(start, end))
         {
-            return BadRequest("Select a valid date range of up to ten years.");
+            return BadRequest(InvalidChartRange);
         }
 
         var aggregates = await _repo.GetChartAggregatesAsync(start, end, store, orderStatus, ct, currency).ConfigureAwait(false);
         var chart = BuildChartData(start, end, orderStatus, aggregates);
         if (!string.IsNullOrWhiteSpace(currency)) { chart.Currency = ManagerCurrencyScope.Code(currency); chart.MixedCurrencies = false; }
-        chart.CustomerInsights = await customers.GetAnalyticsAsync(store, start, end, orderStatus, ct, currency).ConfigureAwait(false);
         return Ok(chart);
     }
+
+    /// <summary>
+    /// The buyer figures and the weekday and hour counts for the period. Separate from the charts
+    /// because ranking each customer's purchases reads the store's whole order history.
+    /// </summary>
+    [HttpGet]
+    [Route("customerInsights")]
+    [UmbracoUserAuthorize]
+    public async Task<IActionResult> GetCustomerInsights(DateTime start, DateTime end, string store, string orderStatus, [FromServices] CustomerRepository customers, CancellationToken ct = default, string? currency = null)
+    {
+        if (!CanAccessStore(store))
+        {
+            return ForbidStore(store);
+        }
+
+        if (!IsValidChartRange(start, end))
+        {
+            return BadRequest(InvalidChartRange);
+        }
+
+        return Ok(await customers.GetAnalyticsAsync(store, start, end, orderStatus, ct, currency).ConfigureAwait(false));
+    }
+
+    private const string InvalidChartRange = "Select a valid date range of up to ten years.";
+
+    private static bool IsValidChartRange(DateTime start, DateTime end)
+        => start != default && end >= start && end.Date < DateTime.MaxValue.Date && (end.Date - start.Date).TotalDays <= 3660;
 
     internal static ChartData BuildChartData(DateTime start, DateTime end, string orderStatus, IReadOnlyList<ChartAggregateRow> aggregates)
     {
@@ -1163,23 +1234,27 @@ public partial class EkomManagerController : ControllerBase
 
         foreach (OrderData order in orders)
         {
-            OrderPaymentAttempt? payment = payments != null && payments.TryGetValue(order.UniqueId, out var found) ? found : null;
-            AppendCsvRow(csv, headers, CreateOrderExportRow(order, payment));
-
-            if (!includeOrderLines || string.IsNullOrWhiteSpace(order.OrderInfo))
-            {
-                continue;
-            }
-
-            var orderInfo = new OrderInfo(order);
-
-            foreach (IOrderLine orderLine in orderInfo.OrderLines)
-            {
-                AppendCsvRow(csv, headers, CreateOrderLineExportRow(order, orderLine, payment));
-            }
+            AppendOrderCsv(csv, headers, order, includeOrderLines, payments != null && payments.TryGetValue(order.UniqueId, out var found) ? found : null);
         }
 
         return csv.ToString();
+    }
+
+    private static void AppendOrderCsv(StringBuilder csv, string[] headers, OrderData order, bool includeOrderLines, OrderPaymentAttempt? payment)
+    {
+        AppendCsvRow(csv, headers, CreateOrderExportRow(order, payment));
+
+        if (!includeOrderLines || string.IsNullOrWhiteSpace(order.OrderInfo))
+        {
+            return;
+        }
+
+        var orderInfo = new OrderInfo(order);
+
+        foreach (IOrderLine orderLine in orderInfo.OrderLines)
+        {
+            AppendCsvRow(csv, headers, CreateOrderLineExportRow(order, orderLine, payment));
+        }
     }
 
     private static Dictionary<string, string?> CreateOrderExportRow(OrderData order, OrderPaymentAttempt? payment = null)
@@ -1331,7 +1406,6 @@ public partial class EkomManagerController : ControllerBase
 
     public class ChartData
     {
-        public CustomerAnalytics? CustomerInsights { get; set; }
         public string DateBasis { get; set; } = "CreateDate";
         public string? Currency { get; set; }
         public bool MixedCurrencies { get; set; }
