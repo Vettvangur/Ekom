@@ -1,3 +1,4 @@
+using Ekom.Exceptions;
 using Ekom.Models;
 using Ekom.Models.Umbraco;
 using Ekom.Services;
@@ -220,7 +221,7 @@ class UrlService : IUrlService
 
         if (string.IsNullOrWhiteSpace(slug))
         {
-            throw new Exception("Slug is missing on product: " + nodeId + " Store: " + store.Alias);
+            throw new MissingProductSlugException(nodeId, item.Key, store.Alias);
         }
 
         var slugValue = JsonConvert.DeserializeObject<PropertyValue>(slug);
@@ -271,7 +272,7 @@ class UrlService : IUrlService
         var rawSlug = item.GetRawValue("slug");
 
         if (string.IsNullOrWhiteSpace(rawSlug))
-            throw new Exception($"Slug is missing on product: {nodeId} Store: {store.Alias}");
+            throw new MissingProductSlugException(nodeId, item.Key, store.Alias);
 
         var slugValue = JsonConvert.DeserializeObject<PropertyValue>(rawSlug);
         var urls = new List<UmbracoUrl>();

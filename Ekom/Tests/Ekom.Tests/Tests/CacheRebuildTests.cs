@@ -1,9 +1,11 @@
 using Ekom.Cache;
+using Ekom.Exceptions;
 using Ekom.Interfaces;
 using Ekom.Models;
 using Ekom.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System.Collections.Concurrent;
@@ -259,6 +261,54 @@ public class CacheRebuildTests
         Assert.False(cache.TryGetBySku("store", fail ? "new" : "old", out _));
         Assert.False(cache.TryGetByRoute("store", fail ? "/new" : "/old", out _));
         Assert.Empty(cache.GetByAnyCategoryIds("store", new[] { fail ? 2 : 1 }));
+    }
+
+    [Fact]
+    public void ProductRebuild_SkipsMissingSlugAndLogsProductIdentity()
+    {
+        var config = new Configuration(new ConfigurationBuilder().Build());
+        var store = Mock.Of<IStore>(x => x.Alias == "IS");
+        var stores = new Mock<IBaseCache<IStore>>();
+        stores.SetupGet(x => x.Cache).Returns(new ConcurrentDictionary<Guid, IStore>(
+            new[] { new KeyValuePair<Guid, IStore>(Guid.NewGuid(), store) }));
+        var bad = new UmbracoContent(new Dictionary<string, string>(), new Dictionary<string, string>())
+        { Id = 904205, Key = Guid.NewGuid() };
+        var good = new UmbracoContent(new Dictionary<string, string>(), new Dictionary<string, string>())
+        { Id = 904206, Key = Guid.NewGuid() };
+        var nodes = new Mock<INodeService>();
+        nodes.Setup(x => x.NodesByTypes("ekmProduct")).Returns(new[] { bad, good });
+        var factory = new Mock<IPerStoreFactory<IProduct>>();
+        var error = new MissingProductSlugException(bad.Id, bad.Key, store.Alias);
+        factory.Setup(x => x.Create(bad, store)).Throws(error);
+        var product = Mock.Of<IProduct>(x => x.Id == good.Id && x.SKU == "valid");
+        Mock.Get(product).SetupGet(x => x.Urls).Returns(new[] { "/valid" });
+        Mock.Get(product).SetupGet(x => x.Categories).Returns(new[] { Mock.Of<ICategory>(x => x.Id == 1) });
+        factory.Setup(x => x.Create(good, store)).Returns(product);
+        var logger = new Mock<ILogger<IPerStoreIndexedCache<IProduct>>>();
+        using var provider = new ServiceCollection().AddSingleton(nodes.Object).BuildServiceProvider();
+        var cache = new ProductCache(config, logger.Object, stores.Object, factory.Object, provider);
+
+        using (var rebuild = config.CacheRebuild.Begin())
+        {
+            cache.ClearCache();
+            cache.FillCache();
+            rebuild.Commit();
+        }
+
+        Assert.Same(product, Assert.Single(cache.Cache[store.Alias]).Value);
+        Assert.False(cache.TryGetById(store.Alias, bad.Id, out _));
+        Assert.True(cache.TryGetById(store.Alias, good.Id, out _));
+        Assert.True(cache.TryGetBySku(store.Alias, "valid", out _));
+        Assert.True(cache.TryGetByRoute(store.Alias, "/valid", out _));
+        Assert.Single(cache.GetByAnyCategoryIds(store.Alias, new[] { 1 }));
+        Assert.Contains(bad.Key.ToString(), error.Message);
+        logger.Verify(x => x.Log(
+            LogLevel.Warning,
+            It.IsAny<EventId>(),
+            It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains(bad.Id.ToString())
+                && state.ToString()!.Contains(bad.Key.ToString()) && state.ToString()!.Contains(store.Alias)),
+            error,
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
     private static Task OutsideRebuild(Action action)

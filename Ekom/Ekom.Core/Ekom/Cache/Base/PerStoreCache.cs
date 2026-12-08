@@ -1,3 +1,4 @@
+using Ekom.Exceptions;
 using Ekom.Interfaces;
 using Ekom.Models;
 using Ekom.Services;
@@ -331,6 +332,16 @@ abstract class PerStoreCache<TItem> : ICache, IClearableCache, IPerStoreCache, I
                 }
 
                 OnStoreCacheItemAdded(store, r.Key, item);
+            }
+            catch (MissingProductSlugException ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Skipping product with missing slug. ProductId: {ProductId} UniqueId: {ProductKey} Store: {StoreAlias}",
+                    r.Id,
+                    r.Key,
+                    store.Alias
+                );
             }
             catch (Exception ex)
             {

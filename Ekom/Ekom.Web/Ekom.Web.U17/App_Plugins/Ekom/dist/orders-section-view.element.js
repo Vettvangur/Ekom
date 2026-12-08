@@ -377,13 +377,13 @@ class Fe extends xe(HTMLElement) {
   renderOrderRow(e) {
     const t = e.status;
     return `<div class="ekom-list-row" role="row">
-      <div role="cell" class="ekom-order-number"><span class="ekom-order-reference"><button type="button" data-action="view-order" data-order-id="${n(e.uniqueId)}" aria-label="Open order ${n(e.referenceId)}">#${n(e.referenceId)}</button>${e.needsReview ? '<span class="ekom-review-icon" role="img" aria-label="Needs review" title="Needs review">!</span>' : ""}</span><small>${n((t == null ? void 0 : t.orderStatus) || "Needs review")}</small></div>
+      <div role="cell" class="ekom-order-number"><span class="ekom-order-reference"><button type="button" data-action="view-order" data-order-id="${n(e.uniqueId)}" aria-label="Open order ${n(e.orderNumber || e.referenceId)}">#${n(e.orderNumber || e.referenceId)}</button>${e.needsReview ? '<span class="ekom-review-icon" role="img" aria-label="Needs review" title="Needs review">!</span>' : ""}</span><small>${n((t == null ? void 0 : t.orderStatus) || "Needs review")}</small></div>
       <span role="cell" class="ekom-row-date">${n($(e.createDate))}</span>
       <div role="cell" class="ekom-row-customer"><strong>${C(e.customerName)}</strong><span>${C(e.customerEmail)}</span></div>
       <strong role="cell" class="ekom-align-right">${n(e.formattedTotal)}</strong>
       <div role="cell">${this.renderPaymentMenu(e)}</div>
       <div role="cell">${this.renderRowFulfillment(e)}</div>
-      <button role="cell" type="button" class="ekom-row-open" data-action="view-order" data-order-id="${n(e.uniqueId)}" aria-label="Open order ${n(e.referenceId)}">›</button>
+      <button role="cell" type="button" class="ekom-row-open" data-action="view-order" data-order-id="${n(e.uniqueId)}" aria-label="Open order ${n(e.orderNumber || e.referenceId)}">›</button>
     </div>`;
   }
   renderPagination() {

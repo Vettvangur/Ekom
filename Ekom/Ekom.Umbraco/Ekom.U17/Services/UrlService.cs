@@ -1,3 +1,4 @@
+using Ekom.Exceptions;
 using Ekom.Models;
 using Ekom.Models.Umbraco;
 using Ekom.Services;
@@ -169,7 +170,7 @@ internal sealed class UrlService : IUrlService
 
         if (string.IsNullOrWhiteSpace(slug))
         {
-            throw new InvalidOperationException("Slug is missing on product: " + nodeId + " Store: " + store.Alias);
+            throw new MissingProductSlugException(nodeId, item.Key, store.Alias);
         }
 
         var slugValue = JsonConvert.DeserializeObject<PropertyValue>(slug);
@@ -209,7 +210,7 @@ internal sealed class UrlService : IUrlService
 
         if (string.IsNullOrWhiteSpace(rawSlug))
         {
-            throw new InvalidOperationException($"Slug is missing on product: {nodeId} Store: {store.Alias}");
+            throw new MissingProductSlugException(nodeId, item.Key, store.Alias);
         }
 
         var slugValue = JsonConvert.DeserializeObject<PropertyValue>(rawSlug);
