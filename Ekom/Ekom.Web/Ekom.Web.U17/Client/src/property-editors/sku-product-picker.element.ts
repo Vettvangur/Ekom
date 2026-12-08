@@ -1,3 +1,5 @@
+import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document';
+import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api';
 import { UmbChangeEvent } from '@umbraco-cms/backoffice/event';
 import { createExtensionElement } from '@umbraco-cms/backoffice/extension-api';
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry';
@@ -18,7 +20,7 @@ type SkuProductPickerItem = {
   sku: string;
 };
 
-export class EkomSkuProductPickerElement extends HTMLElement implements UmbPropertyEditorUiElement {
+export class EkomSkuProductPickerElement extends UmbElementMixin(HTMLElement) implements UmbPropertyEditorUiElement {
   manifest?: ManifestPropertyEditorUi;
   name?: string;
   dataSourceAlias?: string;
@@ -28,6 +30,11 @@ export class EkomSkuProductPickerElement extends HTMLElement implements UmbPrope
 
   private nativeEditor?: UmbPropertyEditorUiElement;
   private skus: string[] = [];
+  private documentKey?: string;
+  private requestId = 0;
+  private resolving = true;
+  private status?: HTMLDivElement;
+  private resolvedValue: DocumentReference[] = [];
 
   get value(): string[] {
     return this.skus;
@@ -48,11 +55,21 @@ export class EkomSkuProductPickerElement extends HTMLElement implements UmbPrope
   }
 
   override connectedCallback(): void {
+    super.connectedCallback();
+    this.consumeContext(UMB_DOCUMENT_WORKSPACE_CONTEXT, context => {
+      if (context == null) return;
+      this.observe(context.unique, key => {
+        this.documentKey = key ?? undefined;
+        void this.syncNativeValue();
+      }, 'ekomSkuPickerDocument');
+    });
     void this.createNativeEditor();
   }
 
   override disconnectedCallback(): void {
+    ++this.requestId;
     this.nativeEditor?.destroy?.();
+    super.disconnectedCallback();
   }
 
   private async createNativeEditor(): Promise<void> {
@@ -77,33 +94,64 @@ export class EkomSkuProductPickerElement extends HTMLElement implements UmbPrope
     editor.addEventListener('property-value-change', event => this.onNativeEditorChange(event));
 
     this.nativeEditor = editor;
-    this.replaceChildren(editor);
+    this.status = document.createElement('div');
+    this.status.setAttribute('role', 'alert');
+    this.replaceChildren(editor, this.status);
     await this.syncNativeValue();
   }
 
   private async syncNativeValue(): Promise<void> {
-    if (this.nativeEditor == null) {
+    const requestId = ++this.requestId;
+    if (this.nativeEditor == null) return;
+    this.resolving = true;
+    this.syncReadOnlyState();
+    if (!this.documentKey) {
+      this.showError('Save the document before selecting products.');
       return;
     }
-
-    const items = await this.post<SkuProductPickerItem[]>('skus', { skus: this.skus });
-    this.nativeEditor.value = items.map(item => ({
-      type: 'document',
-      unique: item.key,
-    } satisfies DocumentReference));
+    try {
+      const items = await this.post<SkuProductPickerItem[]>('skus', { skus: this.skus, documentKey: this.documentKey });
+      if (requestId !== this.requestId) return;
+      this.resolvedValue = items.map(item => ({ type: 'document', unique: item.key }));
+      this.nativeEditor.value = this.resolvedValue;
+      this.showError('');
+      this.resolving = false;
+    } catch (error) {
+      if (requestId !== this.requestId) return;
+      this.showError(error instanceof Error ? error.message : 'Could not load the saved products.');
+      // Keep unresolved saved SKUs intact and prevent edits to a partial selection.
+    }
+    this.syncReadOnlyState();
   }
 
   private async onNativeEditorChange(event: Event): Promise<void> {
     event.stopPropagation();
-
-    if (this.nativeEditor == null) {
-      return;
-    }
-
+    if (this.nativeEditor == null || this.resolving || this.readonly || !this.documentKey) return;
+    const requestId = ++this.requestId;
     const keys = this.getKeys(this.nativeEditor.value);
-    const items = await this.post<SkuProductPickerItem[]>('keys', { keys });
-    this.skus = items.map(item => item.sku);
-    this.dispatchEvent(new UmbChangeEvent());
+    this.resolving = true;
+    this.syncReadOnlyState();
+    try {
+      const items = await this.post<SkuProductPickerItem[]>('keys', { keys, documentKey: this.documentKey });
+      if (requestId !== this.requestId) return;
+      if (items.length !== new Set(keys).size) throw new Error('Some selected products could not be resolved. The previous selection has been preserved.');
+      this.skus = items.map(item => item.sku);
+      this.resolvedValue = items.map(item => ({ type: 'document', unique: item.key }));
+      this.nativeEditor.value = this.resolvedValue;
+      this.showError('');
+      this.resolving = false;
+      this.dispatchEvent(new UmbChangeEvent());
+    } catch (error) {
+      if (requestId !== this.requestId) return;
+      this.nativeEditor.value = this.resolvedValue;
+      this.showError(error instanceof Error ? error.message : 'Could not resolve the selected products.');
+      this.resolving = false;
+    }
+    this.syncReadOnlyState();
+  }
+
+  private showError(message: string): void {
+    if (this.status) this.status.textContent = message;
   }
 
   private getKeys(value: unknown): string[] {
@@ -132,8 +180,8 @@ export class EkomSkuProductPickerElement extends HTMLElement implements UmbPrope
       return;
     }
 
-    this.nativeEditor.readonly = this.readonly;
-    this.nativeEditor.toggleAttribute('readonly', this.readonly);
+    this.nativeEditor.readonly = this.readonly || this.resolving;
+    this.nativeEditor.toggleAttribute('readonly', this.readonly || this.resolving);
   }
 
   private async post<T>(route: string, body: unknown): Promise<T> {
@@ -146,7 +194,8 @@ export class EkomSkuProductPickerElement extends HTMLElement implements UmbPrope
     });
 
     if (!response.ok) {
-      throw new Error(`Could not resolve selected products (${response.status}).`);
+      const error = await response.json().catch(() => null) as { message?: string } | null;
+      throw new Error(error?.message ?? `Could not resolve selected products (${response.status}).`);
     }
 
     return response.json() as Promise<T>;
