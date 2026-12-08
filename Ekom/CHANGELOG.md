@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **backoffice:** restore the Update Slug save action for products and categories in Umbraco 17/18/19. Checking it fills missing slug values from titles, normalizes existing slugs and resets the checkbox to false in the same save.
+
 * **cache:** skip products with missing slugs during cache initialization instead of failing the rebuild; log the product ID, GUID and store alias.
 
 * **manager:** show the full order number, including its prefix, in the Orders column in Umbraco 13/17/18/19. Fall back to the reference ID for orders without an order number.
