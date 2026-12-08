@@ -55,7 +55,7 @@ test('late chart response cannot overwrite the latest filters or loading state',
  assert.equal(instance.chartData,latestData);assert.equal(instance.chartFilters.store,'other');assert.equal(instance.loading,false);
 });
 test('product queries are on demand and late failures do not replace current results',async()=>{
- const {instance}=view();let calls=0;instance.loadCharts=async()=>{};
+ const {instance}=view();let calls=0;instance.loadCharts=async()=>{};instance.loadCustomerInsights=async()=>{};
  instance.api.mostSoldProducts=()=>{calls++;};await instance.loadAnalytics();assert.equal(calls,0);
  const pending=[];instance.api.mostSoldProducts=()=>new Promise((resolve,reject)=>pending.push({resolve,reject}));
  const old=instance.loadMostSoldProducts(),latest=instance.loadMostSoldProducts();
@@ -63,7 +63,26 @@ test('product queries are on demand and late failures do not replace current res
  pending[0].reject(new Error('old error'));await old;
  assert.equal(instance.mostSoldProducts.products[0].title,'latest');assert.equal(instance.productError,'');
 });
-test('polling refreshes the charts and never asks for most-sold products',async()=>{
+test('customer insights load beside the charts and never hold them back',async()=>{
+ const {instance}=view();const insights=[];let renders=0;instance.render=()=>renders++;
+ const slot={innerHTML:''};instance.querySelector=selector=>selector==='[data-customer-insights]'?slot:null;
+ const shown=chart('2026-01-01',[5],[1]);instance.api.charts=async()=>shown;
+ instance.api.customerInsights=(filters,signal)=>new Promise((resolve,reject)=>insights.push({resolve,reject,signal}));
+ const loading=instance.loadAnalytics();await instance.loadCharts();
+ assert.equal(instance.chartData,shown);assert.equal(instance.loading,false,'the charts are shown while the insights are still calculating');
+ assert.equal(instance.loadingCustomerInsights,true);assert.ok(slot.innerHTML.includes('Calculating customer insights'));
+ const painted=renders;insights[0].reject(new Error('Timed out'));await loading;
+ assert.equal(instance.chartData,shown,'a failed insights request leaves the charts alone');assert.equal(instance.error,'');
+ assert.equal(renders,painted,'only the insights are redrawn');
+ assert.ok(slot.innerHTML.includes('Unable to load customer insights.'));assert.ok(slot.innerHTML.includes('data-insights-retry'));
+ const old=instance.loadCustomerInsights(),latest=instance.loadCustomerInsights();
+ assert.equal(insights[1].signal.aborted,true);
+ const data={uniqueCustomers:7,newCustomers:1,returningCustomers:6,returningCustomerRate:85.7,firstOrders:1,repeatOrders:6,firstOrderAmount:1,repeatOrderAmount:6,missingIdentifiers:0,identityField:'CustomerEmail',orderTimes:[]};
+ insights[2].resolve(data);await latest;insights[1].resolve({...data,uniqueCustomers:99});await old;
+ assert.equal(instance.customerInsights,data);assert.equal(instance.loadingCustomerInsights,false);
+ assert.ok(slot.innerHTML.includes('Unique purchasing customers'));
+});
+test('polling refreshes the charts and never asks for customer insights or most-sold products',async()=>{
  const {instance}=view({document:{hidden:false,activeElement:null}});
  instance.contains=()=>false;instance.loading=false;instance.pollingSeconds=5;instance.productsVisible=true;instance.compare=true;
  const products={products:[{title:'shown'}],page:1};instance.mostSoldProducts=products;instance.productError='kept';
@@ -71,6 +90,7 @@ test('polling refreshes the charts and never asks for most-sold products',async(
  const fresh=chart('2026-01-01',[5],[1]);
  instance.api.charts=async()=>{chartCalls++;return fresh;};
  instance.api.mostSoldProducts=async()=>{productCalls++;return {products:[{title:'polled'}],page:1};};
+ instance.api.customerInsights=async()=>{productCalls++;};
  await instance.pollAnalytics();
  assert.equal(chartCalls,2,'current and comparison period');assert.equal(productCalls,0);
  assert.equal(instance.chartData,fresh);assert.equal(renders,1);
@@ -105,7 +125,8 @@ test('drill through uses the selected bucket and clears hidden order filters',()
 
 test('customer insight cards and time charts include zero buckets and accessible count tooltips', () => {
  const {instance}=view();
- instance.chartData={...chart('2026-01-05',[350],[3]),customerInsights:{uniqueCustomers:2,newCustomers:1,returningCustomers:2,returningCustomerRate:100,firstOrders:1,repeatOrders:2,firstOrderAmount:100,repeatOrderAmount:250,missingIdentifiers:1,identityField:'CustomerEmail',orderTimes:[{weekday:0,hour:10,orders:3}]}};
+ instance.chartData=chart('2026-01-05',[350],[3]);
+ instance.customerInsights={uniqueCustomers:2,newCustomers:1,returningCustomers:2,returningCustomerRate:100,firstOrders:1,repeatOrders:2,firstOrderAmount:100,repeatOrderAmount:250,missingIdentifiers:1,identityField:'CustomerEmail',orderTimes:[{weekday:0,hour:10,orders:3}]};
  instance.hasAttribute=()=>false;
  const html=instance.renderCustomerInsights();
  assert.ok(html.includes('Unique purchasing customers'));
@@ -122,8 +143,8 @@ test('customer insight cards and time charts include zero buckets and accessible
  instance.hasAttribute=()=>true;
  assert.equal((instance.renderCustomerInsights().match(/class="analytics-time-row"/g)||[]).length,31);
  instance.hasAttribute=()=>false;
- instance.chartData.customerInsights.returningCustomerRate=null;
- instance.chartData.customerInsights.uniqueCustomers=0;
+ instance.customerInsights.returningCustomerRate=null;
+ instance.customerInsights.uniqueCustomers=0;
  assert.ok(instance.renderCustomerInsights().includes('<strong>—</strong>'));
 });
 

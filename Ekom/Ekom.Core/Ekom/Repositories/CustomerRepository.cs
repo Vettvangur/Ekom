@@ -141,40 +141,111 @@ SELECT G.[Identity], G.Orders, G.FirstOrder, G.LastOrder, G.AverageReorderDays F
  ORDER BY N.Name ASC, S.[Identity] {PageSql}"
         : $"SELECT S.[Identity], S.Orders, S.FirstOrder, S.LastOrder FROM {Selected} S ORDER BY {Sort(sort)}, S.[Identity] {PageSql}";
 
+    // The history alone, for the analytics on a database without the customer key index.
+    private async Task LoadHistoryAsync(DbContext db, string orderStatus, string? currency, object args, CancellationToken ct)
+    {
+        string where = $"FROM EkomOrders WHERE StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {Qualification(orderStatus)}";
+        if (databaseFactory.IsSqlite)
+        {
+            // SQLite joins by nested loops, so the lookup of a customer's earlier orders needs the identity indexed.
+            await db.ExecuteAsync(string.Join(";\n",
+                DropWorkTables,
+                $"CREATE TEMP TABLE EkomCustomerHistory AS SELECT ReferenceId, {HistoryColumns}, {Key} AS [Identity] {where}",
+                "CREATE INDEX temp.IX_EkomCustomerHistory_Identity ON EkomCustomerHistory ([Identity])"), ct, args).ConfigureAwait(false);
+            return;
+        }
+
+        // The cast stops SELECT INTO copying the identity property, which would reject the insert.
+        string columns = $"CAST(ReferenceId AS int) AS ReferenceId, {HistoryColumns}, {Key} AS [Identity]";
+        // Created without parameters so the table belongs to the session, not to one parameterised call.
+        await db.ExecuteAsync($"{DropWorkTables};\nSELECT TOP 0 {columns} INTO {History} FROM EkomOrders", ct).ConfigureAwait(false);
+        await db.ExecuteAsync($"INSERT INTO {History} SELECT {columns} {where}", ct, args).ConfigureAwait(false);
+    }
+
+    // On SQL Server an index on the store and the identity column finds a customer's orders with a
+    // seek. DatabaseService.EnsureCustomerIdentityIndex creates it.
+    internal static string IdentityIndex(string identityField) => $"IX_EkomOrders_StoreAlias_{identityField}";
+
+    // Everything the analytics read from an order besides the identity. The identity index includes these
+    // columns, so add a column to both or the analytics go back to reading the orders table itself.
+    internal const string AnalyticsColumns = "CreateDate, PaidDate, TotalAmount, Currency, OrderStatusCol, OrderStateCol, PaymentStateCol, FulfillmentStateCol";
+
+    private async Task<bool> HasIdentityIndexAsync(DbContext db, CancellationToken ct, bool caseInsensitive = false)
+        => !databaseFactory.IsSqlite && await db.ExecuteAsync<int>(
+            "SELECT COUNT(*) FROM sys.indexes i WHERE i.object_id = OBJECT_ID('EkomOrders') AND i.name = @name AND i.is_disabled = 0"
+            + (caseInsensitive ? " AND EXISTS (SELECT 1 FROM sys.columns c WHERE c.object_id = i.object_id AND c.name = @column AND c.collation_name LIKE '%[_]CI[_]%')" : ""),
+            ct, new { name = IdentityIndex(IdentityField), column = IdentityField }).ConfigureAwait(false) != 0;
+
     public async Task<CustomerAnalytics> GetAnalyticsAsync(string store, DateTime start, DateTime end, string status, CancellationToken ct = default, string? currency = null)
     {
         string date = status is "ReadyForDispatch" or "Dispatched" ? "PaidDate" : "CreateDate";
-        string cte = $@"WITH History AS (
- SELECT ReferenceId, CreateDate, PaidDate, TotalAmount, OrderStatusCol, OrderStateCol, PaymentStateCol, FulfillmentStateCol, {Key} AS CustomerIdentity,
- ROW_NUMBER() OVER (PARTITION BY {Key} ORDER BY COALESCE(PaidDate, CreateDate), ReferenceId) AS PurchaseNumber
- FROM EkomOrders WHERE StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {Qualification(status)}
-), Selected AS (
- SELECT * FROM History WHERE {date} >= @start AND {date} < @end
- AND {Selection(status)}
-) ";
+        string period = $"{date} >= @start AND {date} < @end AND {Selection(status)}";
         var args = new { store, start = start.Date, end = end.Date.AddDays(1), status };
         await using var db = OpenDatabase();
-        var rows = await db.QueryToListAsync<CustomerAnalytics>(cte + @"
-SELECT COUNT(DISTINCT NULLIF(CustomerIdentity, '')) AS UniqueCustomers,
- COUNT(DISTINCT CASE WHEN CustomerIdentity <> '' AND PurchaseNumber = 1 THEN CustomerIdentity END) AS NewCustomers,
- COUNT(DISTINCT CASE WHEN CustomerIdentity <> '' AND PurchaseNumber > 1 THEN CustomerIdentity END) AS ReturningCustomers,
- COALESCE(SUM(CASE WHEN CustomerIdentity <> '' AND PurchaseNumber = 1 THEN 1 ELSE 0 END),0) AS FirstOrders,
- COALESCE(SUM(CASE WHEN CustomerIdentity <> '' AND PurchaseNumber > 1 THEN 1 ELSE 0 END),0) AS RepeatOrders,
- COALESCE(SUM(CASE WHEN CustomerIdentity <> '' AND PurchaseNumber = 1 THEN TotalAmount ELSE 0 END),0) AS FirstOrderAmount,
- COALESCE(SUM(CASE WHEN CustomerIdentity <> '' AND PurchaseNumber > 1 THEN TotalAmount ELSE 0 END),0) AS RepeatOrderAmount,
- COALESCE(SUM(CASE WHEN CustomerIdentity = '' THEN 1 ELSE 0 END),0) AS MissingIdentifiers
-FROM Selected", ct, args).ConfigureAwait(false);
-        var result = rows[0];
-        result.IdentityField = IdentityField;
-        string weekday = databaseFactory.IsSqlite ? "(CAST(strftime('%w', CreateDate) AS INTEGER) + 6) % 7" : "((DATEDIFF(day, '19000101', CreateDate) % 7) + 7) % 7";
-        string hour = databaseFactory.IsSqlite ? "CAST(strftime('%H', CreateDate) AS INTEGER)" : "DATEPART(hour, CreateDate)";
-        // No historical ranking is needed for the time-of-order breakdown.
-        result.OrderTimes = await db.QueryToListAsync<CustomerOrderTime>($@"
-SELECT {weekday} AS Weekday, {hour} AS Hour, COUNT(*) AS Orders FROM EkomOrders
-WHERE StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {Qualification(status)} AND {date} >= @start AND {date} < @end
-AND {Selection(status)}
+        // With the identity index the orders table is read directly: the period's orders, and for
+        // each of them a seek for an earlier order of the same customer. Without it the store's
+        // counted orders are copied once and both queries read the copy.
+        bool indexed = await HasIdentityIndexAsync(db, ct).ConfigureAwait(false);
+        string source = indexed ? "EkomOrders" : History;
+        string identity = indexed ? NormalizeColumn("O." + IdentityField) : "O.[Identity]";
+        // The seek compares the stored values, in the database's own collation, because the index
+        // holds those and not the normalised identity. Two spellings of one customer that the
+        // normalisation joins but the collation does not, such as a leading space, or a different
+        // case under a case-sensitive collation, are each taken for a first purchase.
+        string sameCustomer = indexed ? $"E.{IdentityField} = O.{IdentityField}" : "E.[Identity] = O.[Identity]";
+        string counted = indexed ? $"StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {Qualification(status)}" : "1 = 1";
+        if (!indexed)
+        {
+            await LoadHistoryAsync(db, status, currency, args, ct).ConfigureAwait(false);
+        }
+
+        try
+        {
+            // A purchase is a repeat when the customer has an earlier counted order, in or before the
+            // period. Only the customers who bought in the period are looked up, never the whole history.
+            const string purchased = "COALESCE({0}.PaidDate, {0}.CreateDate)";
+            string earlier = string.Format(System.Globalization.CultureInfo.InvariantCulture, purchased, "E");
+            string current = string.Format(System.Globalization.CultureInfo.InvariantCulture, purchased, "O");
+            var rows = await db.QueryToListAsync<CustomerAnalytics>($@"WITH InPeriod AS (
+ SELECT O.TotalAmount, {identity} AS CustomerIdentity,
+ CASE WHEN {identity} = '' THEN NULL WHEN EXISTS (
+  SELECT 1 FROM {source} E WHERE {counted} AND {sameCustomer}
+  AND ({earlier} < {current} OR ({earlier} = {current} AND E.ReferenceId < O.ReferenceId))
+ ) THEN 0 ELSE 1 END AS FirstPurchase
+ FROM {source} O WHERE {counted} AND {period}
+), Buyers AS (
+ SELECT CustomerIdentity, COUNT(*) AS Orders,
+ SUM(FirstPurchase) AS FirstOrders, SUM(1 - FirstPurchase) AS RepeatOrders,
+ SUM(CASE WHEN FirstPurchase = 1 THEN TotalAmount ELSE 0 END) AS FirstOrderAmount,
+ SUM(CASE WHEN FirstPurchase = 0 THEN TotalAmount ELSE 0 END) AS RepeatOrderAmount
+ FROM InPeriod GROUP BY CustomerIdentity
+)
+SELECT COALESCE(SUM(CASE WHEN CustomerIdentity <> '' THEN 1 ELSE 0 END),0) AS UniqueCustomers,
+ COALESCE(SUM(CASE WHEN FirstOrders > 0 THEN 1 ELSE 0 END),0) AS NewCustomers,
+ COALESCE(SUM(CASE WHEN RepeatOrders > 0 THEN 1 ELSE 0 END),0) AS ReturningCustomers,
+ COALESCE(SUM(FirstOrders),0) AS FirstOrders,
+ COALESCE(SUM(RepeatOrders),0) AS RepeatOrders,
+ COALESCE(SUM(FirstOrderAmount),0) AS FirstOrderAmount,
+ COALESCE(SUM(RepeatOrderAmount),0) AS RepeatOrderAmount,
+ COALESCE(SUM(CASE WHEN CustomerIdentity = '' THEN Orders ELSE 0 END),0) AS MissingIdentifiers
+FROM Buyers", ct, args).ConfigureAwait(false);
+            var result = rows[0];
+            result.IdentityField = IdentityField;
+            string weekday = databaseFactory.IsSqlite ? "(CAST(strftime('%w', CreateDate) AS INTEGER) + 6) % 7" : "((DATEDIFF(day, '19000101', CreateDate) % 7) + 7) % 7";
+            string hour = databaseFactory.IsSqlite ? "CAST(strftime('%H', CreateDate) AS INTEGER)" : "DATEPART(hour, CreateDate)";
+            result.OrderTimes = await db.QueryToListAsync<CustomerOrderTime>($@"
+SELECT {weekday} AS Weekday, {hour} AS Hour, COUNT(*) AS Orders FROM {source}
+WHERE {counted} AND {period}
 GROUP BY {weekday}, {hour}", ct, args).ConfigureAwait(false);
-        return result;
+            return result;
+        }
+        finally
+        {
+            if (!indexed)
+            {
+                await db.ExecuteAsync(DropWorkTables).ConfigureAwait(false);
+            }
+        }
     }
 
     private static string Sort(string sort) => sort switch
@@ -236,19 +307,22 @@ SELECT P.[Identity], P.Orders, P.FirstOrder, P.LastOrder,
     internal static object Arguments(string store, DateTime start, DateTime end, string status, string query, string segment, int page, int pageSize, string? currency = null)
         => new { currency = ManagerCurrencyScope.Code(currency) ?? "", store, start = start.Date, end = end.Date.AddDays(1), status, query = query.Trim(), normalizedQuery = query.Trim().ToUpperInvariant(), segment, take = pageSize, skip = (page - 1) * pageSize };
 
-    private async Task<List<CustomerSpend>> SpendAsync(DataConnection db, string store, string identity, CancellationToken ct, string? currency, string? status)
-        => await db.QueryToListAsync<CustomerSpend>($"SELECT CASE WHEN @currency = '' THEN Currency ELSE @currency END AS Currency, SUM(TotalAmount) AS Total, COUNT(*) AS Orders FROM EkomOrders WHERE StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {Key} = @identity AND {Qualification(status)} GROUP BY CASE WHEN @currency = '' THEN Currency ELSE @currency END", ct, new { store, identity, currency = ManagerCurrencyScope.Code(currency) ?? "" }).ConfigureAwait(false);
+    private async Task<List<CustomerSpend>> SpendAsync(DataConnection db, string store, string identity, CancellationToken ct, string? currency, string? status, string seek)
+        => await db.QueryToListAsync<CustomerSpend>($"SELECT CASE WHEN @currency = '' THEN Currency ELSE @currency END AS Currency, SUM(TotalAmount) AS Total, COUNT(*) AS Orders FROM EkomOrders WHERE StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {seek}{Key} = @identity AND {Qualification(status)} GROUP BY CASE WHEN @currency = '' THEN Currency ELSE @currency END", ct, new { store, identity, currency = ManagerCurrencyScope.Code(currency) ?? "" }).ConfigureAwait(false);
 
     public async Task<object?> DetailAsync(string store, string identity, int page, bool other, CancellationToken ct = default, string? currency = null, string? status = null)
     {
         await using var db = OpenDatabase();
         identity = identity.Trim(' ').ToUpperInvariant();
         var args = new { store, identity, take = 20, skip = (page - 1) * 20 };
-        string where = $"StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {Key} = @identity";
+        // The stored value is compared first so the identity index can seek to the customer. That
+        // is only safe when the column ignores case, because the identity is upper-cased.
+        string seek = await HasIdentityIndexAsync(db, ct, caseInsensitive: true).ConfigureAwait(false) ? $"{IdentityField} = @identity AND " : "";
+        string where = $"StoreAlias = @store{ManagerCurrencyScope.Predicate(currency)} AND {seek}{Key} = @identity";
         var summaries = await db.QueryToListAsync<CustomerSummary>($"SELECT {Key} AS [Identity], COUNT(*) AS Orders, MIN(CreateDate) AS FirstOrder, MAX(CreateDate) AS LastOrder FROM EkomOrders WHERE {where} AND {Qualification(status)} GROUP BY {Key}", ct, args).ConfigureAwait(false);
         var summary = summaries.FirstOrDefault();
         if (summary == null) return null;
-        summary.Spend = await SpendAsync(db, store, identity, ct, currency, status).ConfigureAwait(false);
+        summary.Spend = await SpendAsync(db, store, identity, ct, currency, status, seek).ConfigureAwait(false);
         string scope = where + (other ? $" AND NOT ({Qualification(status)})" : $" AND {Qualification(status)}");
         var orders = await db.QueryToListAsync<OrderData>($"SELECT {Columns}, OrderStateCol, PaymentStateCol, FulfillmentStateCol, OriginalOrderStatusCol, StatusMappingVersion, StatusRevision, AutoCloseSuppressed, FulfilledQuantitiesJson FROM EkomOrders WHERE {scope} ORDER BY CreateDate DESC, ReferenceId DESC {PageSql}", ct, args).ConfigureAwait(false);
         var count = await db.ExecuteAsync<int>($"SELECT COUNT(*) FROM EkomOrders WHERE {scope}", ct, args).ConfigureAwait(false);

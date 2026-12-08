@@ -54,26 +54,6 @@ public class ManagerRepository
         return FormattableString.Invariant($"{latest?.Ticks ?? 0}.{reviewCount}.{resolvedCount}");
     }
 
-    public async Task<IEnumerable<OrderData>> GetOrdersAsync(IReadOnlyCollection<string> allowedStoreAliases)
-    {
-        if (allowedStoreAliases.Count == 0)
-        {
-            return Array.Empty<OrderData>();
-        }
-
-        await using DbContext db = _databaseFactory.GetDatabase();
-
-        string[] stores = allowedStoreAliases.ToArray();
-
-        List<OrderData> data = await db.OrderData
-            .Where(x => stores.Contains(x.StoreAlias))
-            .OrderByDescending(x => x.ReferenceId)
-            .ToListAsync()
-            .ConfigureAwait(false);
-
-        return data;
-    }
-
     public async Task<OrderData> GetOrderAsync(Guid orderId, CancellationToken ct = default)
     {
         await using DbContext db = _databaseFactory.GetDatabase();
@@ -98,12 +78,13 @@ public class ManagerRepository
         return await CheckoutPaymentAttemptService.ReadManagerLockStatusAsync(db, orderId, ct).ConfigureAwait(false);
     }
 
-    public async Task<OrderListData> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null)
+    public async Task<OrderListData> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null, IReadOnlyCollection<string>? views = null)
     {
         string whereClause = GenerateWhereClause(orderStatus, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode) + ManagerCurrencyScope.Predicate(currency);
 
         const string openReviewExists = "EXISTS (SELECT 1 FROM EkomOrderReviews r WHERE r.OrderId = EkomOrders.UniqueId AND r.ResolvedUtc IS NULL)";
-        if (needsReview.HasValue) whereClause += needsReview.Value ? $" AND {openReviewExists}" : $" AND NOT {openReviewExists}";
+        string review = needsReview.HasValue ? needsReview.Value ? $" AND {openReviewExists}" : $" AND NOT {openReviewExists}" : string.Empty;
+        whereClause += review;
 
         var sqlBuilder = new StringBuilder($"SELECT CASE WHEN {openReviewExists} THEN 1 ELSE 0 END AS NeedsReview,ReferenceId,UniqueId,OrderNumber,OrderStatusCol,OrderStateCol,PaymentStateCol,FulfillmentStateCol,OriginalOrderStatusCol,FulfilledQuantitiesJson,StatusMappingVersion,StatusRevision,AutoCloseSuppressed,CustomerEmail,CustomerName,CustomerId,CustomerUsername,ShippingCountry,TotalAmount,Currency,StoreAlias,CreateDate,UpdateDate,PaidDate FROM EkomOrders {whereClause} ORDER BY ReferenceId desc");
         var sqlTotalBuilder = new StringBuilder($"SELECT COUNT(ReferenceId) as Count, AVG(TotalAmount) as AverageAmount, SUM(TotalAmount) as TotalAmount, COUNT(DISTINCT COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN')) as CurrencyCount, MIN(Currency) as Currency FROM EkomOrders {whereClause}");
@@ -163,14 +144,56 @@ public class ManagerRepository
         ConfigureCouponComparison(db, couponCode);
 
         var orders = await db.QueryToListAsync<OrderListItem>(sqlQuery, param);
-        var totals = db.Execute<OrderListDataTotals>(sqlTotalQuery, param);
+        // The view counts ride on the totals query, so the orders are read once for both.
+        var flags = ViewFlags(views ?? Array.Empty<string>());
+        OrderListDataTotals totals;
+        IReadOnlyList<OrderViewCount>? viewCounts = null;
+        if (flags.Keys.Count == 0)
+        {
+            totals = db.Execute<OrderListDataTotals>(sqlTotalQuery, param);
+        }
+        else
+        {
+            var shared = new StringBuilder();
+            AppendSharedFilters(shared, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode);
+            shared.Append(ManagerCurrencyScope.Predicate(currency));
+            string selected = DatePredicate(orderStatus) + StatusPredicate(orderStatus, inlineStatus: false) + review;
+            flags.Dates.Add(DatePredicate(orderStatus));
+
+            // SQL Server cannot aggregate an expression that contains a subquery (the review check),
+            // so each row is flagged in an inner query and the flags are aggregated outside it.
+            var sql = new StringBuilder("SELECT COUNT(CASE WHEN Selected = 1 THEN ReferenceId END), AVG(CASE WHEN Selected = 1 THEN TotalAmount END), SUM(CASE WHEN Selected = 1 THEN TotalAmount END), COUNT(DISTINCT CASE WHEN Selected = 1 THEN COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN') END), MIN(CASE WHEN Selected = 1 THEN Currency END)")
+                .Append(string.Concat(flags.Keys.Select((_, index) => $", SUM(C{index})")))
+                .Append(" FROM (SELECT ReferenceId, TotalAmount, Currency, CASE WHEN ").Append(selected).Append(" THEN 1 ELSE 0 END AS Selected, ").Append(string.Join(", ", flags.Columns))
+                .Append(" FROM EkomOrders WHERE (").Append(string.Join(" OR ", flags.Dates.Select(date => $"({date})"))).Append(')')
+                .Append(shared).Append(") ViewFlags");
+
+            var rows = await db.QueryToListAsync(reader =>
+            {
+                // Aggregates over no rows are NULL.
+                decimal Number(int i) => reader.IsDBNull(i) ? 0 : Convert.ToDecimal(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture);
+                var row = new OrderListDataTotals
+                {
+                    Count = (int)Number(0),
+                    AverageAmount = Number(1),
+                    TotalAmount = Number(2),
+                    CurrencyCount = (int)Number(3),
+                    Currency = reader.IsDBNull(4) ? null : reader.GetString(4),
+                };
+                return (Totals: row, Counts: flags.Keys.Select((_, index) => (int)Number(5 + index)).ToArray());
+            }, sql.ToString(), param).ConfigureAwait(false);
+
+            totals = rows[0].Totals;
+            viewCounts = flags.Keys.Select((view, index) => new OrderViewCount { View = view, Count = rows[0].Counts[index] }).ToList();
+        }
 
         if (!string.IsNullOrWhiteSpace(currency)) { totals.CurrencyCount = 1; totals.Currency = ManagerCurrencyScope.Code(currency); }
 
         var orderListData = new OrderListData(orders, totals, GetStoreCurrency(store))
         {
             Page = _page,
-            PageSize = _pageSize
+            PageSize = _pageSize,
+            ViewCounts = viewCounts,
         };
 
         return orderListData;
@@ -182,20 +205,7 @@ public class ManagerRepository
     /// </summary>
     public async Task<IReadOnlyList<OrderViewCount>> GetOrderViewCountsAsync(DateTime start, DateTime end, string query, string store, IReadOnlyCollection<string> views, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
     {
-        var keys = new List<string>();
-        var columns = new List<string>();
-        var dates = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (string view in views)
-        {
-            if (string.IsNullOrWhiteSpace(view) || keys.Contains(view) || keys.Count >= MaxOrderViewCounts) continue;
-            if (StatusPredicate(view, inlineStatus: true) is not string status) continue;
-
-            string date = DatePredicate(view);
-            dates.Add(date);
-            columns.Add($"CASE WHEN {date}{status} THEN 1 ELSE 0 END AS C{keys.Count}");
-            keys.Add(view);
-        }
+        var (keys, columns, dates) = ViewFlags(views);
 
         if (keys.Count == 0) return Array.Empty<OrderViewCount>();
 
@@ -250,12 +260,33 @@ public class ManagerRepository
 
     private const int MaxOrderViewCounts = 20;
 
+    // One flag column per recognised view, and the date ranges those views filter on.
+    private static (List<string> Keys, List<string> Columns, HashSet<string> Dates) ViewFlags(IEnumerable<string> views)
+    {
+        var keys = new List<string>();
+        var columns = new List<string>();
+        var dates = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (string view in views)
+        {
+            if (string.IsNullOrWhiteSpace(view) || keys.Contains(view) || keys.Count >= MaxOrderViewCounts) continue;
+            if (StatusPredicate(view, inlineStatus: true) is not string status) continue;
+
+            string date = DatePredicate(view);
+            dates.Add(date);
+            columns.Add($"CASE WHEN {date}{status} THEN 1 ELSE 0 END AS C{keys.Count}");
+            keys.Add(view);
+        }
+
+        return (keys, columns, dates);
+    }
+
     private string? GetStoreCurrency(string storeAlias)
     {
         return _storeService.GetStoreByAlias(storeAlias)?.Currency.CurrencyValue;
     }
 
-    public async Task<List<OrderData>> GetOrdersForExportAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, bool includeOrderInfo, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
+    private (string Sql, object Param) ExportQuery(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, bool includeOrderInfo, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
     {
         string whereClause = GenerateWhereClause(orderStatus, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode) + ManagerCurrencyScope.Predicate(currency);
         string orderInfoColumn = includeOrderInfo ? ",OrderInfo" : string.Empty;
@@ -293,12 +324,34 @@ public class ManagerRepository
             trackingClickId = string.IsNullOrWhiteSpace(trackingClickId) ? null : trackingClickId.Trim()
         };
 
+        return (sqlQuery, param);
+    }
+
+    public async Task<List<OrderData>> GetOrdersForExportAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, bool includeOrderInfo, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
+    {
+        var (sql, param) = ExportQuery(start, end, query, store, orderStatus, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, includeOrderInfo, couponCode, shippingProvider, giftcardCode, currency);
         await using DbContext db = _databaseFactory.GetDatabase();
 
         ConfigureCouponComparison(db, couponCode);
 
-        return await db.QueryToListAsync<OrderData>(sqlQuery, param).ConfigureAwait(false);
+        return await db.QueryToListAsync<OrderData>(sql, param).ConfigureAwait(false);
+    }
 
+    /// <summary>
+    /// The same orders as <see cref="GetOrdersForExportAsync"/>, read from the database one at a
+    /// time as they are enumerated, so an export never holds every order in memory.
+    /// </summary>
+    public IEnumerable<OrderData> StreamOrdersForExport(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, bool includeOrderInfo, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
+    {
+        var (sql, param) = ExportQuery(start, end, query, store, orderStatus, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, includeOrderInfo, couponCode, shippingProvider, giftcardCode, currency);
+        using DbContext db = _databaseFactory.GetDatabase();
+
+        ConfigureCouponComparison(db, couponCode);
+
+        foreach (OrderData order in db.Query<OrderData>(sql, param))
+        {
+            yield return order;
+        }
     }
 
     public async Task<List<ChartAggregateRow>> GetChartAggregatesAsync(DateTime start, DateTime end, string store, string orderStatus, CancellationToken ct = default, string? currency = null)
@@ -358,7 +411,13 @@ ORDER BY {bucketDateExpression}";
     {
         if (!string.IsNullOrEmpty(query))
         {
-            whereClause.Append(" AND (CustomerName LIKE @query OR ReferenceId LIKE @query OR OrderNumber LIKE @query OR CustomerEmail LIKE @query OR CustomerId LIKE @query OR CustomerUsername LIKE @query");
+            whereClause.Append(" AND (CustomerName LIKE @query OR OrderNumber LIKE @query OR CustomerEmail LIKE @query OR CustomerUsername LIKE @query");
+            // A number can only contain digits, so the two numeric columns are converted to text
+            // and searched only when the query could match one. LIKE wildcards are let through.
+            if (query.All(c => char.IsAsciiDigit(c) || "%_[]^-".Contains(c, StringComparison.Ordinal)))
+            {
+                whereClause.Append(" OR ReferenceId LIKE @query OR CustomerId LIKE @query");
+            }
 
             // A gateway's transaction ID, as staff copy it from the gateway's portal. Matched exactly, on its index.
             whereClause.Append(" OR UniqueId IN (SELECT OrderUniqueId FROM EkomOrderPaymentTransactions WHERE TransactionId = @queryExact)");

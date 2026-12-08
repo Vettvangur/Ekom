@@ -1,20 +1,20 @@
-var Me = Object.defineProperty;
-var Ae = (o, r, t) => r in o ? Me(o, r, { enumerable: !0, configurable: !0, writable: !0, value: t }) : o[r] = t;
-var h = (o, r, t) => Ae(o, typeof r != "symbol" ? r + "" : r, t);
-function Pe(o, r) {
-  var e, a, i;
+var Ae = Object.defineProperty;
+var Pe = (o, r, t) => r in o ? Ae(o, r, { enumerable: !0, configurable: !0, writable: !0, value: t }) : o[r] = t;
+var m = (o, r, t) => Pe(o, typeof r != "symbol" ? r + "" : r, t);
+function Le(o, r) {
+  var e, a, s;
   if (r || (r = (e = o == null ? void 0 : o.currency) == null ? void 0 : e.isoCurrencySymbol), !r) return o == null ? void 0 : o.currency;
   const t = (a = o == null ? void 0 : o.currencyFormats) == null ? void 0 : a.find((n) => (n == null ? void 0 : n.code) === r);
-  return { ...((i = o == null ? void 0 : o.currency) == null ? void 0 : i.isoCurrencySymbol) === r ? o.currency : {}, isoCurrencySymbol: r, ...t ? { format: t, currencyDecimalDigits: t.decimalDigits } : {} };
+  return { ...((s = o == null ? void 0 : o.currency) == null ? void 0 : s.isoCurrencySymbol) === r ? o.currency : {}, isoCurrencySymbol: r, ...t ? { format: t, currencyDecimalDigits: t.decimalDigits } : {} };
 }
-function Le(o, r) {
-  const [t, e] = Math.abs(o).toFixed(Math.max(0, r.decimalDigits)).split("."), a = t.replace(/\B(?=(\d{3})+(?!\d))/g, r.groupSeparator) + (e ? r.decimalSeparator + e : ""), i = [`${r.symbol}${a}`, `${a}${r.symbol}`, `${r.symbol} ${a}`, `${a} ${r.symbol}`][r.positivePattern] ?? `${a} ${r.symbol}`;
-  return (o < 0 && +(t + "." + (e || "0")) != 0 ? "-" : "") + i;
+function Te(o, r) {
+  const [t, e] = Math.abs(o).toFixed(Math.max(0, r.decimalDigits)).split("."), a = t.replace(/\B(?=(\d{3})+(?!\d))/g, r.groupSeparator) + (e ? r.decimalSeparator + e : ""), s = [`${r.symbol}${a}`, `${a}${r.symbol}`, `${r.symbol} ${a}`, `${a} ${r.symbol}`][r.positivePattern] ?? `${a} ${r.symbol}`;
+  return (o < 0 && +(t + "." + (e || "0")) != 0 ? "-" : "") + s;
 }
-const ye = /* @__PURE__ */ new Date(), Te = new Date(ye.getFullYear(), 0, 1), p = {
+const ke = /* @__PURE__ */ new Date(), Ee = new Date(ke.getFullYear(), 0, 1), h = {
   filters: {
-    dateFrom: me(Te),
-    dateTo: me(ye),
+    dateFrom: me(Ee),
+    dateTo: me(ke),
     orderStatus: "AllOrders",
     store: "",
     paymentProvider: "",
@@ -34,13 +34,13 @@ const ye = /* @__PURE__ */ new Date(), Te = new Date(ye.getFullYear(), 0, 1), p 
   stores: [],
   paymentProviders: [],
   shippingFilterProviders: []
-}, Ee = 6e4;
+}, Re = 6e4;
 class Fe {
   constructor(r) {
-    h(this, "marker", "");
-    h(this, "key", "");
-    h(this, "refreshedAt", 0);
-    h(this, "pending", "");
+    m(this, "marker", "");
+    m(this, "key", "");
+    m(this, "refreshedAt", 0);
+    m(this, "pending", "");
     this.readMarker = r;
   }
   /** True when the data last refreshed for `key` is still current. */
@@ -50,16 +50,16 @@ class Fe {
     } catch {
       this.pending = "";
     }
-    return !!this.pending && this.pending === this.marker && r === this.key && Date.now() - this.refreshedAt < Ee;
+    return !!this.pending && this.pending === this.marker && r === this.key && Date.now() - this.refreshedAt < Re;
   }
   /** Records that the data for `key` was refreshed after the last `unchanged` check. */
   refreshed(r) {
     this.marker = this.pending, this.key = r, this.refreshedAt = Date.now();
   }
 }
-class A {
-  async changeOrderStates(r, t, e, a, i) {
-    return this.postBody(`/ekom/manager/orderStates/${encodeURIComponent(r)}`, { expectedRevision: t, action: e, notify: a, fulfilledQuantities: i });
+class M {
+  async changeOrderStates(r, t, e, a, s) {
+    return this.postBody(`/ekom/manager/orderStates/${encodeURIComponent(r)}`, { expectedRevision: t, action: e, notify: a, fulfilledQuantities: s });
   }
   async printingEnabled() {
     try {
@@ -72,13 +72,15 @@ class A {
   async config() {
     return this.getJson("/ekom/backoffice/Config");
   }
-  async searchOrders(r, t, e = 20) {
+  /** `views` asks for the counts of other order views in the same request, so the orders are read once for both. */
+  async searchOrders(r, t, e = 20, a = []) {
     return this.getJson("/ekom/manager/SearchOrders", {
       ...r,
       start: r.dateFrom,
       end: r.dateTo,
       page: t,
-      pageSize: e
+      pageSize: e,
+      ...a.length ? { views: a } : {}
     });
   }
   /** A value that changes whenever an order or order review changes; empty when the server has none. */
@@ -123,8 +125,8 @@ class A {
   async stores() {
     const [r, t] = await Promise.all([this.getJson("/ekom/manager/stores"), this.getJson("/ekom/manager/store-currencies")]);
     return r.map((e) => {
-      const a = t.find((i) => i.alias === e.alias);
-      return { ...e, currencies: (a == null ? void 0 : a.currencies) || [], currencyFormats: ((a == null ? void 0 : a.formats) || []).filter((i) => !!i), dateFormat: (a == null ? void 0 : a.dateFormat) || void 0 };
+      const a = t.find((s) => s.alias === e.alias);
+      return { ...e, currencies: (a == null ? void 0 : a.currencies) || [], currencyFormats: ((a == null ? void 0 : a.formats) || []).filter((s) => !!s), dateFormat: (a == null ? void 0 : a.dateFormat) || void 0 };
     });
   }
   async paymentProviders(r) {
@@ -177,7 +179,7 @@ class A {
       headers: { Accept: "application/json, application/octet-stream" }
     });
     if (!e.ok)
-      throw await A.createError(e, "Order action failed.");
+      throw await M.createError(e, "Order action failed.");
     return e;
   }
   async changeOrderStatus(r, t, e) {
@@ -199,11 +201,21 @@ class A {
       headers: { Accept: "application/json" }
     });
     if (!e.ok)
-      throw await A.createError(e, "Error removing order line.");
+      throw await M.createError(e, "Error removing order line.");
     return e.json();
   }
   async charts(r, t) {
     return this.getJson("/ekom/manager/charts", {
+      start: r.dateFrom,
+      end: r.dateTo,
+      orderStatus: r.orderStatus,
+      store: r.store,
+      currency: r.currency
+    }, t);
+  }
+  /** Buyer figures and order times. Slower than the charts: it ranks every purchase in the store's history. */
+  async customerInsights(r, t) {
+    return this.getJson("/ekom/manager/customerInsights", {
       start: r.dateFrom,
       end: r.dateTo,
       orderStatus: r.orderStatus,
@@ -223,32 +235,32 @@ class A {
     }, a);
   }
   async getJson(r, t, e) {
-    const a = await fetch(r + te(t), {
+    const a = await fetch(r + ae(t), {
       credentials: "same-origin",
       signal: e,
       headers: { Accept: "application/json" }
     });
     if (!a.ok)
-      throw await A.createError(a, "Request failed.");
+      throw await M.createError(a, "Request failed.");
     return a.json();
   }
   async getBlob(r, t) {
-    const e = await fetch(r + te(t), {
+    const e = await fetch(r + ae(t), {
       credentials: "same-origin",
       headers: { Accept: "text/csv, application/octet-stream" }
     });
     if (!e.ok)
-      throw await A.createError(e, "Request failed.");
+      throw await M.createError(e, "Request failed.");
     return e.blob();
   }
   async postJson(r, t) {
-    const e = await fetch(r + te(t), {
+    const e = await fetch(r + ae(t), {
       method: "POST",
       credentials: "same-origin",
       headers: { Accept: "application/json" }
     });
     if (!e.ok)
-      throw await A.createError(e, "Request failed.");
+      throw await M.createError(e, "Request failed.");
     return e.json();
   }
   async postBody(r, t) {
@@ -262,14 +274,14 @@ class A {
       body: JSON.stringify(t)
     });
     if (!e.ok)
-      throw await A.createError(e, "Request failed.");
+      throw await M.createError(e, "Request failed.");
     return e.json();
   }
   static async createError(r, t) {
-    var i, n;
+    var s, n;
     if (r.status === 401 || r.redirected && /\/Account\/Login/i.test(r.url))
       return new Error("Your session has expired. Sign in to Umbraco and reload the manager.");
-    if ((n = (i = r.headers) == null ? void 0 : i.get("content-type")) != null && n.includes("text/html"))
+    if ((n = (s = r.headers) == null ? void 0 : s.get("content-type")) != null && n.includes("text/html"))
       return new Error(`${t} Status ${r.status}. Reload the manager and try again.`);
     const e = await r.text();
     let a = e || t;
@@ -280,12 +292,12 @@ class A {
     return new Error(a || `${t} Status ${r.status}.`);
   }
 }
-function te(o) {
+function ae(o) {
   if (!o)
     return "";
   const r = new URLSearchParams();
   for (const [e, a] of Object.entries(o))
-    Array.isArray(a) ? a.forEach((i) => r.append(e, String(i))) : r.set(e, a == null ? "" : String(a));
+    Array.isArray(a) ? a.forEach((s) => r.append(e, String(s))) : r.set(e, a == null ? "" : String(a));
   const t = r.toString();
   return t ? `?${t}` : "";
 }
@@ -293,21 +305,21 @@ function me(o) {
   const r = String(o.getMonth() + 1).padStart(2, "0"), t = String(o.getDate()).padStart(2, "0");
   return `${o.getFullYear()}-${r}-${t}`;
 }
-function P() {
+function A() {
   var o;
-  return (o = p.stores.find((r) => r.alias === p.filters.store)) == null ? void 0 : o.dateFormat;
+  return (o = h.stores.find((r) => r.alias === h.filters.store)) == null ? void 0 : o.dateFormat;
 }
-function ke(o) {
+function ve(o) {
   if (typeof o == "string" && /^\d{4}-\d{2}-\d{2}$/.test(o))
     return { year: Number(o.slice(0, 4)), month: Number(o.slice(5, 7)), day: Number(o.slice(8, 10)), hour: 0, minute: 0, second: 0 };
   const r = o instanceof Date ? o : new Date(o);
   if (!Number.isNaN(r.getTime()))
     return { year: r.getFullYear(), month: r.getMonth() + 1, day: r.getDate(), hour: r.getHours(), minute: r.getMinutes(), second: r.getSeconds() };
 }
-function ve(o, r, t) {
+function xe(o, r, t) {
   const e = (a) => String(a).padStart(2, "0");
-  return r.replace(/'([^']*)'|\\(.)|d{1,4}|M{1,4}|y{1,5}|H{1,2}|h{1,2}|m{1,2}|s{1,2}|t{1,2}|\/|:/g, (a, i, n) => {
-    if (i !== void 0) return i;
+  return r.replace(/'([^']*)'|\\(.)|d{1,4}|M{1,4}|y{1,5}|H{1,2}|h{1,2}|m{1,2}|s{1,2}|t{1,2}|\/|:/g, (a, s, n) => {
+    if (s !== void 0) return s;
     if (n !== void 0) return n;
     switch (a) {
       case "d":
@@ -356,35 +368,35 @@ function ve(o, r, t) {
     }
   });
 }
-function I(o) {
+function z(o) {
   if (!o) return "";
-  const r = ke(o);
+  const r = ve(o);
   if (!r) return String(o);
-  const t = P();
-  return t ? ve(r, t.shortDate, t) : new Date(r.year, r.month - 1, r.day).toLocaleDateString();
+  const t = A();
+  return t ? xe(r, t.shortDate, t) : new Date(r.year, r.month - 1, r.day).toLocaleDateString();
 }
-function xe(o, r, t = !0) {
-  const e = ke(o);
+function we(o, r, t = !0) {
+  const e = ve(o);
   if (!e) return String(o);
-  const a = P(), i = new Date(Date.UTC(e.year, e.month - 1, e.day));
+  const a = A(), s = new Date(Date.UTC(e.year, e.month - 1, e.day));
   if (!a)
-    return i.toLocaleDateString("en-GB", { timeZone: "UTC", month: t ? "short" : "long", ...r === "monthDay" ? { day: "numeric" } : r === "yearMonth" ? { year: "numeric" } : {} });
+    return s.toLocaleDateString("en-GB", { timeZone: "UTC", month: t ? "short" : "long", ...r === "monthDay" ? { day: "numeric" } : r === "yearMonth" ? { year: "numeric" } : {} });
   if (r === "month") return (t ? a.abbreviatedMonthNames : a.monthNames)[e.month - 1] || String(e.month);
   const n = r === "monthDay" ? a.monthDay : a.yearMonth;
-  return ve(e, t ? n.replace(/M{4}/g, "MMM") : n, a);
+  return xe(e, t ? n.replace(/M{4}/g, "MMM") : n, a);
 }
 function u(o) {
   return String(o ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
-function Re(o) {
+function qe(o) {
   return o.enumValue || o.value || "";
 }
-function qe(o, r) {
+function Ie(o, r) {
   const e = [], a = Math.max(r || 1, 1);
-  let i;
-  o <= Math.floor(5 / 2) ? i = 1 : o + Math.floor(5 / 2) >= a ? i = Math.max(a - 5 + 1, 1) : i = o - Math.floor(5 / 2);
+  let s;
+  o <= Math.floor(5 / 2) ? s = 1 : o + Math.floor(5 / 2) >= a ? s = Math.max(a - 5 + 1, 1) : s = o - Math.floor(5 / 2);
   for (let n = 0; n < 5; n += 1) {
-    const d = i + n;
+    const d = s + n;
     d <= a && e.push(d);
   }
   return e.length && Number(e[e.length - 1]) < a && e.push(`...${a}`), e.length && Number(e[0]) > 1 && e.unshift("...1"), e;
@@ -399,7 +411,7 @@ function Ne(o, r) {
   const t = URL.createObjectURL(o), e = document.createElement("a");
   e.href = t, e.download = r, e.addEventListener("click", (a) => a.stopPropagation()), document.body.append(e), e.click(), e.remove(), URL.revokeObjectURL(t);
 }
-const we = `
+const Se = `
 .ekmOrderLineProduct { display: flex; align-items: flex-start; gap: 14px; min-width: 0; width: 100%; }
 .ekmOrderLineProduct__details { min-width: 0; overflow-wrap: anywhere; }
 .ekmOrderLineProduct__details > span:first-child, .ekmOrderLineProduct__details > div:first-child { font-weight: 600; }
@@ -551,7 +563,7 @@ const we = `
     .umb-table { border-color: #bbb; overflow: visible; }
     .umb-table-cell { border-color: #ddd; color: #000; padding: 7px 8px; }
   }
-`, ue = ":is(ekom-orders-section-view, ekom-analytics-section-view, ekom-customers-section-view, ekom-printing-section-view)", pe = {
+`, ue = ":is(ekom-orders-section-view, ekom-analytics-section-view, ekom-customers-section-view, ekom-printing-section-view)", he = {
   "#fff": "--ekom-surface",
   "#f6f4f4": "--ekom-bg",
   "#f6f6f8": "--ekom-surface-alt",
@@ -575,7 +587,7 @@ const we = `
   "#f0f0f0": "--ekom-border",
   "#247f45": "--ekom-positive",
   "#ad5f00": "--ekom-warning"
-}, je = we.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (o) => pe[o.toLowerCase()] ? `var(${pe[o.toLowerCase()]})` : o), ze = `
+}, je = Se.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (o) => he[o.toLowerCase()] ? `var(${he[o.toLowerCase()]})` : o), ze = `
   .ekom-skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ekom-border, #eceef1) 0%, var(--ekom-surface-alt, #f7f8fa) 40%, var(--ekom-border, #eceef1) 80%); background-size: 320px 100%; animation: ekom-shim 1.2s linear infinite; }
   .ekom-skeleton-block { flex: 1; height: auto; border-radius: 8px; background-image: linear-gradient(90deg, var(--ekom-surface-alt, #f7f8fa) 0%, var(--ekom-surface, #fff) 40%, var(--ekom-surface-alt, #f7f8fa) 80%); }
   .ekom-loading { display: flex; flex-direction: column; gap: 14px; margin: 14px 0; }
@@ -600,10 +612,10 @@ const we = `
   [hidden] { display: none !important; }
   @media (max-width: 720px) { .ekom-loading-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
   @media (prefers-reduced-motion: reduce) { .ekom-skeleton, .ekom-loading-spinner { animation: none; } }
-`, Ie = `@keyframes ekom-shim { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
+`, Ve = `@keyframes ekom-shim { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
 @keyframes ekom-spin { to { transform: rotate(360deg); } }
 ${ue} {
-  ${we.replaceAll(":host", "&")}
+  ${Se.replaceAll(":host", "&")}
   ${ze}
 }
 ${ue}:not([classic]) {
@@ -684,113 +696,113 @@ ${ue}:not([classic]) {
   }
   @media print { --ekom-text: #000; --ekom-muted: #444; --ekom-surface: #fff; --ekom-surface-alt: #fff; --ekom-border: #bbb; .ekom-order-tabs, .ekom-legacy-status { display: none; } }
 }`;
-function Z(o, r) {
-  if (r != null && r.format) return Le(o, r.format);
+function K(o, r) {
+  if (r != null && r.format) return Te(o, r.format);
   const t = r == null ? void 0 : r.isoCurrencySymbol, e = (r == null ? void 0 : r.currencyDecimalDigits) ?? (t && /^[A-Z]{3}$/.test(t) ? new Intl.NumberFormat(void 0, { style: "currency", currency: t }).resolvedOptions().maximumFractionDigits : 2), a = r == null ? void 0 : r.currencyValue;
-  let i;
+  let s;
   try {
-    a && !/^[A-Z]{3}$/.test(a) && (i = Intl.NumberFormat.supportedLocalesOf(a)[0]);
+    a && !/^[A-Z]{3}$/.test(a) && (s = Intl.NumberFormat.supportedLocalesOf(a)[0]);
   } catch {
   }
-  return new Intl.NumberFormat(i, {
+  return new Intl.NumberFormat(s, {
     minimumFractionDigits: e,
     maximumFractionDigits: e,
-    ...t && /^[A-Z]{3}$/.test(t) ? { style: "currency", currency: t, ...i ? {} : { currencyDisplay: "code" } } : {}
+    ...t && /^[A-Z]{3}$/.test(t) ? { style: "currency", currency: t, ...s ? {} : { currencyDisplay: "code" } } : {}
   }).format(o);
 }
-function Ve(o, r, t, e = {}) {
+function Be(o, r, t, e = {}) {
   var ne;
-  const a = o.getBoundingClientRect(), i = window.devicePixelRatio || 1, n = a.width || 300, d = a.height || 320;
-  o.width = n * i, o.height = d * i;
-  const s = o.getContext("2d");
-  if (!s) return;
-  s.scale(i, i), s.font = e.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
-  const g = r.points || [], v = g.map((k) => k.y == null ? null : Number(k.y)), m = ((ne = e.comparison) == null ? void 0 : ne.points) || [], l = [...v, ...m.map((k) => k.y)].filter((k) => k != null), c = Math.min(0, ...l), y = Math.max(1, ...l), w = 10 ** (Math.floor(Math.log10(y / 4)) - 1), M = e.integer ? Math.ceil(y / 4) * 4 : e.templateStyle ? Math.ceil(y / 4 / w) * w * 4 : y, E = (k) => e.formatValue ? e.formatValue(k) : e.currency ? Z(k, e.currency) : k.toLocaleString(void 0, { maximumFractionDigits: e.integer ? 0 : 2 }), V = e.formatAxisValue ?? E, ie = Array.from({ length: 5 }, (k, b) => M - (M - c) * b / 4), D = e.templateStyle ? 1 : Math.max(48, ...ie.map((k) => s.measureText(V(k)).width + 12)), F = n - (e.templateStyle ? 1 : 16), N = e.templateStyle ? 8 : 20, _ = d - (e.templateStyle ? 26 : 52), S = g.map((k, b) => {
-    var O, L, R;
+  const a = o.getBoundingClientRect(), s = window.devicePixelRatio || 1, n = a.width || 300, d = a.height || 320;
+  o.width = n * s, o.height = d * s;
+  const i = o.getContext("2d");
+  if (!i) return;
+  i.scale(s, s), i.font = e.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
+  const g = r.points || [], f = g.map((k) => k.y == null ? null : Number(k.y)), l = ((ne = e.comparison) == null ? void 0 : ne.points) || [], c = [...f, ...l.map((k) => k.y)].filter((k) => k != null), p = Math.min(0, ...c), S = Math.max(1, ...c), P = 10 ** (Math.floor(Math.log10(S / 4)) - 1), D = e.integer ? Math.ceil(S / 4) * 4 : e.templateStyle ? Math.ceil(S / 4 / P) * P * 4 : S, E = (k) => e.formatValue ? e.formatValue(k) : e.currency ? K(k, e.currency) : k.toLocaleString(void 0, { maximumFractionDigits: e.integer ? 0 : 2 }), V = e.formatAxisValue ?? E, se = Array.from({ length: 5 }, (k, y) => D - (D - p) * y / 4), _ = e.templateStyle ? 1 : Math.max(48, ...se.map((k) => i.measureText(V(k)).width + 12)), R = n - (e.templateStyle ? 1 : 16), U = e.templateStyle ? 8 : 20, O = d - (e.templateStyle ? 26 : 52), x = g.map((k, y) => {
+    var C, L, F;
     return {
-      x: g.length > 1 ? D + (F - D) * b / (g.length - 1) : (D + F) / 2,
-      y: v[b] == null ? null : _ - (v[b] - c) / (M - c) * (_ - N),
-      date: k.x || ((O = r.labels) == null ? void 0 : O[b]) || "",
-      axisLabel: ((L = e.formatLabel) == null ? void 0 : L.call(e, b)) ?? k.x ?? ((R = r.labels) == null ? void 0 : R[b]) ?? "",
-      value: v[b]
+      x: g.length > 1 ? _ + (R - _) * y / (g.length - 1) : (_ + R) / 2,
+      y: f[y] == null ? null : O - (f[y] - p) / (D - p) * (O - U),
+      date: k.x || ((C = r.labels) == null ? void 0 : C[y]) || "",
+      axisLabel: ((L = e.formatLabel) == null ? void 0 : L.call(e, y)) ?? k.x ?? ((F = r.labels) == null ? void 0 : F[y]) ?? "",
+      value: f[y]
     };
-  }), ee = (k = -1) => {
+  }), re = (k = -1) => {
     var ce;
-    s.clearRect(0, 0, n, d), s.font = e.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
-    const b = typeof getComputedStyle == "function" ? getComputedStyle(o) : void 0, O = (b == null ? void 0 : b.getPropertyValue("--ekom-muted").trim()) || (b == null ? void 0 : b.getPropertyValue("--uui-color-text-alt").trim()) || "#555", L = (b == null ? void 0 : b.getPropertyValue("--ekom-border").trim()) || "#e5e5e5", R = (b == null ? void 0 : b.getPropertyValue("--uui-color-text").trim()) || "", B = (ce = /^#([0-9a-f]{6})$/i.exec(R)) == null ? void 0 : ce[1], J = B ? [0, 2, 4].reduce((x, f) => x + parseInt(B.slice(f, f + 2), 16), 0) > 420 : !1, Y = e.templateStyle && !J ? "#10694a" : t;
-    s.lineWidth = 1, s.textAlign = e.templateStyle ? "left" : "right", ie.forEach((x, f) => {
-      const $ = N + (_ - N) * f / 4;
-      s.fillStyle = O, s.fillText(V(x), e.templateStyle ? D : D - 8, e.templateStyle ? Math.min(_, $ + 3) : $ + 4), !(e.templateStyle && (f === 0 || f === 4)) && (s.globalAlpha = e.templateStyle ? 0.5 : 1, s.strokeStyle = L, s.beginPath(), s.moveTo(D, $), s.lineTo(F, $), s.stroke(), s.globalAlpha = 1);
+    i.clearRect(0, 0, n, d), i.font = e.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
+    const y = typeof getComputedStyle == "function" ? getComputedStyle(o) : void 0, C = (y == null ? void 0 : y.getPropertyValue("--ekom-muted").trim()) || (y == null ? void 0 : y.getPropertyValue("--uui-color-text-alt").trim()) || "#555", L = (y == null ? void 0 : y.getPropertyValue("--ekom-border").trim()) || "#e5e5e5", F = (y == null ? void 0 : y.getPropertyValue("--uui-color-text").trim()) || "", B = (ce = /^#([0-9a-f]{6})$/i.exec(F)) == null ? void 0 : ce[1], J = B ? [0, 2, 4].reduce((v, b) => v + parseInt(B.slice(b, b + 2), 16), 0) > 420 : !1, Y = e.templateStyle && !J ? "#10694a" : t;
+    i.lineWidth = 1, i.textAlign = e.templateStyle ? "left" : "right", se.forEach((v, b) => {
+      const w = U + (O - U) * b / 4;
+      i.fillStyle = C, i.fillText(V(v), e.templateStyle ? _ : _ - 8, e.templateStyle ? Math.min(O, w + 3) : w + 4), !(e.templateStyle && (b === 0 || b === 4)) && (i.globalAlpha = e.templateStyle ? 0.5 : 1, i.strokeStyle = L, i.beginPath(), i.moveTo(_, w), i.lineTo(R, w), i.stroke(), i.globalAlpha = 1);
     });
-    const H = Math.max(90, ...S.map((x) => s.measureText(x.axisLabel).width + 32)), de = Math.max(2, Math.floor((F - D) / H)), _e = new Set(Array.from({ length: Math.min(de, S.length) }, (x, f) => Math.round(f * (S.length - 1) / Math.max(1, Math.min(de, S.length) - 1))));
-    s.fillStyle = O, S.forEach((x, f) => {
-      _e.has(f) && (s.textAlign = S.length === 1 ? "center" : f === 0 ? "left" : f === S.length - 1 ? "right" : "center", s.fillText(x.axisLabel, x.x, _ + 24));
+    const H = Math.max(90, ...x.map((v) => i.measureText(v.axisLabel).width + 32)), de = Math.max(2, Math.floor((R - _) / H)), De = new Set(Array.from({ length: Math.min(de, x.length) }, (v, b) => Math.round(b * (x.length - 1) / Math.max(1, Math.min(de, x.length) - 1))));
+    i.fillStyle = C, x.forEach((v, b) => {
+      De.has(b) && (i.textAlign = x.length === 1 ? "center" : b === 0 ? "left" : b === x.length - 1 ? "right" : "center", i.fillText(v.axisLabel, v.x, O + 24));
     });
-    const le = (x, f) => {
-      var C, z;
-      s.strokeStyle = f ? "#9b9fad" : Y, s.lineWidth = e.templateStyle ? f ? 1.5 : 2.5 : 2, s.lineJoin = "round", s.lineCap = "round", (C = s.setLineDash) == null || C.call(s, f ? [4, 5] : []), s.beginPath();
-      let $ = !1;
-      x.forEach((T) => {
+    const le = (v, b) => {
+      var $, j;
+      i.strokeStyle = b ? "#9b9fad" : Y, i.lineWidth = e.templateStyle ? b ? 1.5 : 2.5 : 2, i.lineJoin = "round", i.lineCap = "round", ($ = i.setLineDash) == null || $.call(i, b ? [4, 5] : []), i.beginPath();
+      let w = !1;
+      v.forEach((T) => {
         if (T.y == null) {
-          $ = !1;
+          w = !1;
           return;
         }
-        $ ? s.lineTo(T.x, T.y) : s.moveTo(T.x, T.y), $ = !0;
-      }), s.stroke(), (z = s.setLineDash) == null || z.call(s, []);
+        w ? i.lineTo(T.x, T.y) : i.moveTo(T.x, T.y), w = !0;
+      }), i.stroke(), (j = i.setLineDash) == null || j.call(i, []);
     };
-    if (e.templateStyle && S.length > 1) {
-      const x = s.createLinearGradient(0, N, 0, _);
-      x.addColorStop(0, "rgba(16,105,74,.22)"), x.addColorStop(1, "rgba(16,105,74,0)"), s.fillStyle = x;
-      let f = [];
-      const $ = () => {
-        f.length > 1 && (s.beginPath(), s.moveTo(f[0].x, _), f.forEach((C) => s.lineTo(C.x, C.y)), s.lineTo(f[f.length - 1].x, _), s.closePath(), s.fill()), f = [];
+    if (e.templateStyle && x.length > 1) {
+      const v = i.createLinearGradient(0, U, 0, O);
+      v.addColorStop(0, "rgba(16,105,74,.22)"), v.addColorStop(1, "rgba(16,105,74,0)"), i.fillStyle = v;
+      let b = [];
+      const w = () => {
+        b.length > 1 && (i.beginPath(), i.moveTo(b[0].x, O), b.forEach(($) => i.lineTo($.x, $.y)), i.lineTo(b[b.length - 1].x, O), i.closePath(), i.fill()), b = [];
       };
-      S.forEach((C) => {
-        C.y == null ? $() : f.push({ x: C.x, y: C.y });
-      }), $();
+      x.forEach(($) => {
+        $.y == null ? w() : b.push({ x: $.x, y: $.y });
+      }), w();
     }
-    m.length && le(S.map((x, f) => {
-      var $;
+    l.length && le(x.map((v, b) => {
+      var w;
       return {
-        x: x.x,
-        y: (($ = m[f]) == null ? void 0 : $.y) == null ? null : _ - (Number(m[f].y) - c) / (M - c) * (_ - N)
+        x: v.x,
+        y: ((w = l[b]) == null ? void 0 : w.y) == null ? null : O - (Number(l[b].y) - p) / (D - p) * (O - U)
       };
-    }), !0), le(S, !1), s.fillStyle = Y, S.forEach((x, f) => {
-      x.y == null || e.templateStyle && S.length > 1 && f !== k || (s.beginPath(), s.arc(x.x, x.y, f === k ? 5 : 3, 0, Math.PI * 2), s.fill());
-    }), S.length || (s.textAlign = "center", s.fillText("No data for this period", (D + F) / 2, d / 2));
-    const j = S[k];
-    if (j) {
-      const x = [j.date, j.value == null ? "—" : E(j.value)];
-      if (m[k]) {
-        const q = m[k];
-        x.push(`Previous: ${q.x || ""}`, q.y == null ? "—" : E(q.y));
+    }), !0), le(x, !1), i.fillStyle = Y, x.forEach((v, b) => {
+      v.y == null || e.templateStyle && x.length > 1 && b !== k || (i.beginPath(), i.arc(v.x, v.y, b === k ? 5 : 3, 0, Math.PI * 2), i.fill());
+    }), x.length || (i.textAlign = "center", i.fillText("No data for this period", (_ + R) / 2, d / 2));
+    const N = x[k];
+    if (N) {
+      const v = [N.date, N.value == null ? "—" : E(N.value)];
+      if (l[k]) {
+        const q = l[k];
+        v.push(`Previous: ${q.x || ""}`, q.y == null ? "—" : E(q.y));
       }
-      const f = Math.max(...x.map((q) => s.measureText(q).width)) + 20, $ = Math.max(0, Math.min(n - f, j.x - f / 2)), C = x.length * 18 + 12, z = j.y ?? _, T = Math.max(0, Math.min(d - C, z > C + 20 ? z - C - 12 : z + 12));
-      s.fillStyle = "#222", s.fillRect($, T, f, C), s.fillStyle = "#fff", s.textAlign = "left", x.forEach((q, De) => s.fillText(q, $ + 10, T + 19 + De * 18));
+      const b = Math.max(...v.map((q) => i.measureText(q).width)) + 20, w = Math.max(0, Math.min(n - b, N.x - b / 2)), $ = v.length * 18 + 12, j = N.y ?? O, T = Math.max(0, Math.min(d - $, j > $ + 20 ? j - $ - 12 : j + 12));
+      i.fillStyle = "#222", i.fillRect(w, T, b, $), i.fillStyle = "#fff", i.textAlign = "left", v.forEach((q, Me) => i.fillText(q, w + 10, T + 19 + Me * 18));
     }
-  }, se = (k) => {
-    const b = o.getBoundingClientRect(), O = (k.clientX - b.left) * n / b.width, L = (k.clientY - b.top) * d / b.height;
+  }, ie = (k) => {
+    const y = o.getBoundingClientRect(), C = (k.clientX - y.left) * n / y.width, L = (k.clientY - y.top) * d / y.height;
     if (e.columnHover)
-      return !S.length || O < D || O > F || L < N || L > _ ? -1 : S.length === 1 ? 0 : Math.round((O - D) / (F - D) * (S.length - 1));
-    let R = -1, B = 16;
-    return S.forEach((J, Y) => {
+      return !x.length || C < _ || C > R || L < U || L > O ? -1 : x.length === 1 ? 0 : Math.round((C - _) / (R - _) * (x.length - 1));
+    let F = -1, B = 16;
+    return x.forEach((J, Y) => {
       if (J.y == null) return;
-      const H = Math.hypot(J.x - O, J.y - L);
-      H < B && (R = Y, B = H);
-    }), R;
+      const H = Math.hypot(J.x - C, J.y - L);
+      H < B && (F = Y, B = H);
+    }), F;
   };
   o.onmousemove = (k) => {
-    const b = se(k);
-    o.style.cursor = b >= 0 ? "pointer" : "default", ee(b);
+    const y = ie(k);
+    o.style.cursor = y >= 0 ? "pointer" : "default", re(y);
   }, o.onclick = e.onSelect ? (k) => {
-    var O;
-    const b = se(k);
-    b >= 0 && ((O = e.onSelect) == null || O.call(e, b));
+    var C;
+    const y = ie(k);
+    y >= 0 && ((C = e.onSelect) == null || C.call(e, y));
   } : null, o.onmouseleave = () => {
-    o.style.cursor = "default", ee();
-  }, ee();
+    o.style.cursor = "default", re();
+  }, re();
 }
-const Be = [
+const Je = [
   // Drafts are not orders yet and cancelled orders are not sales, so this is the Open and Closed orders
   // while the filter's "All" is every status.
   { key: "AllOrders", label: "All orders" },
@@ -804,32 +816,32 @@ const Be = [
   // Unfinished checkouts. Every other view leaves them out, so they get a view of their own.
   { key: "states:Draft;;", label: "Drafts" }
 ];
-function Je() {
+function Ge() {
   var t;
-  const o = p.stores.find((e) => e.alias === p.filters.store), r = (o == null ? void 0 : o.currencies) || [];
-  if (!r.includes(p.filters.currency || "")) {
+  const o = h.stores.find((e) => e.alias === h.filters.store), r = (o == null ? void 0 : o.currencies) || [];
+  if (!r.includes(h.filters.currency || "")) {
     const e = (t = o == null ? void 0 : o.currency) == null ? void 0 : t.isoCurrencySymbol;
-    p.filters.currency = r.find((a) => a === e) || r[0] || "";
+    h.filters.currency = r.find((a) => a === e) || r[0] || "";
   }
 }
-function Ge(o = "data-field") {
-  const r = p.stores.find((e) => e.alias === p.filters.store), t = p.filters.currency || "";
-  return `<div class="ekom-store-switch"><span>Store</span><details class="ekom-dropdown ekom-store-currency"><summary aria-label="Store and currency"><strong>${u((r == null ? void 0 : r.title) || "Select store")}</strong>${t ? `<span class="ekom-currency-code">${u(t)}</span>` : ""}<span class="ekom-store-chevron">▾</span></summary><div class="ekom-currency-popover"><div class="ekom-currency-heading"><strong>Store ·<br>Currency</strong><span>Amounts shown in the selected currency</span></div>${p.stores.map((e) => `<section class="ekom-currency-store ${e.alias === (r == null ? void 0 : r.alias) ? "is-selected" : ""}" aria-label="${u(e.title)}"><h3>${u(e.title)}</h3><div class="ekom-currency-choices">${(e.currencies || []).map((a) => `<button type="button" data-header-store="${u(e.alias)}" data-header-currency="${u(a)}" aria-label="${u(e.title)} — ${u(a)}" aria-pressed="${e.alias === (r == null ? void 0 : r.alias) && a === t}">${u(a)}${e.alias === (r == null ? void 0 : r.alias) && a === t ? '<span aria-hidden="true">✓</span>' : ""}</button>`).join("") || '<span class="ekom-currency-empty">No currencies configured or recorded</span>'}</div></section>`).join("")}</div></details><select hidden aria-label="Store" ${o}="store">${p.stores.map((e) => `<option value="${u(e.alias)}" ${e.alias === (r == null ? void 0 : r.alias) ? "selected" : ""}>${u(e.title)}</option>`).join("")}</select></div>`;
+function Ye(o = "data-field") {
+  const r = h.stores.find((e) => e.alias === h.filters.store), t = h.filters.currency || "";
+  return `<div class="ekom-store-switch"><span>Store</span><details class="ekom-dropdown ekom-store-currency"><summary aria-label="Store and currency"><strong>${u((r == null ? void 0 : r.title) || "Select store")}</strong>${t ? `<span class="ekom-currency-code">${u(t)}</span>` : ""}<span class="ekom-store-chevron">▾</span></summary><div class="ekom-currency-popover"><div class="ekom-currency-heading"><strong>Store ·<br>Currency</strong><span>Amounts shown in the selected currency</span></div>${h.stores.map((e) => `<section class="ekom-currency-store ${e.alias === (r == null ? void 0 : r.alias) ? "is-selected" : ""}" aria-label="${u(e.title)}"><h3>${u(e.title)}</h3><div class="ekom-currency-choices">${(e.currencies || []).map((a) => `<button type="button" data-header-store="${u(e.alias)}" data-header-currency="${u(a)}" aria-label="${u(e.title)} — ${u(a)}" aria-pressed="${e.alias === (r == null ? void 0 : r.alias) && a === t}">${u(a)}${e.alias === (r == null ? void 0 : r.alias) && a === t ? '<span aria-hidden="true">✓</span>' : ""}</button>`).join("") || '<span class="ekom-currency-empty">No currencies configured or recorded</span>'}</div></section>`).join("")}</div></details><select hidden aria-label="Store" ${o}="store">${h.stores.map((e) => `<option value="${u(e.alias)}" ${e.alias === (r == null ? void 0 : r.alias) ? "selected" : ""}>${u(e.title)}</option>`).join("")}</select></div>`;
 }
-function Ye(o, r = "data-field", t = !0) {
+function He(o, r = "data-field", t = !0) {
   if (typeof document < "u" && !document.querySelector("link[data-ekom-fonts]")) {
-    const i = document.createElement("link");
-    i.rel = "stylesheet", i.href = "/App_Plugins/Ekom/dist/manager-fonts.css", i.dataset.ekomFonts = "", document.head.append(i);
+    const s = document.createElement("link");
+    s.rel = "stylesheet", s.href = "/App_Plugins/Ekom/dist/manager-fonts.css", s.dataset.ekomFonts = "", document.head.append(s);
   }
-  const e = ["orders", "analytics", "customers", ...p.printingEnabled || o === "printing" ? ["printing"] : []], a = typeof location > "u" ? "/umbraco/section/ekommanager" : location.pathname.replace(/\/view\/(orders|analytics|customers|printing)\/?$/, "").replace(/\/$/, "");
-  return `<header class="ekom-design-header"><img src="/App_Plugins/Ekom/dist/ekom-logo.svg" alt="Ekom" class="ekom-design-logo"><nav aria-label="Ekom sections" class="ekom-section-switch">${e.map((i) => `<a href="${u(a + "/view/" + i)}" ${i === o ? 'aria-current="page"' : ""}>${i[0].toUpperCase() + i.slice(1)}</a>`).join("")}</nav>${t ? Ge(r) : '<span class="ekom-store-switch">Accessible stores</span>'}</header>`;
+  const e = ["orders", "analytics", "customers", ...h.printingEnabled || o === "printing" ? ["printing"] : []], a = typeof location > "u" ? "/umbraco/section/ekommanager" : location.pathname.replace(/\/view\/(orders|analytics|customers|printing)\/?$/, "").replace(/\/$/, "");
+  return `<header class="ekom-design-header"><img src="/App_Plugins/Ekom/dist/ekom-logo.svg" alt="Ekom" class="ekom-design-logo"><nav aria-label="Ekom sections" class="ekom-section-switch">${e.map((s) => `<a href="${u(a + "/view/" + s)}" ${s === o ? 'aria-current="page"' : ""}>${s[0].toUpperCase() + s.slice(1)}</a>`).join("")}</nav>${t ? Ye(r) : '<span class="ekom-store-switch">Accessible stores</span>'}</header>`;
 }
-function He(o) {
+function We(o) {
   var t;
-  const r = [...Be];
-  return r.some((e) => e.key === o) || r.push({ key: o, label: o.startsWith("states:") ? "Custom status filters" : ((t = p.statusList.find((e) => Re(e) === o)) == null ? void 0 : t.label) || o }), r.map((e) => `<option value="${u(e.key)}" ${e.key === o ? "selected" : ""}>${u(e.label)}</option>`).join("");
+  const r = [...Je];
+  return r.some((e) => e.key === o) || r.push({ key: o, label: o.startsWith("states:") ? "Custom status filters" : ((t = h.statusList.find((e) => qe(e) === o)) == null ? void 0 : t.label) || o }), r.map((e) => `<option value="${u(e.key)}" ${e.key === o ? "selected" : ""}>${u(e.label)}</option>`).join("");
 }
-function Se(o = /* @__PURE__ */ new Date()) {
+function $e(o = /* @__PURE__ */ new Date()) {
   const r = (a) => `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, "0")}-${String(a.getDate()).padStart(2, "0")}`, t = (a) => new Date(o.getFullYear(), o.getMonth(), o.getDate() + a), e = r(o);
   return [
     { label: "Today", from: e, to: e },
@@ -842,102 +854,102 @@ function Se(o = /* @__PURE__ */ new Date()) {
     { label: "This year", from: r(new Date(o.getFullYear(), 0, 1)), to: e }
   ];
 }
-const U = (o, r = 12) => `<span class="ekom-skeleton" style="width:${o};height:${r}px"></span>`;
-function We() {
+const I = (o, r = 12) => `<span class="ekom-skeleton" style="width:${o};height:${r}px"></span>`;
+function Ze() {
   var t;
-  const { dateFrom: o, dateTo: r } = p.filters;
-  return ((t = Se().find((e) => e.from === o && e.to === r)) == null ? void 0 : t.label) || (P() ? `${I(o)} – ${I(r)}` : `${o} – ${r}`);
-}
-function Ze(o) {
-  return Ke(`Loading ${o} for ${We()}…`);
+  const { dateFrom: o, dateTo: r } = h.filters;
+  return ((t = $e().find((e) => e.from === o && e.to === r)) == null ? void 0 : t.label) || (A() ? `${z(o)} – ${z(r)}` : `${o} – ${r}`);
 }
 function Ke(o) {
+  return Qe(`Loading ${o} for ${Ze()}…`);
+}
+function Qe(o) {
   return `<p class="ekom-loading-status" role="status"><span class="ekom-loading-spinner" aria-hidden="true"></span>${u(o)}</p>`;
 }
-function Qe(o, r, t) {
-  const e = `<div class="ekom-loading-card">${U("40%")}${U("55%", 22)}</div>`;
-  return `<div class="ekom-loading">${Ze(o)}<div aria-hidden="true" class="ekom-loading-cards" style="grid-template-columns:repeat(${r},minmax(0,1fr))">${e.repeat(r)}</div>
-    <div aria-hidden="true" class="ekom-loading-panel" style="height:${t}px">${U("30%")}<span class="ekom-skeleton ekom-skeleton-block"></span></div>
-    <div aria-hidden="true" class="ekom-loading-panel">${U("28%")}${U("100%").repeat(3)}</div></div>`;
+function Xe(o, r, t) {
+  const e = `<div class="ekom-loading-card">${I("40%")}${I("55%", 22)}</div>`;
+  return `<div class="ekom-loading">${Ke(o)}<div aria-hidden="true" class="ekom-loading-cards" style="grid-template-columns:repeat(${r},minmax(0,1fr))">${e.repeat(r)}</div>
+    <div aria-hidden="true" class="ekom-loading-panel" style="height:${t}px">${I("30%")}<span class="ekom-skeleton ekom-skeleton-block"></span></div>
+    <div aria-hidden="true" class="ekom-loading-panel">${I("28%")}${I("100%").repeat(3)}</div></div>`;
 }
-function Xe(o, r = 4) {
-  return `<div class="ekom-loading-rows">${`<div aria-hidden="true"><span class="ekom-skeleton" style="flex:1"></span>${U("60px")}${U("110px")}</div>`.repeat(r)}<p role="status">${u(o)}</p></div>`;
+function pe(o, r = 4) {
+  return `<div class="ekom-loading-rows">${`<div aria-hidden="true"><span class="ekom-skeleton" style="flex:1"></span>${I("60px")}${I("110px")}</div>`.repeat(r)}<p role="status">${u(o)}</p></div>`;
 }
 function et() {
-  return `<ekom-date-range from="${u(p.filters.dateFrom)}" to="${u(p.filters.dateTo)}"></ekom-date-range>`;
+  return `<ekom-date-range from="${u(h.filters.dateFrom)}" to="${u(h.filters.dateTo)}"></ekom-date-range>`;
 }
-const re = /* @__PURE__ */ new WeakMap();
+const oe = /* @__PURE__ */ new WeakMap();
 function tt(o) {
-  const r = o.ownerDocument, t = re.has(r);
-  if (re.set(r, o), t) return;
+  const r = o.ownerDocument, t = oe.has(r);
+  if (oe.set(r, o), t) return;
   const e = () => {
-    const a = re.get(r);
+    const a = oe.get(r);
     return a != null && a.open && a.isConnected ? a : void 0;
   };
   r.addEventListener("pointerdown", (a) => {
-    const i = e();
-    i && !a.composedPath().includes(i) && (i.open = !1);
+    const s = e();
+    s && !a.composedPath().includes(s) && (s.open = !1);
   }, !0), r.addEventListener("keydown", (a) => {
     var n;
-    const i = e();
-    !i || a.key !== "Escape" || (i.open = !1, (n = i.querySelector("summary")) == null || n.focus(), a.preventDefault(), a.stopPropagation());
+    const s = e();
+    !s || a.key !== "Escape" || (s.open = !1, (n = s.querySelector("summary")) == null || n.focus(), a.preventDefault(), a.stopPropagation());
   }, !0);
 }
 function rt(o, r) {
   var e;
-  st();
+  it();
   const t = o.querySelector(".ekom-store-currency");
   t && tt(t), o.querySelectorAll("[data-header-store]").forEach((a) => a.addEventListener("click", () => {
     var n;
-    const i = o.querySelector('[data-field="store"], [data-filter="store"]');
-    i && (p.filters.currency = a.dataset.headerCurrency || "", (n = a.closest("details")) == null || n.removeAttribute("open"), i.value = a.dataset.headerStore || "", i.dispatchEvent(new Event("change", { bubbles: !0 })));
+    const s = o.querySelector('[data-field="store"], [data-filter="store"]');
+    s && (h.filters.currency = a.dataset.headerCurrency || "", (n = a.closest("details")) == null || n.removeAttribute("open"), s.value = a.dataset.headerStore || "", s.dispatchEvent(new Event("change", { bubbles: !0 })));
   })), o.querySelectorAll("[data-shared-status]").forEach((a) => a.addEventListener("change", () => {
-    const i = [0, 1, 2].map((n) => Array.from(o.querySelectorAll(`[data-shared-status="${n}"]:checked`), (d) => d.value).join(","));
-    p.filters.orderStatus = i.some(Boolean) ? "states:" + i.join(";") : "AllOrders", r();
+    const s = [0, 1, 2].map((n) => Array.from(o.querySelectorAll(`[data-shared-status="${n}"]:checked`), (d) => d.value).join(","));
+    h.filters.orderStatus = s.some(Boolean) ? "states:" + s.join(";") : "AllOrders", r();
   })), (e = o.querySelector("ekom-date-range")) == null || e.addEventListener("date-range-apply", (a) => {
-    const i = a.detail;
-    p.filters.dateFrom = i.from, p.filters.dateTo = i.to, r();
+    const s = a.detail;
+    h.filters.dateFrom = s.from, h.filters.dateTo = s.to, r();
   });
 }
 const at = "/App_Plugins/Ekom/dist/date-range.css";
-let K;
-const he = /* @__PURE__ */ new WeakSet();
+let X;
+const ge = /* @__PURE__ */ new WeakSet();
 function ot() {
-  return K === void 0 ? `<link rel="stylesheet" href="${at}">` : `<style>${K}</style>`;
+  return X === void 0 ? `<link rel="stylesheet" href="${at}">` : `<style>${X}</style>`;
 }
-function it(o) {
+function st(o) {
   const r = o.querySelector('link[rel="stylesheet"]');
-  !r || K !== void 0 || he.has(r) || (he.add(r), r.addEventListener("load", () => {
+  !r || X !== void 0 || ge.has(r) || (ge.add(r), r.addEventListener("load", () => {
     var t;
     try {
       const e = Array.from(((t = r.sheet) == null ? void 0 : t.cssRules) || [], (a) => a.cssText).join(`
 `);
-      e && !e.includes("</style") && (K = e);
+      e && !e.includes("</style") && (X = e);
     } catch {
     }
   }, { once: !0 }));
 }
-function st() {
+function it() {
   if (typeof customElements > "u" || !customElements.get || customElements.get("ekom-date-range")) return;
   class o extends HTMLElement {
     constructor() {
       super(...arguments);
-      h(this, "root", this.attachShadow({ mode: "open" }));
-      h(this, "open", !1);
-      h(this, "from", "");
-      h(this, "to", "");
-      h(this, "month", 0);
-      h(this, "reposition", () => {
-        const e = this.root.querySelector(".popover"), a = this.root.querySelector(".anchor"), i = this.ownerDocument.defaultView;
-        if (!e || !a || !i) return;
-        if (i.innerWidth <= 650) {
+      m(this, "root", this.attachShadow({ mode: "open" }));
+      m(this, "open", !1);
+      m(this, "from", "");
+      m(this, "to", "");
+      m(this, "month", 0);
+      m(this, "reposition", () => {
+        const e = this.root.querySelector(".popover"), a = this.root.querySelector(".anchor"), s = this.ownerDocument.defaultView;
+        if (!e || !a || !s) return;
+        if (s.innerWidth <= 650) {
           e.style.left = "";
           return;
         }
         const n = a.getBoundingClientRect().left;
-        e.style.left = `${Math.min(0, Math.max(24 - n, i.innerWidth - 24 - n - e.getBoundingClientRect().width))}px`;
+        e.style.left = `${Math.min(0, Math.max(24 - n, s.innerWidth - 24 - n - e.getBoundingClientRect().width))}px`;
       });
-      h(this, "outside", (e) => {
+      m(this, "outside", (e) => {
         this.open && !e.composedPath().includes(this) && this.close(!1);
       });
     }
@@ -959,167 +971,167 @@ function st() {
       this.open = !1, this.render(), e && ((a = this.root.querySelector("[data-toggle]")) == null || a.focus());
     }
     date(e) {
-      return e ? P() ? I(e) : `${e.slice(8, 10)}.${e.slice(5, 7)}.${e.slice(0, 4)}` : "Pick a date";
+      return e ? A() ? z(e) : `${e.slice(8, 10)}.${e.slice(5, 7)}.${e.slice(0, 4)}` : "Pick a date";
     }
     calendar(e) {
-      const a = new Date(Math.floor(e / 12), e % 12, 1), i = (a.getDay() + 6) % 7, n = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate();
-      return `<section class="month"><h3>${u(P() ? xe(a, "yearMonth", !1) : a.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(P() ? [1, 2, 3, 4, 5, 6, 0].map((d) => u(P().shortestDayNames[d] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((d) => `<span class="weekday">${d}</span>`).join("")}${"<span></span>".repeat(i)}${Array.from({ length: n }, (d, s) => {
-        const g = `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, "0")}-${String(s + 1).padStart(2, "0")}`, v = g === this.from || g === this.to, m = this.from && this.to && g > this.from && g < this.to;
-        return `<button type="button" data-day="${g}" aria-label="${g}" aria-pressed="${v || !!m}" class="day ${v ? "edge" : m ? "inside" : ""} ${g === this.from ? "start" : ""} ${g === this.to ? "end" : ""} ${!this.to || this.to === this.from ? "single" : ""}">${s + 1}</button>`;
+      const a = new Date(Math.floor(e / 12), e % 12, 1), s = (a.getDay() + 6) % 7, n = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate();
+      return `<section class="month"><h3>${u(A() ? we(a, "yearMonth", !1) : a.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(A() ? [1, 2, 3, 4, 5, 6, 0].map((d) => u(A().shortestDayNames[d] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((d) => `<span class="weekday">${d}</span>`).join("")}${"<span></span>".repeat(s)}${Array.from({ length: n }, (d, i) => {
+        const g = `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`, f = g === this.from || g === this.to, l = this.from && this.to && g > this.from && g < this.to;
+        return `<button type="button" data-day="${g}" aria-label="${g}" aria-pressed="${f || !!l}" class="day ${f ? "edge" : l ? "inside" : ""} ${g === this.from ? "start" : ""} ${g === this.to ? "end" : ""} ${!this.to || this.to === this.from ? "single" : ""}">${i + 1}</button>`;
       }).join("")}</div></section>`;
     }
     render() {
-      var d, s, g, v, m;
-      const e = this.getAttribute("from") || "", a = this.getAttribute("to") || "", i = Se(), n = ((d = i.find((l) => l.from === e && l.to === a)) == null ? void 0 : d.label) || "Custom";
-      Ce(this.root, `${ot()}<div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${n}</strong><span class="dates">${this.date(e)} – ${this.date(a)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${i.map((l, c) => `<button type="button" data-preset="${c}" aria-pressed="${l.from === this.from && l.to === this.to}">${l.label}<span>${l.from === this.from && l.to === this.to ? "✓" : ""}</span></button>`).join("")}</nav><div class="custom"><div class="draft"><div class="${this.from ? "" : "active"}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? "active" : ""}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : "Select an end date"}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? "disabled" : ""}>Apply</button></footer></div></div>` : ""}</div></div>`), it(this.root), (s = this.root.querySelector("link")) == null || s.addEventListener("load", this.reposition), this.reposition(), (g = this.root.querySelector("[data-toggle]")) == null || g.addEventListener("click", () => {
-        var l;
+      var d, i, g, f, l;
+      const e = this.getAttribute("from") || "", a = this.getAttribute("to") || "", s = $e(), n = ((d = s.find((c) => c.from === e && c.to === a)) == null ? void 0 : d.label) || "Custom";
+      Oe(this.root, `${ot()}<div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${n}</strong><span class="dates">${this.date(e)} – ${this.date(a)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${s.map((c, p) => `<button type="button" data-preset="${p}" aria-pressed="${c.from === this.from && c.to === this.to}">${c.label}<span>${c.from === this.from && c.to === this.to ? "✓" : ""}</span></button>`).join("")}</nav><div class="custom"><div class="draft"><div class="${this.from ? "" : "active"}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? "active" : ""}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : "Select an end date"}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? "disabled" : ""}>Apply</button></footer></div></div>` : ""}</div></div>`), st(this.root), (i = this.root.querySelector("link")) == null || i.addEventListener("load", this.reposition), this.reposition(), (g = this.root.querySelector("[data-toggle]")) == null || g.addEventListener("click", () => {
+        var c;
         if (this.open) {
           this.close();
           return;
         }
-        this.reset(), this.open = !0, this.render(), (l = this.root.querySelector("[data-preset]")) == null || l.focus();
-      }), (v = this.root.querySelector("[data-cancel]")) == null || v.addEventListener("click", () => this.close()), (m = this.root.querySelector("[data-apply]")) == null || m.addEventListener("click", () => {
+        this.reset(), this.open = !0, this.render(), (c = this.root.querySelector("[data-preset]")) == null || c.focus();
+      }), (f = this.root.querySelector("[data-cancel]")) == null || f.addEventListener("click", () => this.close()), (l = this.root.querySelector("[data-apply]")) == null || l.addEventListener("click", () => {
         !this.from || !this.to || this.from > this.to || (this.setAttribute("from", this.from), this.setAttribute("to", this.to), this.close(), this.dispatchEvent(new CustomEvent("date-range-apply", { bubbles: !0, composed: !0, detail: { from: this.from, to: this.to } })));
-      }), this.root.querySelectorAll("[data-preset]").forEach((l) => l.addEventListener("click", () => {
-        var w;
-        const c = i[Number(l.dataset.preset)];
-        this.from = c.from, this.to = c.to;
-        const y = /* @__PURE__ */ new Date(`${this.from}T12:00:00`);
-        this.month = y.getFullYear() * 12 + y.getMonth(), this.render(), (w = this.root.querySelector(`[data-preset="${l.dataset.preset}"]`)) == null || w.focus();
-      })), this.root.querySelectorAll("[data-month]").forEach((l) => l.addEventListener("click", () => {
-        var c;
-        this.month += Number(l.dataset.month), this.render(), (c = this.root.querySelector(`[data-month="${l.dataset.month}"]`)) == null || c.focus();
-      })), this.root.querySelectorAll("[data-day]").forEach((l) => l.addEventListener("click", () => {
-        var y;
-        const c = l.dataset.day;
-        !this.from || this.to || c < this.from ? (this.from = c, this.to = "") : this.to = c, this.render(), (y = this.root.querySelector(`[data-day="${c}"]`)) == null || y.focus();
-      })), this.onkeydown = (l) => {
-        l.key === "Escape" && this.open && (l.preventDefault(), l.stopPropagation(), this.close());
+      }), this.root.querySelectorAll("[data-preset]").forEach((c) => c.addEventListener("click", () => {
+        var P;
+        const p = s[Number(c.dataset.preset)];
+        this.from = p.from, this.to = p.to;
+        const S = /* @__PURE__ */ new Date(`${this.from}T12:00:00`);
+        this.month = S.getFullYear() * 12 + S.getMonth(), this.render(), (P = this.root.querySelector(`[data-preset="${c.dataset.preset}"]`)) == null || P.focus();
+      })), this.root.querySelectorAll("[data-month]").forEach((c) => c.addEventListener("click", () => {
+        var p;
+        this.month += Number(c.dataset.month), this.render(), (p = this.root.querySelector(`[data-month="${c.dataset.month}"]`)) == null || p.focus();
+      })), this.root.querySelectorAll("[data-day]").forEach((c) => c.addEventListener("click", () => {
+        var S;
+        const p = c.dataset.day;
+        !this.from || this.to || p < this.from ? (this.from = p, this.to = "") : this.to = p, this.render(), (S = this.root.querySelector(`[data-day="${p}"]`)) == null || S.focus();
+      })), this.onkeydown = (c) => {
+        c.key === "Escape" && this.open && (c.preventDefault(), c.stopPropagation(), this.close());
       };
     }
   }
   customElements.define("ekom-date-range", o);
 }
 function nt() {
-  const o = p.filters.orderStatus.startsWith("states:") ? p.filters.orderStatus.slice(7).split(";") : ["", "", ""];
+  const o = h.filters.orderStatus.startsWith("states:") ? h.filters.orderStatus.slice(7).split(";") : ["", "", ""];
   return [
     { label: "Order", values: ["Draft", "Open", "Closed", "Cancelled"] },
     { label: "Payment", values: ["Pending", "Authorized", "Paid", "PartiallyPaid", "Failed", "Voided"] },
     { label: "Fulfillment", values: ["Unfulfilled", "Picking", "Picked", "Packed", "PartiallyFulfilled", "Fulfilled"] }
   ].map((t, e) => {
-    const a = (o[e] || "").split(",").filter(Boolean), i = a.length === 1 ? a[0].replace(/([a-z])([A-Z])/g, "$1 $2") : a.length ? `${a.length} selected` : e === 0 ? "Open and closed" : "Any";
-    return `<div class="ekom-status-filter"><span>${t.label}</span><details class="ekom-dropdown"><summary>${u(i)}<span>▾</span></summary><div class="ekom-dropdown-options">${t.values.map((n) => `<label><input type="checkbox" data-shared-status="${e}" value="${n}" ${a.includes(n) ? "checked" : ""}>${n.replace(/([a-z])([A-Z])/g, "$1 $2")}</label>`).join("")}</div></details></div>`;
+    const a = (o[e] || "").split(",").filter(Boolean), s = a.length === 1 ? a[0].replace(/([a-z])([A-Z])/g, "$1 $2") : a.length ? `${a.length} selected` : e === 0 ? "Open and closed" : "Any";
+    return `<div class="ekom-status-filter"><span>${t.label}</span><details class="ekom-dropdown"><summary>${u(s)}<span>▾</span></summary><div class="ekom-dropdown-options">${t.values.map((n) => `<label><input type="checkbox" data-shared-status="${e}" value="${n}" ${a.includes(n) ? "checked" : ""}>${n.replace(/([a-z])([A-Z])/g, "$1 $2")}</label>`).join("")}</div></details></div>`;
   }).join("");
 }
-let ge;
+let fe;
 function dt(o) {
   const r = o.querySelector(".ekom-design-logo");
-  r && (ge ?? (ge = new A().config().then((t) => t.ekomVersion).catch(() => {
-  })), ge.then((t) => {
+  r && (fe ?? (fe = new M().config().then((t) => t.ekomVersion).catch(() => {
+  })), fe.then((t) => {
     t && (r.title = `Ekom ${t}`, r.alt = `Ekom ${t}`);
   }));
 }
-const Q = /* @__PURE__ */ new WeakMap(), lt = 3e3;
-function $e(o) {
-  const r = Q.get(o);
+const ee = /* @__PURE__ */ new WeakMap(), lt = 3e3;
+function Ce(o) {
+  const r = ee.get(o);
   if (r) {
     for (const t of r) (!t.isConnected || t.sheet) && r.delete(t);
-    r.size || (Q.delete(o), o.style.removeProperty("visibility"));
+    r.size || (ee.delete(o), o.style.removeProperty("visibility"));
   }
 }
 function ct(o, r) {
   var n;
   if (r.sheet) return;
   const t = "host" in o ? o.host : o;
-  let e = Q.get(t);
-  e || (Q.set(t, e = /* @__PURE__ */ new Set()), t.style.visibility = "hidden"), e.add(r);
-  const a = e, i = () => {
-    a.delete(r), $e(t);
+  let e = ee.get(t);
+  e || (ee.set(t, e = /* @__PURE__ */ new Set()), t.style.visibility = "hidden"), e.add(r);
+  const a = e, s = () => {
+    a.delete(r), Ce(t);
   };
-  r.addEventListener("load", i, { once: !0 }), r.addEventListener("error", i, { once: !0 }), (n = o.ownerDocument.defaultView) == null || n.setTimeout(i, lt);
+  r.addEventListener("load", s, { once: !0 }), r.addEventListener("error", s, { once: !0 }), (n = o.ownerDocument.defaultView) == null || n.setTimeout(s, lt);
 }
-function Ce(o, r) {
+function Oe(o, r) {
   const t = o.ownerDocument.createElement("template");
   t.innerHTML = r;
-  const e = Array.from(o.children).filter((i) => i.matches('style, link[rel="stylesheet"]')), a = Array.from(t.content.children).filter((i) => i.matches('style, link[rel="stylesheet"]'));
-  for (const i of a) {
-    const n = e.find((d) => d.outerHTML === i.outerHTML);
+  const e = Array.from(o.children).filter((s) => s.matches('style, link[rel="stylesheet"]')), a = Array.from(t.content.children).filter((s) => s.matches('style, link[rel="stylesheet"]'));
+  for (const s of a) {
+    const n = e.find((d) => d.outerHTML === s.outerHTML);
     if (n) e.splice(e.indexOf(n), 1);
     else {
-      const d = o.appendChild(i.cloneNode(!0));
+      const d = o.appendChild(s.cloneNode(!0));
       d.matches("link") && ct(o, d);
     }
-    i.remove();
+    s.remove();
   }
-  for (const i of e) i.remove();
-  for (const i of Array.from(o.childNodes))
-    (i.nodeType !== 1 || !i.matches('style, link[rel="stylesheet"]')) && i.remove();
-  o.appendChild(t.content), $e("host" in o ? o.host : o), dt(o);
+  for (const s of e) s.remove();
+  for (const s of Array.from(o.childNodes))
+    (s.nodeType !== 1 || !s.matches('style, link[rel="stylesheet"]')) && s.remove();
+  o.appendChild(t.content), Ce("host" in o ? o.host : o), dt(o);
 }
 const mt = (o) => class extends o {
   connectedCallback() {
   }
   disconnectedCallback() {
   }
-}, ut = 864e5, X = (o) => o.toISOString().slice(0, 10), G = (o) => /* @__PURE__ */ new Date(`${o}T00:00:00Z`);
-function oe(o, r) {
+}, ut = 864e5, te = (o) => o.toISOString().slice(0, 10), G = (o) => /* @__PURE__ */ new Date(`${o}T00:00:00Z`);
+function Q(o, r) {
   const t = (e) => {
-    const a = G(e), i = a.getUTCMonth();
-    return a.setUTCFullYear(a.getUTCFullYear() - 1), a.getUTCMonth() !== i && a.setUTCDate(0), X(a);
+    const a = G(e), s = a.getUTCMonth();
+    return a.setUTCFullYear(a.getUTCFullYear() - 1), a.getUTCMonth() !== s && a.setUTCDate(0), te(a);
   };
   return { dateFrom: t(o), dateTo: t(r) };
 }
-function Oe(o, r = /* @__PURE__ */ new Date()) {
+function _e(o, r = /* @__PURE__ */ new Date()) {
   const t = new Date(Date.UTC(r.getFullYear(), r.getMonth(), r.getDate())), e = new Date(t);
-  return o === "7" && e.setUTCDate(e.getUTCDate() - 6), o === "30" && e.setUTCDate(e.getUTCDate() - 29), o === "month" && e.setUTCDate(1), o === "year" && (e.setUTCMonth(0), e.setUTCDate(1)), { dateFrom: X(e), dateTo: X(t) };
+  return o === "7" && e.setUTCDate(e.getUTCDate() - 6), o === "30" && e.setUTCDate(e.getUTCDate() - 29), o === "month" && e.setUTCDate(1), o === "year" && (e.setUTCMonth(0), e.setUTCDate(1)), { dateFrom: te(e), dateTo: te(t) };
 }
-function pt(o, r, t, e = /* @__PURE__ */ new Date()) {
+function ht(o, r, t, e = /* @__PURE__ */ new Date()) {
   if (t === "") return "";
   const a = ["today", "7", "30", "month", "year"];
-  return t && a.includes(t) && a.unshift(t), a.find((i) => {
-    const n = Oe(i, e);
+  return t && a.includes(t) && a.unshift(t), a.find((s) => {
+    const n = _e(s, e);
     return n.dateFrom === o && n.dateTo === r;
   }) || "";
 }
-function ht(o, r, t) {
-  var s;
-  const e = [], a = o.ordersChart.points, i = new Map(r == null ? void 0 : r.revenueChart.points.map((g) => [g.x, Number(g.y || 0)])), n = new Map(r == null ? void 0 : r.ordersChart.points.map((g) => [g.x, Number(g.y || 0)]));
+function pt(o, r, t) {
+  var i;
+  const e = [], a = o.ordersChart.points, s = new Map(r == null ? void 0 : r.revenueChart.points.map((g) => [g.x, Number(g.y || 0)])), n = new Map(r == null ? void 0 : r.ordersChart.points.map((g) => [g.x, Number(g.y || 0)]));
   let d = 0;
   for (; d < a.length; ) {
-    const g = a[d].x, v = G(g);
-    t === "month" ? (v.setUTCDate(1), v.setUTCMonth(v.getUTCMonth() + 1)) : t === "week" ? v.setUTCDate(v.getUTCDate() + (7 - (v.getUTCDay() + 6) % 7)) : v.setUTCDate(v.getUTCDate() + 1);
-    let m = 0, l = 0, c = 0, y = 0;
+    const g = a[d].x, f = G(g);
+    t === "month" ? (f.setUTCDate(1), f.setUTCMonth(f.getUTCMonth() + 1)) : t === "week" ? f.setUTCDate(f.getUTCDate() + (7 - (f.getUTCDay() + 6) % 7)) : f.setUTCDate(f.getUTCDate() + 1);
+    let l = 0, c = 0, p = 0, S = 0;
     do
-      m += Number(((s = o.revenueChart.points[d]) == null ? void 0 : s.y) || 0), l += Number(a[d].y || 0), d++;
-    while (d < a.length && G(a[d].x).getTime() < v.getTime());
-    const w = a[d - 1].x, M = oe(g, w);
+      l += Number(((i = o.revenueChart.points[d]) == null ? void 0 : i.y) || 0), c += Number(a[d].y || 0), d++;
+    while (d < a.length && G(a[d].x).getTime() < f.getTime());
+    const P = a[d - 1].x, D = Q(g, P);
     if (r)
-      for (let E = G(M.dateFrom).getTime(); E <= G(M.dateTo).getTime(); E += ut) {
-        const V = X(new Date(E));
-        c += i.get(V) || 0, y += n.get(V) || 0;
+      for (let E = G(D.dateFrom).getTime(); E <= G(D.dateTo).getTime(); E += ut) {
+        const V = te(new Date(E));
+        p += s.get(V) || 0, S += n.get(V) || 0;
       }
     e.push({
       start: g,
-      end: w,
-      amount: m,
-      orders: l,
-      average: l ? m / l : null,
+      end: P,
+      amount: l,
+      orders: c,
+      average: c ? l / c : null,
       ...r ? {
-        previousStart: M.dateFrom,
-        previousEnd: M.dateTo,
-        previousAmount: c,
-        previousOrders: y,
-        previousAverage: y ? c / y : null
+        previousStart: D.dateFrom,
+        previousEnd: D.dateTo,
+        previousAmount: p,
+        previousOrders: S,
+        previousAverage: S ? p / S : null
       } : {}
     });
   }
   return e;
 }
-function fe(o) {
+function be(o) {
   const r = o.revenueChart.points.reduce((e, a) => e + Number(a.y || 0), 0), t = o.ordersChart.points.reduce((e, a) => e + Number(a.y || 0), 0);
   return { amount: r, orders: t, average: t ? r / t : null };
 }
-function be(o, r) {
+function ye(o, r) {
   if (o == null || r == null) return "No comparison available";
   if (r === 0) return o === 0 ? "No change" : "No prior value";
   const t = (o - r) / Math.abs(r) * 100;
@@ -1129,35 +1141,41 @@ const gt = 6e4;
 class ft extends mt(HTMLElement) {
   constructor() {
     super(...arguments);
-    h(this, "api", new A());
-    h(this, "pollGate", new Fe(() => this.api.orderChangeMarker()));
-    h(this, "loading", !0);
-    h(this, "loadingMostSoldProducts", !1);
-    h(this, "error", "");
-    h(this, "productError", "");
-    h(this, "chartData");
-    h(this, "previousData");
-    h(this, "chartFilters");
-    h(this, "mostSoldProducts", { products: [], count: 0, totalPages: 0, page: 1 });
-    h(this, "pageMostSoldProducts", 1);
-    h(this, "resizeObserver");
-    h(this, "themeObserver");
-    h(this, "themeLoaded", () => this.renderCharts());
-    h(this, "chartRequest", 0);
-    h(this, "productRequest", 0);
-    h(this, "chartAbort");
-    h(this, "productAbort");
-    h(this, "disposed", !1);
-    h(this, "productsVisible", !1);
-    h(this, "metric", "amount");
-    h(this, "grouping", "day");
-    h(this, "compare", !0);
-    h(this, "table", !1);
-    h(this, "datePreset");
-    h(this, "pollingSeconds", 0);
-    h(this, "pollingTimer", 0);
-    h(this, "polling", !1);
-    h(this, "previousLoadedAt", 0);
+    m(this, "api", new M());
+    m(this, "pollGate", new Fe(() => this.api.orderChangeMarker()));
+    m(this, "loading", !0);
+    m(this, "loadingMostSoldProducts", !1);
+    m(this, "error", "");
+    m(this, "productError", "");
+    m(this, "chartData");
+    m(this, "previousData");
+    m(this, "chartFilters");
+    m(this, "customerInsights");
+    m(this, "previousCustomerInsights");
+    m(this, "loadingCustomerInsights", !1);
+    m(this, "customerInsightsError", "");
+    m(this, "insightRequest", 0);
+    m(this, "insightAbort");
+    m(this, "mostSoldProducts", { products: [], count: 0, totalPages: 0, page: 1 });
+    m(this, "pageMostSoldProducts", 1);
+    m(this, "resizeObserver");
+    m(this, "themeObserver");
+    m(this, "themeLoaded", () => this.renderCharts());
+    m(this, "chartRequest", 0);
+    m(this, "productRequest", 0);
+    m(this, "chartAbort");
+    m(this, "productAbort");
+    m(this, "disposed", !1);
+    m(this, "productsVisible", !1);
+    m(this, "metric", "amount");
+    m(this, "grouping", "day");
+    m(this, "compare", !0);
+    m(this, "table", !1);
+    m(this, "datePreset");
+    m(this, "pollingSeconds", 0);
+    m(this, "pollingTimer", 0);
+    m(this, "polling", !1);
+    m(this, "previousLoadedAt", 0);
   }
   setPolling(t) {
     [0, 2, 5, 10, 20, 30].includes(t) && (window.clearInterval(this.pollingTimer), this.pollingSeconds = t, t && (this.pollingTimer = window.setInterval(() => void this.pollAnalytics(), t * 1e3)), this.render());
@@ -1168,15 +1186,15 @@ class ft extends mt(HTMLElement) {
       e.target === t && t.classList.remove("just-refreshed");
     }, { once: !0 });
   }
-  /** Refreshes the charts only. Most-sold products are loaded on demand and never polled. */
+  /** Refreshes the charts only. Customer insights and most-sold products are never polled. */
   async pollAnalytics() {
     if (!this.pollingSeconds || this.polling || this.disposed || document.hidden || this.loading || this.contains(document.activeElement) || this.querySelector('details[open], dialog[open], [role="dialog"]')) return;
-    const t = { ...p.filters };
+    const t = { ...h.filters };
     if (!t.store) return;
-    const e = this.chartRequest, a = this.compare, i = JSON.stringify([t, a]);
+    const e = this.chartRequest, a = this.compare, s = JSON.stringify([t, a]);
     this.polling = !0;
     try {
-      const d = await this.pollGate.unchanged(i);
+      const d = await this.pollGate.unchanged(s);
       if (this.disposed || !this.pollingSeconds || e !== this.chartRequest || this.loading) return;
       if (d && !this.error && this.chartData && JSON.stringify(t) === JSON.stringify(this.chartFilters)) {
         this.flashPolled();
@@ -1188,13 +1206,13 @@ class ft extends mt(HTMLElement) {
     const n = a && !!this.previousData && Date.now() - this.previousLoadedAt < gt && JSON.stringify(t) === JSON.stringify(this.chartFilters);
     this.polling = !0;
     try {
-      const [d, s] = await Promise.all([
+      const [d, i] = await Promise.all([
         this.api.charts(t),
-        a ? n ? Promise.resolve(this.previousData) : this.api.charts({ ...t, ...oe(t.dateFrom, t.dateTo) }) : Promise.resolve(void 0)
+        a ? n ? Promise.resolve(this.previousData) : this.api.charts({ ...t, ...Q(t.dateFrom, t.dateTo) }) : Promise.resolve(void 0)
       ]);
-      if (this.disposed || !this.pollingSeconds || e !== this.chartRequest || a !== this.compare || JSON.stringify(t) !== JSON.stringify(p.filters) || this.contains(document.activeElement) || this.querySelector('details[open], dialog[open], [role="dialog"]')) return;
-      const g = this.error || JSON.stringify([d, s]) !== JSON.stringify([this.chartData, this.previousData]);
-      this.chartData = d, this.previousData = s, n || (this.previousLoadedAt = Date.now()), this.chartFilters = t, this.error = "", d.mixedCurrencies && (this.metric = "orders"), g && this.render(), this.pollGate.refreshed(i), this.flashPolled();
+      if (this.disposed || !this.pollingSeconds || e !== this.chartRequest || a !== this.compare || JSON.stringify(t) !== JSON.stringify(h.filters) || this.contains(document.activeElement) || this.querySelector('details[open], dialog[open], [role="dialog"]')) return;
+      const g = this.error || JSON.stringify([d, i]) !== JSON.stringify([this.chartData, this.previousData]);
+      this.chartData = d, this.previousData = i, n || (this.previousLoadedAt = Date.now()), this.chartFilters = t, this.error = "", d.mixedCurrencies && (this.metric = "orders"), g && this.render(), this.pollGate.refreshed(s), this.flashPolled();
     } catch {
     } finally {
       this.polling = !1;
@@ -1209,86 +1227,115 @@ class ft extends mt(HTMLElement) {
     }), this.disposed = !1, this.hasAttribute("classic"))
       for (const e of ["store", "dateFrom", "dateTo", "orderStatus"]) {
         const a = this.getAttribute(e.toLowerCase());
-        a && (p.filters[e] = a);
+        a && (h.filters[e] = a);
       }
     this.render(), this.resizeObserver = new ResizeObserver(() => this.renderCharts()), this.resizeObserver.observe(this), typeof MutationObserver < "u" && (this.themeObserver = new MutationObserver(() => this.renderCharts()), this.themeObserver.observe(document.head, { childList: !0, subtree: !0, attributes: !0, attributeFilter: ["href"] }), document.head.addEventListener("load", this.themeLoaded, !0)), this.initialize();
   }
   disconnectedCallback() {
-    var t, e, a, i;
-    this.disposed = !0, window.clearInterval(this.pollingTimer), this.pollingSeconds = 0, this.chartRequest++, this.productRequest++, (t = this.chartAbort) == null || t.abort(), (e = this.productAbort) == null || e.abort(), (a = this.resizeObserver) == null || a.disconnect(), this.resizeObserver = void 0, (i = this.themeObserver) == null || i.disconnect(), typeof document < "u" && document.head.removeEventListener("load", this.themeLoaded, !0), super.disconnectedCallback();
+    var t, e, a, s, n;
+    this.disposed = !0, window.clearInterval(this.pollingTimer), this.pollingSeconds = 0, this.chartRequest++, this.productRequest++, this.insightRequest++, (t = this.chartAbort) == null || t.abort(), (e = this.productAbort) == null || e.abort(), (a = this.insightAbort) == null || a.abort(), (s = this.resizeObserver) == null || s.disconnect(), this.resizeObserver = void 0, (n = this.themeObserver) == null || n.disconnect(), typeof document < "u" && document.head.removeEventListener("load", this.themeLoaded, !0), super.disconnectedCallback();
   }
   get currency() {
     var t;
-    return this.currencyFor(((t = this.chartFilters) == null ? void 0 : t.currency) || p.filters.currency);
+    return this.currencyFor(((t = this.chartFilters) == null ? void 0 : t.currency) || h.filters.currency);
   }
   currencyFor(t) {
-    return Pe(p.stores.find((e) => {
+    return Le(h.stores.find((e) => {
       var a;
-      return e.alias === (((a = this.chartFilters) == null ? void 0 : a.store) || p.filters.store);
+      return e.alias === (((a = this.chartFilters) == null ? void 0 : a.store) || h.filters.store);
     }), t);
   }
   async initialize() {
     var t;
     try {
-      const [e, a, i] = await Promise.all([this.api.statusList(), this.api.stores(), this.hasAttribute("classic") ? Promise.resolve(!1) : this.api.printingEnabled()]);
-      if (p.printingEnabled = i, this.disposed) return;
-      p.statusList = e || [], p.stores = a || [], p.stores.some((n) => n.alias === p.filters.store) || (p.filters.store = ((t = p.stores[0]) == null ? void 0 : t.alias) || ""), this.hasAttribute("classic") || Je(), await this.loadAnalytics();
+      const [e, a, s] = await Promise.all([this.api.statusList(), this.api.stores(), this.hasAttribute("classic") ? Promise.resolve(!1) : this.api.printingEnabled()]);
+      if (h.printingEnabled = s, this.disposed) return;
+      h.statusList = e || [], h.stores = a || [], h.stores.some((n) => n.alias === h.filters.store) || (h.filters.store = ((t = h.stores[0]) == null ? void 0 : t.alias) || ""), this.hasAttribute("classic") || Ge(), await this.loadAnalytics();
     } catch (e) {
       if (this.disposed) return;
-      this.error = ae(e, "Unable to load Analytics."), this.loading = !1, this.render();
+      this.error = Z(e, "Unable to load Analytics."), this.loading = !1, this.render();
     }
   }
   async loadAnalytics() {
-    await Promise.all([this.loadCharts(), this.productsVisible ? this.loadMostSoldProducts() : Promise.resolve()]);
+    await Promise.all([this.loadCharts(), this.loadCustomerInsights(), this.productsVisible ? this.loadMostSoldProducts() : Promise.resolve()]);
+  }
+  /** Loaded beside the charts, never with them: the charts must not wait for this slower query. */
+  async loadCustomerInsights() {
+    var s;
+    const t = ++this.insightRequest;
+    (s = this.insightAbort) == null || s.abort();
+    const e = this.insightAbort = new AbortController(), a = { ...h.filters };
+    if (this.customerInsights = void 0, this.previousCustomerInsights = void 0, this.customerInsightsError = "", this.loadingCustomerInsights = !!a.store, this.updateCustomerInsights(), !!a.store)
+      try {
+        const [n, d] = await Promise.all([
+          this.api.customerInsights(a, e.signal),
+          this.compare ? this.api.customerInsights({ ...a, ...Q(a.dateFrom, a.dateTo) }, e.signal) : Promise.resolve(void 0)
+        ]);
+        if (t !== this.insightRequest || this.disposed) return;
+        this.customerInsights = n, this.previousCustomerInsights = d;
+      } catch (n) {
+        t === this.insightRequest && !this.disposed && (this.customerInsightsError = Z(n, "Unable to load customer insights."));
+      } finally {
+        t === this.insightRequest && !this.disposed && (this.loadingCustomerInsights = !1, this.updateCustomerInsights());
+      }
+  }
+  /** Redraws the insights alone, so a late answer does not take focus or close an open menu. */
+  updateCustomerInsights() {
+    const t = this.querySelector("[data-customer-insights]");
+    t && (t.innerHTML = this.renderCustomerInsights(), this.bindCustomerInsightEvents());
+  }
+  bindCustomerInsightEvents() {
+    var t;
+    (t = this.querySelector("[data-insights-retry]")) == null || t.addEventListener("click", () => void this.loadCustomerInsights());
   }
   async loadCharts() {
-    var i;
+    var s;
     const t = ++this.chartRequest;
-    (i = this.chartAbort) == null || i.abort();
-    const e = this.chartAbort = new AbortController(), a = { ...p.filters };
+    (s = this.chartAbort) == null || s.abort();
+    const e = this.chartAbort = new AbortController(), a = { ...h.filters };
     if (a.store || (this.chartData = void 0, this.previousData = void 0), this.error = "", this.loading = !!a.store, this.render(), !!a.store)
       try {
-        const n = this.compare ? { ...a, ...oe(a.dateFrom, a.dateTo) } : void 0, [d, s] = await Promise.all([
+        const n = this.compare ? { ...a, ...Q(a.dateFrom, a.dateTo) } : void 0, [d, i] = await Promise.all([
           this.api.charts(a, e.signal),
           n ? this.api.charts(n, e.signal) : Promise.resolve(void 0)
         ]);
         if (t !== this.chartRequest || this.disposed) return;
-        this.chartData = d, this.previousData = s, this.previousLoadedAt = Date.now(), this.chartFilters = a, d.mixedCurrencies && (this.metric = "orders");
+        this.chartData = d, this.previousData = i, this.previousLoadedAt = Date.now(), this.chartFilters = a, d.mixedCurrencies && (this.metric = "orders");
       } catch (n) {
         if (t !== this.chartRequest || this.disposed) return;
-        this.chartData = void 0, this.previousData = void 0, this.error = ae(n, "Unable to load charts.");
+        this.chartData = void 0, this.previousData = void 0, this.error = Z(n, "Unable to load charts.");
       } finally {
         t === this.chartRequest && !this.disposed && (this.loading = !1, this.render());
       }
   }
   async loadMostSoldProducts() {
-    var i;
+    var s;
     const t = ++this.productRequest;
-    (i = this.productAbort) == null || i.abort();
-    const e = this.productAbort = new AbortController(), a = { ...p.filters };
+    (s = this.productAbort) == null || s.abort();
+    const e = this.productAbort = new AbortController(), a = { ...h.filters };
     if (this.mostSoldProducts = { products: [], count: 0, totalPages: 0, page: this.pageMostSoldProducts }, this.productError = "", this.loadingMostSoldProducts = !!a.store, this.render(), !!a.store)
       try {
         const n = await this.api.mostSoldProducts(a, this.pageMostSoldProducts, 20, e.signal);
         if (t !== this.productRequest || this.disposed) return;
         this.mostSoldProducts = { ...n, products: n.products || [] }, this.pageMostSoldProducts = n.page || this.pageMostSoldProducts;
       } catch (n) {
-        t === this.productRequest && !this.disposed && (this.productError = ae(n, "Unable to load products."));
+        t === this.productRequest && !this.disposed && (this.productError = Z(n, "Unable to load products."));
       } finally {
         t === this.productRequest && !this.disposed && (this.loadingMostSoldProducts = !1, this.render());
       }
   }
   get buckets() {
-    return this.chartData ? ht(this.chartData, this.previousData, this.grouping) : [];
+    return this.chartData ? pt(this.chartData, this.previousData, this.grouping) : [];
   }
   get comparisonMoneyAvailable() {
     var t, e;
     return !!this.previousData && !((t = this.chartData) != null && t.mixedCurrencies) && !this.previousData.mixedCurrencies && (!((e = this.chartData) != null && e.currency) || !this.previousData.currency || this.chartData.currency === this.previousData.currency);
   }
   amount(t) {
-    var a, i, n, d, s;
+    var a, s, n, d, i;
     if (t == null || (a = this.chartData) != null && a.mixedCurrencies) return "—";
-    const e = ((i = this.chartData) == null ? void 0 : i.currency) || ((n = this.previousData) == null ? void 0 : n.currency);
-    return !e || e === ((d = this.currency) == null ? void 0 : d.currencyValue) || e === ((s = this.currency) == null ? void 0 : s.isoCurrencySymbol) ? Z(t, this.currency) : /^[A-Z]{3}$/.test(e) ? Z(t, this.currencyFor(e)) : `${t.toLocaleString(void 0, { maximumFractionDigits: 2 })} ${e}`;
+    const e = ((s = this.chartData) == null ? void 0 : s.currency) || ((n = this.previousData) == null ? void 0 : n.currency);
+    return !e || e === ((d = this.currency) == null ? void 0 : d.currencyValue) || e === ((i = this.currency) == null ? void 0 : i.isoCurrencySymbol) ? K(t, this.currency) : /^[A-Z]{3}$/.test(e) ? K(t, this.currencyFor(e)) : `${t.toLocaleString(void 0, { maximumFractionDigits: 2 })} ${e}`;
   }
   label(t) {
     return t === "orders" ? "Orders" : t === "average" ? "Average order value" : "Order amount";
@@ -1300,12 +1347,12 @@ class ft extends mt(HTMLElement) {
     return this.metric === "orders" ? t.previousOrders : this.metric === "average" ? t.previousAverage : t.previousAmount;
   }
   range(t, e) {
-    const a = (i) => i && P() ? I(i.slice(0, 10)) : i || "";
+    const a = (s) => s && A() ? z(s.slice(0, 10)) : s || "";
     return t === e ? a(t) : `${a(t)} – ${a(e)}`;
   }
   render() {
-    const t = p.filters, e = pt(t.dateFrom, t.dateTo, this.datePreset);
-    Ce(this, `<style>${Ie}${this.hasAttribute("classic") ? `
+    const t = h.filters, e = ht(t.dateFrom, t.dateTo, this.datePreset);
+    Oe(this, `<style>${Ve}${this.hasAttribute("classic") ? `
       ekom-analytics-section-view { display:block;color:var(--uui-color-text,#20232e) }
       .analytics {background:var(--uui-color-background,#f3f4f7);min-height:80vh}
       .analytics .card {background:var(--uui-color-surface,#fff);border:1px solid #dfe2e8;border-radius:10px;padding:18px;text-align:left;box-shadow:none}
@@ -1335,13 +1382,13 @@ class ft extends mt(HTMLElement) {
       .analytics-spinner {display:inline-block;width:14px;height:14px;margin-right:8px;border:2px solid #dfe2e8;border-top-color:#25765c;border-radius:50%;animation:analytics-spin 1s linear infinite}
       @keyframes analytics-spin {to {transform:rotate(360deg)}}
       @media (prefers-reduced-motion:reduce) {.analytics-spinner {animation:none}}
-    ` : ""}</style>${this.hasAttribute("classic") ? "" : '<link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css"><link rel="stylesheet" href="/App_Plugins/Ekom/dist/analytics-layout.css">'}<section class="ekmManager analytics ekom-design" aria-busy="${this.loading}"><div class="ekmManager__body">${this.hasAttribute("classic") ? "" : Ye("analytics")}
+    ` : ""}</style>${this.hasAttribute("classic") ? "" : '<link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css"><link rel="stylesheet" href="/App_Plugins/Ekom/dist/analytics-layout.css">'}<section class="ekmManager analytics ekom-design" aria-busy="${this.loading}"><div class="ekmManager__body">${this.hasAttribute("classic") ? "" : He("analytics")}
       <div class="analytics-toolbar ekom-shared-filters">
-        ${this.hasAttribute("classic") ? `<label>Store<select data-field="store">${p.stores.map((a) => `<option value="${u(a.alias)}" ${a.alias === t.store ? "selected" : ""}>${u(a.title)}</option>`).join("")}</select></label>` : ""}
-        ${this.hasAttribute("classic") ? `<label>Order view<select data-field="orderStatus">${He(t.orderStatus)}</select></label>` : nt()}
+        ${this.hasAttribute("classic") ? `<label>Store<select data-field="store">${h.stores.map((a) => `<option value="${u(a.alias)}" ${a.alias === t.store ? "selected" : ""}>${u(a.title)}</option>`).join("")}</select></label>` : ""}
+        ${this.hasAttribute("classic") ? `<label>Order view<select data-field="orderStatus">${We(t.orderStatus)}</select></label>` : nt()}
         ${this.hasAttribute("classic") ? `        <label>Date From<input type="date" data-field="dateFrom" value="${u(t.dateFrom)}"></label>
         <label>Date To<input type="date" data-field="dateTo" value="${u(t.dateTo)}"></label>
-        <label>Date preset<select data-preset><option value="">Custom range</option>${[["today", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["month", "This month"], ["year", "This year"]].map(([a, i]) => `<option value="${a}" ${e === a ? "selected" : ""}>${i}</option>`).join("")}</select></label>
+        <label>Date preset<select data-preset><option value="">Custom range</option>${[["today", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["month", "This month"], ["year", "This year"]].map(([a, s]) => `<option value="${a}" ${e === a ? "selected" : ""}>${s}</option>`).join("")}</select></label>
 ` : et()}
         ${this.hasAttribute("classic") ? `<label><span>Comparison</span><span><input type="checkbox" data-compare ${this.compare ? "checked" : ""}> Same dates last year</span></label><button data-refresh>Refresh</button>` : ""}
       </div>
@@ -1350,43 +1397,45 @@ class ft extends mt(HTMLElement) {
         <details class="ekom-polling${this.pollingSeconds ? " is-active" : ""}"><summary aria-label="Analytics polling"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg><span>${this.pollingSeconds ? `Polling every ${this.pollingSeconds}s` : "Polling off"}</span><span aria-hidden="true">⌄</span></summary><div class="ekom-poll-options" role="group" aria-label="Polling interval">${[0, 2, 5, 10, 20, 30].map((a) => `<button type="button" data-poll-seconds="${a}" aria-pressed="${a === this.pollingSeconds}"><span aria-hidden="true">•</span>${a ? `Every ${a} seconds` : "Off"}</button>`).join("")}</div></details>
       </div>`}
       ${this.error ? `<p role="alert">${u(this.error)}</p>` : ""}
-      ${this.loading ? Qe("Analytics", 3, 300) : t.store ? "" : "<p>No accessible stores.</p>"}
-      ${this.chartData && !this.loading ? this.renderAnalytics() + this.renderCustomerInsights() : ""}
+      ${this.loading ? Xe("Analytics", 3, 300) : t.store ? "" : "<p>No accessible stores.</p>"}
+      ${this.chartData && !this.loading ? `${this.renderAnalytics()}<div data-customer-insights style="display:contents">${this.renderCustomerInsights()}</div>` : ""}
       <div class="card analytics-main analytics-products" ${this.loading ? "hidden" : ""}><div class="analytics-toolbar"><h3>Most Sold Products</h3><button data-products>${this.productsVisible ? "Hide products" : "Load product breakdown"}</button></div>
         <p class="analytics-muted">Fetch the most sold products for the selected store and dates. This may take a minute for larger date ranges. Totals include VAT and discounts, excluding shipping and payment fees.</p>
-        ${this.productsVisible ? `${this.productError ? `<p role="alert">${u(this.productError)}</p><button data-product-retry>Retry products</button>` : ""}${this.loadingMostSoldProducts ? Xe("Calculating…") : this.renderMostSoldProducts()}` : ""}
+        ${this.productsVisible ? `${this.productError ? `<p role="alert">${u(this.productError)}</p><button data-product-retry>Retry products</button>` : ""}${this.loadingMostSoldProducts ? pe("Calculating…") : this.renderMostSoldProducts()}` : ""}
       </div>
     </div></section>`), this.bindEvents(), this.renderCharts();
   }
   displayRange(t, e) {
-    return !t || !e ? "" : P() ? `${I(t.slice(0, 10))} – ${I(e.slice(0, 10))}` : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).formatRange(/* @__PURE__ */ new Date(`${t.slice(0, 10)}T00:00:00Z`), /* @__PURE__ */ new Date(`${e.slice(0, 10)}T00:00:00Z`));
+    return !t || !e ? "" : A() ? `${z(t.slice(0, 10))} – ${z(e.slice(0, 10))}` : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).formatRange(/* @__PURE__ */ new Date(`${t.slice(0, 10)}T00:00:00Z`), /* @__PURE__ */ new Date(`${e.slice(0, 10)}T00:00:00Z`));
   }
   renderAnalytics() {
-    var a, i, n, d;
-    const t = fe(this.chartData), e = this.previousData ? fe(this.previousData) : void 0;
-    return `<div class="analytics-summary">${["amount", "orders", "average"].map((s) => `<div class="card"><span>${this.label(s)}</span><strong>${u(this.value(t[s], s))}</strong><span class="analytics-muted">${e && (s === "orders" || this.comparisonMoneyAvailable) ? u(be(t[s], e[s])) + " vs same dates last year" : this.compare ? "No monetary comparison available" : "Selected period"}</span></div>`).join("")}</div>
+    var a, s, n, d;
+    const t = be(this.chartData), e = this.previousData ? be(this.previousData) : void 0;
+    return `<div class="analytics-summary">${["amount", "orders", "average"].map((i) => `<div class="card"><span>${this.label(i)}</span><strong>${u(this.value(t[i], i))}</strong><span class="analytics-muted">${e && (i === "orders" || this.comparisonMoneyAvailable) ? u(ye(t[i], e[i])) + " vs same dates last year" : this.compare ? "No monetary comparison available" : "Selected period"}</span></div>`).join("")}</div>
       <p class="analytics-muted">Order amount is the recorded charged amount, after gift cards; it is not refund-adjusted revenue. Dates use ${this.chartData.dateBasis === "PaidDate" ? "payment date" : "order creation date"}, matching Orders.</p>
       ${this.chartData.mixedCurrencies ? '<p role="status">This period contains multiple currencies. Monetary totals are hidden to avoid combining different currencies.</p>' : ""}
       ${this.previousData && !this.comparisonMoneyAvailable ? '<p class="analytics-muted">Monetary comparison is unavailable across different or mixed currencies.</p>' : ""}
       <div class="card analytics-main"><div class="analytics-toolbar">
-        <div class="analytics-metrics">${["amount", "orders", "average"].map((s) => `<button data-metric="${s}" aria-pressed="${this.metric === s}" ${s !== "orders" && this.chartData.mixedCurrencies ? "disabled" : ""}>${this.label(s)}</button>`).join("")}</div>
-        <label class="analytics-grouping">Group by<select data-grouping>${[["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"]].map(([s, g]) => `<option value="${s}" ${this.grouping === s ? "selected" : ""}>${g}</option>`).join("")}</select></label>
+        <div class="analytics-metrics">${["amount", "orders", "average"].map((i) => `<button data-metric="${i}" aria-pressed="${this.metric === i}" ${i !== "orders" && this.chartData.mixedCurrencies ? "disabled" : ""}>${this.label(i)}</button>`).join("")}</div>
+        <label class="analytics-grouping">Group by<select data-grouping>${[["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"]].map(([i, g]) => `<option value="${i}" ${this.grouping === i ? "selected" : ""}>${g}</option>`).join("")}</select></label>
         <button data-table aria-pressed="${this.table}">${this.table ? "Show chart" : "Show data table"}</button><button data-csv>Download CSV</button>
       </div>
-      <p class="analytics-muted">${this.previousData ? `Solid: ${u(this.displayRange((a = this.chartFilters) == null ? void 0 : a.dateFrom, (i = this.chartFilters) == null ? void 0 : i.dateTo))}. Dashed: ${u(this.displayRange((n = this.previousData.ordersChart.points[0]) == null ? void 0 : n.x, (d = this.previousData.ordersChart.points.at(-1)) == null ? void 0 : d.x))}. Comparison buckets cover the same number of days.` : "Selected period."} Grouped ${this.grouping === "month" ? "monthly" : this.grouping === "week" ? "weekly" : "daily"}.</p>
+      <p class="analytics-muted">${this.previousData ? `Solid: ${u(this.displayRange((a = this.chartFilters) == null ? void 0 : a.dateFrom, (s = this.chartFilters) == null ? void 0 : s.dateTo))}. Dashed: ${u(this.displayRange((n = this.previousData.ordersChart.points[0]) == null ? void 0 : n.x, (d = this.previousData.ordersChart.points.at(-1)) == null ? void 0 : d.x))}. Comparison buckets cover the same number of days.` : "Selected period."} Grouped ${this.grouping === "month" ? "monthly" : this.grouping === "week" ? "weekly" : "daily"}.</p>
       ${this.table ? this.renderTable() : `<div class="analytics-chart-frame" style="height:${this.hasAttribute("classic") ? 360 : 266}px"><canvas id="analytics-chart" style="width:100%;height:100%" role="img" aria-label="${this.label(this.metric)} over time. Use Show data table for exact values and order links."></canvas></div><div class="analytics-legend"><span><i></i>This period</span>${this.previousData ? '<span><i class="previous"></i>Same dates last year</span>' : ""}<span>Click a bucket to open its orders</span></div>`}
       </div>`;
   }
   renderCustomerInsights() {
-    var g, v, m;
-    const t = (g = this.chartData) == null ? void 0 : g.customerInsights;
+    var g;
+    if (this.loadingCustomerInsights) return `<div class="card analytics-main"><h3>Customer insights</h3>${pe("Calculating customer insights…")}</div>`;
+    if (this.customerInsightsError) return `<div class="card analytics-main"><h3>Customer insights</h3><p role="alert">${u(this.customerInsightsError)}</p><button data-insights-retry>Retry customer insights</button></div>`;
+    const t = this.customerInsights;
     if (!t) return "";
-    const e = (v = this.previousData) == null ? void 0 : v.customerInsights, a = [
+    const e = this.previousCustomerInsights, a = [
       ["Unique purchasing customers", t.uniqueCustomers, e == null ? void 0 : e.uniqueCustomers, !1],
       ["First-time buyers", t.newCustomers, e == null ? void 0 : e.newCustomers, !1],
       ["Returning customer rate", t.returningCustomerRate, e == null ? void 0 : e.returningCustomerRate, !0]
-    ], i = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], n = i.map((l, c) => t.orderTimes.filter((y) => y.weekday === c).reduce((y, w) => y + w.orders, 0)), d = Array.from({ length: 24 }, (l, c) => t.orderTimes.filter((y) => y.hour === c).reduce((y, w) => y + w.orders, 0)), s = (l, c) => l.map((y, w) => `<div class="analytics-time-row" tabindex="0" data-tooltip="${y}: ${c[w]} orders" aria-label="${y}: ${c[w]} orders"><span>${y}</span><div class="analytics-time-track" aria-hidden="true"><span style="width:${100 * c[w] / Math.max(1, ...c)}%"></span></div><span>${c[w]}</span></div>`).join("");
-    return `<div class="analytics-summary">${a.map(([l, c, y, w]) => `<div class="card"><span>${l}</span><strong>${c == null ? "—" : u(c.toLocaleString(void 0, { maximumFractionDigits: w ? 1 : 0 })) + (w ? "%" : "")}</strong><span class="analytics-muted">${e ? w ? c == null || y == null ? "No comparison available" : `${(c - y).toLocaleString(void 0, { maximumFractionDigits: 1, signDisplay: "always" })} percentage points vs same dates last year` : `${be(c, y ?? null)} vs same dates last year` : "Selected period"}</span></div>`).join("")}</div>
+    ], s = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], n = s.map((f, l) => t.orderTimes.filter((c) => c.weekday === l).reduce((c, p) => c + p.orders, 0)), d = Array.from({ length: 24 }, (f, l) => t.orderTimes.filter((c) => c.hour === l).reduce((c, p) => c + p.orders, 0)), i = (f, l) => f.map((c, p) => `<div class="analytics-time-row" tabindex="0" data-tooltip="${c}: ${l[p]} orders" aria-label="${c}: ${l[p]} orders"><span>${c}</span><div class="analytics-time-track" aria-hidden="true"><span style="width:${100 * l[p] / Math.max(1, ...l)}%"></span></div><span>${l[p]}</span></div>`).join("");
+    return `<div class="analytics-summary">${a.map(([f, l, c, p]) => `<div class="card"><span>${f}</span><strong>${l == null ? "—" : u(l.toLocaleString(void 0, { maximumFractionDigits: p ? 1 : 0 })) + (p ? "%" : "")}</strong><span class="analytics-muted">${e ? p ? l == null || c == null ? "No comparison available" : `${(l - c).toLocaleString(void 0, { maximumFractionDigits: 1, signDisplay: "always" })} percentage points vs same dates last year` : `${ye(l, c ?? null)} vs same dates last year` : "Selected period"}</span></div>`).join("")}</div>
       <div class="card analytics-main analytics-purchases"><h3>New and returning purchases</h3>
         <div class="analytics-table-wrap"><table class="analytics-table"><thead><tr><th>Purchase type</th><th>Buyers</th><th>Orders</th><th>Order amount</th></tr></thead><tbody>
           <tr><td>First purchase</td><td>${t.newCustomers}</td><td>${t.firstOrders}</td><td>${u(this.amount(t.firstOrderAmount))}</td></tr>
@@ -1394,8 +1443,8 @@ class ft extends mt(HTMLElement) {
         </tbody></table></div>
       </div>
       <div class="analytics-insight-grid">
-        <div class="card analytics-main"><div class="analytics-chart-heading"><h3>Orders by weekday</h3><span>By creation day</span></div><div class="analytics-time-bars">${s(i, n)}</div></div>
-        ${(m = this.hasAttribute) != null && m.call(this, "classic") ? `<div class="card analytics-main"><h3>Orders by hour</h3><p class="analytics-muted">Recorded creation time, 00–23. No timezone conversion. Totals are counts, not averages per hour.</p><div class="analytics-time-bars analytics-hour-bars">${s(d.map((l, c) => String(c).padStart(2, "0") + ":00"), d)}</div></div>` : `<div class="card analytics-main"><div class="analytics-chart-heading"><h3>Orders by hour</h3><span>${Math.max(...d) > 0 ? `Peak ${String(d.indexOf(Math.max(...d))).padStart(2, "0")}:00` : "No orders"}</span></div><div class="analytics-hour-columns">${d.map((l, c) => `<div class="analytics-hour-column" tabindex="0" data-tooltip="${String(c).padStart(2, "0")}:00: ${l} orders" aria-label="${String(c).padStart(2, "0")}:00: ${l} orders"><span class="analytics-hour-value">${l || ""}</span><span class="analytics-hour-bar" style="height:${130 * l / Math.max(1, ...d)}px"></span><span class="analytics-hour-label">${c % 3 === 0 ? String(c).padStart(2, "0") : ""}</span></div>`).join("")}</div></div>`}
+        <div class="card analytics-main"><div class="analytics-chart-heading"><h3>Orders by weekday</h3><span>By creation day</span></div><div class="analytics-time-bars">${i(s, n)}</div></div>
+        ${(g = this.hasAttribute) != null && g.call(this, "classic") ? `<div class="card analytics-main"><h3>Orders by hour</h3><p class="analytics-muted">Recorded creation time, 00–23. No timezone conversion. Totals are counts, not averages per hour.</p><div class="analytics-time-bars analytics-hour-bars">${i(d.map((f, l) => String(l).padStart(2, "0") + ":00"), d)}</div></div>` : `<div class="card analytics-main"><div class="analytics-chart-heading"><h3>Orders by hour</h3><span>${Math.max(...d) > 0 ? `Peak ${String(d.indexOf(Math.max(...d))).padStart(2, "0")}:00` : "No orders"}</span></div><div class="analytics-hour-columns">${d.map((f, l) => `<div class="analytics-hour-column" tabindex="0" data-tooltip="${String(l).padStart(2, "0")}:00: ${f} orders" aria-label="${String(l).padStart(2, "0")}:00: ${f} orders"><span class="analytics-hour-value">${f || ""}</span><span class="analytics-hour-bar" style="height:${130 * f / Math.max(1, ...d)}px"></span><span class="analytics-hour-label">${l % 3 === 0 ? String(l).padStart(2, "0") : ""}</span></div>`).join("")}</div></div>`}
 
       </div>`;
   }
@@ -1407,7 +1456,7 @@ class ft extends mt(HTMLElement) {
       <div class="umb-table">
         <div class="umb-table-head"><div class="umb-table-row"><div class="umb-table-cell">Product</div><div class="umb-table-cell">Sku</div><div class="umb-table-cell">Quantity</div><div class="umb-table-cell">Total</div></div></div>
         <div class="umb-table-body">
-          ${this.mostSoldProducts.products.map((t) => `<div class="umb-table-row"><div class="umb-table-cell">${u(W(t, "title", "productTitle", "name"))}</div><div class="umb-table-cell">${u(W(t, "sku", "productSku"))}</div><div class="umb-table-cell">${u(W(t, "productCount", "quantity", "count"))}</div><div class="umb-table-cell">${u(Z(Number(W(t, "total")), this.currency))}</div></div>`).join("")}
+          ${this.mostSoldProducts.products.map((t) => `<div class="umb-table-row"><div class="umb-table-cell">${u(W(t, "title", "productTitle", "name"))}</div><div class="umb-table-cell">${u(W(t, "sku", "productSku"))}</div><div class="umb-table-cell">${u(W(t, "productCount", "quantity", "count"))}</div><div class="umb-table-cell">${u(K(Number(W(t, "total")), this.currency))}</div></div>`).join("")}
         </div>
       </div>
       ${this.mostSoldProducts.totalPages > 1 ? this.renderMostSoldProductsPagination() : ""}
@@ -1417,7 +1466,7 @@ class ft extends mt(HTMLElement) {
     return `
       <div class="pagination">
         <ul>
-          ${qe(this.pageMostSoldProducts, this.mostSoldProducts.totalPages).map((t) => {
+          ${Ie(this.pageMostSoldProducts, this.mostSoldProducts.totalPages).map((t) => {
       const e = Number(String(t).replace("...", ""));
       return `<li class="${e === this.pageMostSoldProducts ? "active" : ""}"><button type="button" data-action="set-most-sold-page" data-page="${e}" ${e === this.pageMostSoldProducts ? "disabled" : ""}>${u(t)}</button></li>`;
     }).join("")}
@@ -1429,69 +1478,69 @@ class ft extends mt(HTMLElement) {
     var d;
     const t = this.querySelector("#analytics-chart");
     if (!t || !this.chartData || this.table) return;
-    const e = this.buckets, a = this.chartData.currency || ((d = this.previousData) == null ? void 0 : d.currency), i = a && /^[A-Z]{3}$/.test(a) ? this.currencyFor(a) : this.currency, n = this.previousData && (this.metric === "orders" || this.comparisonMoneyAvailable) ? { labels: [], points: e.map((s) => ({ x: this.range(s.previousStart, s.previousEnd), y: this.previousValue(s) })) } : void 0;
-    Ve(t, { labels: [], points: e.map((s) => ({ x: this.range(s.start, s.end), y: s[this.metric] })) }, getComputedStyle(t).getPropertyValue("--ekom-accent").trim() || "#10694a", {
+    const e = this.buckets, a = this.chartData.currency || ((d = this.previousData) == null ? void 0 : d.currency), s = a && /^[A-Z]{3}$/.test(a) ? this.currencyFor(a) : this.currency, n = this.previousData && (this.metric === "orders" || this.comparisonMoneyAvailable) ? { labels: [], points: e.map((i) => ({ x: this.range(i.previousStart, i.previousEnd), y: this.previousValue(i) })) } : void 0;
+    Be(t, { labels: [], points: e.map((i) => ({ x: this.range(i.start, i.end), y: i[this.metric] })) }, getComputedStyle(t).getPropertyValue("--ekom-accent").trim() || "#10694a", {
       templateStyle: !this.hasAttribute("classic"),
-      formatAxisValue: (s) => s.toLocaleString(void 0, { notation: "compact", maximumFractionDigits: 1 }).replace("K", "k"),
-      formatLabel: (s) => xe(String(e[s].start).slice(0, 10), this.grouping === "month" ? "month" : "monthDay"),
-      currency: this.metric === "orders" ? void 0 : i,
+      formatAxisValue: (i) => i.toLocaleString(void 0, { notation: "compact", maximumFractionDigits: 1 }).replace("K", "k"),
+      formatLabel: (i) => we(String(e[i].start).slice(0, 10), this.grouping === "month" ? "month" : "monthDay"),
+      currency: this.metric === "orders" ? void 0 : s,
       integer: this.metric === "orders",
       comparison: n,
-      formatValue: (s) => this.value(s),
+      formatValue: (i) => this.value(i),
       columnHover: !0,
-      onSelect: (s) => this.openOrders(s)
+      onSelect: (i) => this.openOrders(i)
     });
   }
   changedFilters() {
-    this.pageMostSoldProducts = 1, this.dispatchEvent(new CustomEvent("analytics-filters-changed", { bubbles: !0, detail: { ...p.filters } })), this.loadAnalytics();
+    this.pageMostSoldProducts = 1, this.dispatchEvent(new CustomEvent("analytics-filters-changed", { bubbles: !0, detail: { ...h.filters } })), this.loadAnalytics();
   }
   openOrders(t) {
     const e = this.buckets[t];
     if (!e || !this.chartFilters) return;
     const a = { ...this.chartFilters, dateFrom: e.start, dateTo: e.end };
-    for (const i of ["query", "paymentProvider", "shippingProvider", "couponCode", "giftcardCode", "productSku", "trackingSource", "trackingMedium", "trackingCampaign", "trackingTerm", "trackingContent", "trackingClickId"]) a[i] = "";
-    if (Object.assign(p.filters, a), this.hasAttribute("classic")) this.dispatchEvent(new CustomEvent("analytics-open-orders", { bubbles: !0, detail: a }));
+    for (const s of ["query", "paymentProvider", "shippingProvider", "couponCode", "giftcardCode", "productSku", "trackingSource", "trackingMedium", "trackingCampaign", "trackingTerm", "trackingContent", "trackingClickId"]) a[s] = "";
+    if (Object.assign(h.filters, a), this.hasAttribute("classic")) this.dispatchEvent(new CustomEvent("analytics-open-orders", { bubbles: !0, detail: a }));
     else {
-      const i = new URLSearchParams({ analyticsDrill: "1", store: a.store, currency: a.currency || "", start: a.dateFrom, end: a.dateTo, orderStatus: a.orderStatus }), n = document.createElement("a");
-      n.href = location.pathname.replace(/\/analytics\/?$/, "/orders") + "?" + i, this.appendChild(n), n.click(), n.remove();
+      const s = new URLSearchParams({ analyticsDrill: "1", store: a.store, currency: a.currency || "", start: a.dateFrom, end: a.dateTo, orderStatus: a.orderStatus }), n = document.createElement("a");
+      n.href = location.pathname.replace(/\/analytics\/?$/, "/orders") + "?" + s, this.appendChild(n), n.click(), n.remove();
     }
   }
   exportCsv() {
-    var a, i, n;
+    var a, s, n;
     const t = [["From", "To", "Orders", "Order amount", "Average order", "Currency", "Previous from", "Previous to", "Previous orders", "Previous amount", "Previous average"]];
-    for (const d of this.buckets) t.push([d.start, d.end, String(d.orders), (a = this.chartData) != null && a.mixedCurrencies ? "" : String(d.amount), (i = this.chartData) != null && i.mixedCurrencies || d.average == null ? "" : String(d.average), ((n = this.chartData) == null ? void 0 : n.currency) || "", d.previousStart || "", d.previousEnd || "", d.previousOrders == null ? "" : String(d.previousOrders), this.comparisonMoneyAvailable ? String(d.previousAmount ?? "") : "", this.comparisonMoneyAvailable ? String(d.previousAverage ?? "") : ""]);
-    const e = t.map((d) => d.map((s) => '"' + s.replaceAll('"', '""') + '"').join(",")).join(`\r
+    for (const d of this.buckets) t.push([d.start, d.end, String(d.orders), (a = this.chartData) != null && a.mixedCurrencies ? "" : String(d.amount), (s = this.chartData) != null && s.mixedCurrencies || d.average == null ? "" : String(d.average), ((n = this.chartData) == null ? void 0 : n.currency) || "", d.previousStart || "", d.previousEnd || "", d.previousOrders == null ? "" : String(d.previousOrders), this.comparisonMoneyAvailable ? String(d.previousAmount ?? "") : "", this.comparisonMoneyAvailable ? String(d.previousAverage ?? "") : ""]);
+    const e = t.map((d) => d.map((i) => '"' + i.replaceAll('"', '""') + '"').join(",")).join(`\r
 `);
     Ne(new Blob(["\uFEFF", e], { type: "text/csv;charset=utf-8" }), "analytics.csv");
   }
   bindEvents() {
-    var t, e, a, i, n, d, s, g, v;
+    var t, e, a, s, n, d, i, g, f;
     this.hasAttribute("classic") || rt(this, () => {
       this.datePreset = void 0, this.changedFilters();
-    }), this.querySelectorAll("[data-field]").forEach((m) => m.addEventListener("change", () => {
-      const l = m.dataset.field;
-      (l === "dateFrom" || l === "dateTo") && (this.datePreset = void 0), p.filters[l] = m.value, this.changedFilters();
-    })), (t = this.querySelector("[data-preset]")) == null || t.addEventListener("change", (m) => {
-      const l = m.target.value;
-      this.datePreset = l, l ? (Object.assign(p.filters, Oe(l)), this.changedFilters()) : this.render();
+    }), this.querySelectorAll("[data-field]").forEach((l) => l.addEventListener("change", () => {
+      const c = l.dataset.field;
+      (c === "dateFrom" || c === "dateTo") && (this.datePreset = void 0), h.filters[c] = l.value, this.changedFilters();
+    })), (t = this.querySelector("[data-preset]")) == null || t.addEventListener("change", (l) => {
+      const c = l.target.value;
+      this.datePreset = c, c ? (Object.assign(h.filters, _e(c)), this.changedFilters()) : this.render();
     }), (e = this.querySelector("[data-compare]")) == null || e.addEventListener("change", () => {
-      this.compare = !this.compare, this.loadCharts();
-    }), (a = this.querySelector("[data-grouping]")) == null || a.addEventListener("change", (m) => {
-      this.grouping = m.target.value, this.render();
-    }), this.querySelectorAll("[data-metric]").forEach((m) => m.addEventListener("click", () => {
-      this.metric = m.dataset.metric, this.render();
-    })), (i = this.querySelector("[data-table]")) == null || i.addEventListener("click", () => {
+      this.compare = !this.compare, this.loadCharts(), this.loadCustomerInsights();
+    }), (a = this.querySelector("[data-grouping]")) == null || a.addEventListener("change", (l) => {
+      this.grouping = l.target.value, this.render();
+    }), this.querySelectorAll("[data-metric]").forEach((l) => l.addEventListener("click", () => {
+      this.metric = l.dataset.metric, this.render();
+    })), (s = this.querySelector("[data-table]")) == null || s.addEventListener("click", () => {
       this.table = !this.table, this.render();
-    }), (n = this.querySelector("[data-csv]")) == null || n.addEventListener("click", () => this.exportCsv()), this.querySelectorAll("[data-poll-seconds]").forEach((m) => m.addEventListener("click", () => this.setPolling(Number(m.dataset.pollSeconds)))), (d = this.querySelector(".ekom-polling")) == null || d.addEventListener("keydown", (m) => {
-      var c;
-      if (m.key !== "Escape") return;
-      const l = m.currentTarget;
-      l.open = !1, (c = l.querySelector("summary")) == null || c.focus(), m.stopPropagation();
-    }), (s = this.querySelector("[data-refresh]")) == null || s.addEventListener("click", () => void this.loadAnalytics()), this.querySelectorAll("[data-orders]").forEach((m) => m.addEventListener("click", () => this.openOrders(Number(m.dataset.orders)))), (g = this.querySelector("[data-products]")) == null || g.addEventListener("click", () => {
-      var m;
-      this.productsVisible = !this.productsVisible, this.productsVisible ? this.loadMostSoldProducts() : (this.productRequest++, (m = this.productAbort) == null || m.abort(), this.render());
-    }), (v = this.querySelector("[data-product-retry]")) == null || v.addEventListener("click", () => void this.loadMostSoldProducts()), this.querySelectorAll('[data-action="set-most-sold-page"]').forEach((m) => m.addEventListener("click", () => {
-      this.pageMostSoldProducts = Number(m.dataset.page), this.loadMostSoldProducts();
+    }), (n = this.querySelector("[data-csv]")) == null || n.addEventListener("click", () => this.exportCsv()), this.querySelectorAll("[data-poll-seconds]").forEach((l) => l.addEventListener("click", () => this.setPolling(Number(l.dataset.pollSeconds)))), (d = this.querySelector(".ekom-polling")) == null || d.addEventListener("keydown", (l) => {
+      var p;
+      if (l.key !== "Escape") return;
+      const c = l.currentTarget;
+      c.open = !1, (p = c.querySelector("summary")) == null || p.focus(), l.stopPropagation();
+    }), (i = this.querySelector("[data-refresh]")) == null || i.addEventListener("click", () => void this.loadAnalytics()), this.querySelectorAll("[data-orders]").forEach((l) => l.addEventListener("click", () => this.openOrders(Number(l.dataset.orders)))), (g = this.querySelector("[data-products]")) == null || g.addEventListener("click", () => {
+      var l;
+      this.productsVisible = !this.productsVisible, this.productsVisible ? this.loadMostSoldProducts() : (this.productRequest++, (l = this.productAbort) == null || l.abort(), this.render());
+    }), (f = this.querySelector("[data-product-retry]")) == null || f.addEventListener("click", () => void this.loadMostSoldProducts()), this.bindCustomerInsightEvents(), this.querySelectorAll('[data-action="set-most-sold-page"]').forEach((l) => l.addEventListener("click", () => {
+      this.pageMostSoldProducts = Number(l.dataset.page), this.loadMostSoldProducts();
     }));
   }
 }
@@ -1499,7 +1548,7 @@ function W(o, ...r) {
   for (const t of r) if (o[t] != null) return o[t];
   return "";
 }
-function ae(o, r) {
+function Z(o, r) {
   return o instanceof Error ? o.message : r;
 }
 customElements.define("ekom-analytics-section-view", ft);

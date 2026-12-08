@@ -1,6 +1,6 @@
-var z = Object.defineProperty;
-var J = (a, e, r) => e in a ? z(a, e, { enumerable: !0, configurable: !0, writable: !0, value: r }) : a[e] = r;
-var g = (a, e, r) => J(a, typeof e != "symbol" ? e + "" : e, r);
+var J = Object.defineProperty;
+var z = (a, e, r) => e in a ? J(a, e, { enumerable: !0, configurable: !0, writable: !0, value: r }) : a[e] = r;
+var g = (a, e, r) => z(a, typeof e != "symbol" ? e + "" : e, r);
 const I = /* @__PURE__ */ new Date(), G = new Date(I.getFullYear(), 0, 1), h = {
   filters: {
     dateFrom: j(G),
@@ -40,13 +40,15 @@ class v {
   async config() {
     return this.getJson("/ekom/backoffice/Config");
   }
-  async searchOrders(e, r, t = 20) {
+  /** `views` asks for the counts of other order views in the same request, so the orders are read once for both. */
+  async searchOrders(e, r, t = 20, n = []) {
     return this.getJson("/ekom/manager/SearchOrders", {
       ...e,
       start: e.dateFrom,
       end: e.dateTo,
       page: r,
-      pageSize: t
+      pageSize: t,
+      ...n.length ? { views: n } : {}
     });
   }
   /** A value that changes whenever an order or order review changes; empty when the server has none. */
@@ -172,6 +174,16 @@ class v {
   }
   async charts(e, r) {
     return this.getJson("/ekom/manager/charts", {
+      start: e.dateFrom,
+      end: e.dateTo,
+      orderStatus: e.orderStatus,
+      store: e.store,
+      currency: e.currency
+    }, r);
+  }
+  /** Buyer figures and order times. Slower than the charts: it ranks every purchase in the store's history. */
+  async customerInsights(e, r) {
+    return this.getJson("/ekom/manager/customerInsights", {
       start: e.dateFrom,
       end: e.dateTo,
       orderStatus: e.orderStatus,

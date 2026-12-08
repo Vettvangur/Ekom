@@ -3,6 +3,7 @@ using LinqToDB;
 using LinqToDB.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Ekom.Services;
 
@@ -11,11 +12,23 @@ internal partial class DatabaseService
     readonly DatabaseFactory _databaseFactory;
     readonly ILogger<DatabaseService> _logger;
     readonly StockReservationReadiness _reservationReadiness;
+    readonly string _customerIdentityField = "CustomerEmail";
     public DatabaseService(DatabaseFactory databaseFactory, ILogger<DatabaseService> logger, StockReservationReadiness reservationReadiness)
     {
         _databaseFactory = databaseFactory;
         _logger = logger;
         _reservationReadiness = reservationReadiness;
+    }
+
+    public DatabaseService(DatabaseFactory databaseFactory, ILogger<DatabaseService> logger, StockReservationReadiness reservationReadiness, IOptions<EkomOptions> options)
+        : this(databaseFactory, logger, reservationReadiness)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        // Anything else is rejected when the options are validated; the index then keeps its default.
+        if (options.Value.Manager.Customers.IdentityField == "CustomerUsername")
+        {
+            _customerIdentityField = "CustomerUsername";
+        }
     }
 
     internal virtual void CreateTables()
@@ -224,6 +237,57 @@ AND EXISTS (SELECT 1 FROM pragma_index_info(i.name) k WHERE k.name = 'UniqueId' 
         // UpdateDate, so this does not compete with the date indexes deferred above.
         EnsureLookupIndex(db, "EkomOrders", "IX_EkomOrders_UpdateDate", nameof(OrderData.UpdateDate));
         EnsureCustomerListIndex(db);
+        EnsureCoveringIndex(db, Repositories.CustomerRepository.IdentityIndex(_customerIdentityField),
+            new[] { "StoreAlias", _customerIdentityField }, Repositories.CustomerRepository.AnalyticsColumns);
+        EnsureCoveringIndex(db, OrderDateIndex, new[] { "StoreAlias", "CreateDate" }, OrderDateColumns);
+    }
+
+    // Lets the order list's totals and view counts, the charts and a text search read one store's
+    // orders for a period from a narrow index. Every column those filter or sum on is included.
+    private const string OrderDateIndex = "IX_EkomOrders_StoreAlias_CreateDate";
+    private const string OrderDateColumns = "PaidDate, TotalAmount, Currency, OrderStatusCol, OrderStateCol, PaymentStateCol, FulfillmentStateCol, UniqueId, OrderNumber, CustomerName, CustomerEmail, CustomerId, CustomerUsername";
+
+    /// <summary>
+    /// Creates an index on EkomOrders with included columns. The first is the one on the store and
+    /// the customer's email or username, which lets Manager Analytics and Customers find a
+    /// customer's orders with a seek. SQL Server only: SQLite has no included columns. Like the
+    /// other lookup indexes it is logged and skipped if it cannot be created.
+    /// </summary>
+    private void EnsureCoveringIndex(Repositories.DbContext db, string index, string[] keys, string include)
+    {
+        if (!_databaseFactory.IsSqlServer)
+        {
+            return;
+        }
+
+        try
+        {
+            if (db.Execute<int>($"SELECT COUNT(*) FROM sys.indexes WHERE name = '{index}' AND object_id = OBJECT_ID('EkomOrders')") != 0)
+            {
+                return;
+            }
+
+            // An index key may hold 1700 bytes. A wider declared column would let the index be
+            // created and then reject the first order with a longer value.
+            int keyBytes = db.Execute<int>($@"
+SELECT COALESCE(SUM(CASE WHEN max_length < 0 THEN 1701 ELSE max_length END), 1701) FROM sys.columns
+WHERE object_id = OBJECT_ID('EkomOrders') AND name IN ({string.Join(", ", keys.Select(key => $"'{key}'"))})");
+            if (keyBytes > 1700)
+            {
+                _logger.LogWarning("Ekom could not create lookup index {IndexName} on {TableName}: the declared widths of its key columns exceed an index key. Queries on that table stay correct but may be slow.", index, "EkomOrders");
+                return;
+            }
+
+            // Enterprise, Azure SQL Database and Managed Instance build the index without blocking orders.
+            bool online = db.Execute<int>("SELECT CASE WHEN CAST(SERVERPROPERTY('EngineEdition') AS int) IN (3, 5, 8) THEN 1 ELSE 0 END") == 1;
+            db.Execute($@"
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{index}' AND object_id = OBJECT_ID('EkomOrders'))
+    CREATE NONCLUSTERED INDEX {index} ON EkomOrders ({string.Join(", ", keys)}) INCLUDE ({include}){(online ? " WITH (ONLINE = ON)" : string.Empty)};");
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            _logger.LogWarning(ex, "Ekom could not create lookup index {IndexName} on {TableName}. Queries on that table stay correct but may be slow.", index, "EkomOrders");
+        }
     }
 
     /// <summary>

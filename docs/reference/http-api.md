@@ -323,11 +323,10 @@ Relative to `/ekom/manager`. Guide: [Manager orders](../manager/orders.md).
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/AllOrders` | Orders in the stores the user may see. |
 | `GET` | `/SearchOrders` | Filtered and paged order search. See below. |
-| `GET` | `/OrderViewCounts` | Order counts for the saved views, with the same filters. |
+| `GET` | `/OrderViewCounts` | Order counts for the saved views, with the same filters. `SearchOrders` returns them too when given `views`. |
 | `GET` | `/OrderChangeMarker` | A marker that changes whenever an order or order review changes. Cheap to poll. |
-| `GET` | `/ExportOrders` | CSV export with the same filters. `includeOrderLines` adds a row per line. |
+| `GET` | `/ExportOrders` | CSV export with the same filters. `includeOrderLines` adds a row per line. The file is sent as it is read, 500 orders at a time, so the response has no `Content-Length`. |
 | `GET` | `/Order/{orderId}` | The saved order data. |
 | `GET` | `/OrderInfo/{orderId}` | The order as `IOrderInfo`. |
 | `GET` | `/OrderDrawer/{orderId:guid}` | Everything the order details panel shows, in one request. |
@@ -353,8 +352,9 @@ Relative to `/ekom/manager`. Guide: [Manager orders](../manager/orders.md).
 | `POST` | `/giftcardRecovery/{orderId:guid}/reconcile` | Reconciles the gift card hold. The body needs `attemptId` and `token`. `409` when checkout conflicts. |
 | `GET` | `/MostSoldProducts` | Best-selling products for a date range, store and status, optionally paged. |
 | `GET` | `/charts` | Revenue, order count and average order value for a date range, store and status. |
+| `GET` | `/customerInsights` | New and returning buyer figures and order counts by weekday and hour, for the same parameters as `/charts`. |
 | `GET` | `/stores` | Stores the user may see. |
-| `GET` | `/store-currencies` | The currencies of each store, with number and date formats. |
+| `GET` | `/store-currencies` | The currencies of each store, with number and date formats. A currency first used on an order can take five minutes to appear. |
 | `GET` | `/paymentproviders/{storeAlias}` | Payment providers of a store. |
 | `GET` | `/shippingproviders/{storeAlias}` | Shipping providers of a store. |
 
@@ -363,7 +363,10 @@ Relative to `/ekom/manager`. Guide: [Manager orders](../manager/orders.md).
 - `couponCode` matches the coupon saved on the order, trimmed and without regard to case. Coupons on single lines are not searched.
 - `shippingProvider` is the provider's key, not its title.
 - An empty value adds no filter.
-- The search, its counts and totals, and the export use the same filters. `charts` and `MostSoldProducts` filter by date, store and status only.
+- `views` (repeatable) asks for the order count of other views, as `OrderViewCounts` does. The counts come back as `viewCounts`, read in the same pass as the totals. They ignore `orderStatus` and `needsReview`.
+- `query` is searched in the customer's name, email and username and in the order number. It is matched against the reference ID and the customer ID only when it consists of digits.
+- `AllOrders`, which returned every order with its full content, has been removed. Use `SearchOrders`, or `ExportOrders` for a whole period.
+- The search, its counts and totals, and the export use the same filters. `charts`, `customerInsights` and `MostSoldProducts` filter by date, store and status only.
 
 For the failed gift card recovery routes, see [Failed gift-card preparation recovery](../guides/giftcard-recovery.md).
 

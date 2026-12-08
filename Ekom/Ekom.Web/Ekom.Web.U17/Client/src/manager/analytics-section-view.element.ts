@@ -1,7 +1,7 @@
 import { renderManagerContent } from './manager-shared';
 import type { UmbThemeContext } from '@umbraco-cms/backoffice/themes';
 import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api';
-import { formatDay, formatDayPart, storeDateFormat, renderSectionLoading, renderRowsLoading, storeCurrency, ChartData, EkomManagerApi, PollChangeGate, ManagerFilters, MostSoldProductsResult, escapeHtml, formatAnalyticsAmount, managerState, managerStyles, renderManagerHeader, ensureManagerCurrency, renderDateRange, bindDateRange, renderOrderViewOptions, renderStatusFilters, pageRange, renderLineChart, downloadBlob } from './manager-shared';
+import { formatDay, formatDayPart, storeDateFormat, renderSectionLoading, renderRowsLoading, storeCurrency, ChartData, CustomerAnalytics, EkomManagerApi, PollChangeGate, ManagerFilters, MostSoldProductsResult, escapeHtml, formatAnalyticsAmount, managerState, managerStyles, renderManagerHeader, ensureManagerCurrency, renderDateRange, bindDateRange, renderOrderViewOptions, renderStatusFilters, pageRange, renderLineChart, downloadBlob } from './manager-shared';
 import { AnalyticsBucket, AnalyticsMetric, analyticsSummary, groupAnalytics, percentageChange, matchingPreset, presetRange, previousPeriod } from './analytics-data';
 
 /** How long a poll keeps using the comparison period it already has. */
@@ -17,6 +17,12 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
   private chartData?: ChartData;
   private previousData?: ChartData;
   private chartFilters?: ManagerFilters;
+  private customerInsights?: CustomerAnalytics;
+  private previousCustomerInsights?: CustomerAnalytics;
+  private loadingCustomerInsights = false;
+  private customerInsightsError = '';
+  private insightRequest = 0;
+  private insightAbort?: AbortController;
   private mostSoldProducts: MostSoldProductsResult = { products: [], count: 0, totalPages: 0, page: 1 };
   private pageMostSoldProducts = 1;
   private resizeObserver?: ResizeObserver;
@@ -54,7 +60,7 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
     }, { once: true });
   }
 
-  /** Refreshes the charts only. Most-sold products are loaded on demand and never polled. */
+  /** Refreshes the charts only. Customer insights and most-sold products are never polled. */
   private async pollAnalytics(): Promise<void> {
     if (!this.pollingSeconds || this.polling || this.disposed || document.hidden || this.loading ||
         this.contains(document.activeElement) || this.querySelector('details[open], dialog[open], [role="dialog"]')) return;
@@ -137,8 +143,10 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
     this.pollingSeconds = 0;
     this.chartRequest++;
     this.productRequest++;
+    this.insightRequest++;
     this.chartAbort?.abort();
     this.productAbort?.abort();
+    this.insightAbort?.abort();
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.themeObserver?.disconnect();
@@ -172,7 +180,46 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
   }
 
   private async loadAnalytics(): Promise<void> {
-    await Promise.all([this.loadCharts(), this.productsVisible ? this.loadMostSoldProducts() : Promise.resolve()]);
+    await Promise.all([this.loadCharts(), this.loadCustomerInsights(), this.productsVisible ? this.loadMostSoldProducts() : Promise.resolve()]);
+  }
+
+  /** Loaded beside the charts, never with them: the charts must not wait for this slower query. */
+  private async loadCustomerInsights(): Promise<void> {
+    const request = ++this.insightRequest;
+    this.insightAbort?.abort();
+    const abort = this.insightAbort = new AbortController();
+    const filters = { ...managerState.filters };
+    this.customerInsights = undefined;
+    this.previousCustomerInsights = undefined;
+    this.customerInsightsError = '';
+    this.loadingCustomerInsights = !!filters.store;
+    this.updateCustomerInsights();
+    if (!filters.store) return;
+    try {
+      const [current, previous] = await Promise.all([
+        this.api.customerInsights(filters, abort.signal),
+        this.compare ? this.api.customerInsights({ ...filters, ...previousPeriod(filters.dateFrom, filters.dateTo) }, abort.signal) : Promise.resolve(undefined),
+      ]);
+      if (request !== this.insightRequest || this.disposed) return;
+      this.customerInsights = current;
+      this.previousCustomerInsights = previous;
+    } catch (error) {
+      if (request === this.insightRequest && !this.disposed) this.customerInsightsError = getErrorMessage(error, 'Unable to load customer insights.');
+    } finally {
+      if (request === this.insightRequest && !this.disposed) { this.loadingCustomerInsights = false; this.updateCustomerInsights(); }
+    }
+  }
+
+  /** Redraws the insights alone, so a late answer does not take focus or close an open menu. */
+  private updateCustomerInsights(): void {
+    const slot = this.querySelector('[data-customer-insights]');
+    if (!slot) return;
+    slot.innerHTML = this.renderCustomerInsights();
+    this.bindCustomerInsightEvents();
+  }
+
+  private bindCustomerInsightEvents(): void {
+    this.querySelector('[data-insights-retry]')?.addEventListener('click', () => void this.loadCustomerInsights());
   }
 
   private async loadCharts(): Promise<void> {
@@ -298,7 +345,7 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
       </div>`}
       ${this.error ? `<p role="alert">${escapeHtml(this.error)}</p>` : ''}
       ${this.loading ? renderSectionLoading('Analytics', 3, 300) : !f.store ? '<p>No accessible stores.</p>' : ''}
-      ${this.chartData && !this.loading ? this.renderAnalytics() + this.renderCustomerInsights() : ''}
+      ${this.chartData && !this.loading ? `${this.renderAnalytics()}<div data-customer-insights style="display:contents">${this.renderCustomerInsights()}</div>` : ''}
       <div class="card analytics-main analytics-products" ${this.loading ? 'hidden' : ''}><div class="analytics-toolbar"><h3>Most Sold Products</h3><button data-products>${this.productsVisible ? 'Hide products' : 'Load product breakdown'}</button></div>
         <p class="analytics-muted">Fetch the most sold products for the selected store and dates. This may take a minute for larger date ranges. Totals include VAT and discounts, excluding shipping and payment fees.</p>
         ${this.productsVisible ? `${this.productError ? `<p role="alert">${escapeHtml(this.productError)}</p><button data-product-retry>Retry products</button>` : ''}${this.loadingMostSoldProducts ? renderRowsLoading('Calculating…') : this.renderMostSoldProducts()}` : ''}
@@ -333,9 +380,11 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
   }
 
   private renderCustomerInsights(): string {
-    const data = this.chartData?.customerInsights;
+    if (this.loadingCustomerInsights) return `<div class="card analytics-main"><h3>Customer insights</h3>${renderRowsLoading('Calculating customer insights…')}</div>`;
+    if (this.customerInsightsError) return `<div class="card analytics-main"><h3>Customer insights</h3><p role="alert">${escapeHtml(this.customerInsightsError)}</p><button data-insights-retry>Retry customer insights</button></div>`;
+    const data = this.customerInsights;
     if (!data) return '';
-    const previous = this.previousData?.customerInsights;
+    const previous = this.previousCustomerInsights;
     const cards = [
       ['Unique purchasing customers', data.uniqueCustomers, previous?.uniqueCustomers, false],
       ['First-time buyers', data.newCustomers, previous?.newCustomers, false],
@@ -450,7 +499,7 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
       if (preset) { Object.assign(managerState.filters, presetRange(preset)); this.changedFilters(); }
       else this.render();
     });
-    this.querySelector('[data-compare]')?.addEventListener('change', () => { this.compare = !this.compare; void this.loadCharts(); });
+    this.querySelector('[data-compare]')?.addEventListener('change', () => { this.compare = !this.compare; void this.loadCharts(); void this.loadCustomerInsights(); });
     this.querySelector<HTMLSelectElement>('[data-grouping]')?.addEventListener('change', event => { this.grouping = (event.target as HTMLSelectElement).value; this.render(); });
     this.querySelectorAll<HTMLButtonElement>('[data-metric]').forEach(b => b.addEventListener('click', () => { this.metric = b.dataset.metric as AnalyticsMetric; this.render(); }));
     this.querySelector('[data-table]')?.addEventListener('click', () => { this.table = !this.table; this.render(); } );
@@ -471,6 +520,7 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
       else { this.productRequest++; this.productAbort?.abort(); this.render(); }
     });
     this.querySelector('[data-product-retry]')?.addEventListener('click', () => void this.loadMostSoldProducts());
+    this.bindCustomerInsightEvents();
     this.querySelectorAll<HTMLButtonElement>('[data-action="set-most-sold-page"]').forEach(b => b.addEventListener('click', () => { this.pageMostSoldProducts = Number(b.dataset.page); void this.loadMostSoldProducts(); }));
   }
 }

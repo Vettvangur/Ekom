@@ -297,7 +297,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     const request = ++this.orderListRequest;
     this.loading = true;
     try {
-      const result = await this.api.searchOrders(filters, this.page);
+      const result = await this.api.searchOrders(filters, this.page, 20, this.otherViews(filters));
       if (request !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
       const next = { ...result, orders: result.orders || [] };
       if (filters.orderStatus === 'NeedsReview' && result.count === 0) {
@@ -306,7 +306,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       }
       {
         const counts: Record<string, number> = { [filters.orderStatus]: result.count };
-        try { for (const item of await this.api.orderViewCounts(filters, this.otherViews(filters))) counts[item.view] = item.count; }
+        // The search returns the counts itself; an older server needs the separate request.
+        try { for (const item of result.viewCounts ?? await this.api.orderViewCounts(filters, this.otherViews(filters))) counts[item.view] = item.count; }
         catch { /* Leave unavailable counts blank until the next refresh. */ }
         if (request !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
         if (JSON.stringify(next) !== JSON.stringify(this.result) || orderViews.some(view => counts[view.key] !== this.viewCounts[view.key])) {
@@ -453,7 +454,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     if (!this.stateSaving) this.render();
 
     try {
-      const result = await this.api.searchOrders(filters, this.page);
+      const otherViews = this.otherViews(filters);
+      const result = await this.api.searchOrders(filters, this.page, 20, otherViews);
       if (listRequest !== this.orderListRequest) return;
       this.shownListKey = listKey;
       this.viewCounts[filters.orderStatus] = result.count;
@@ -461,8 +463,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
         managerState.filters.orderStatus = 'AllOrders'; this.page = 1;
         await this.loadOrders(); return;
       }
-      const otherViews = this.otherViews(filters);
-      void this.api.orderViewCounts(filters, otherViews).catch(() => []).then(items => {
+      // The search returns the counts itself; an older server needs the separate request.
+      void (result.viewCounts ? Promise.resolve(result.viewCounts) : this.api.orderViewCounts(filters, otherViews).catch(() => [])).then(items => {
         if (listRequest !== this.orderListRequest) return;
         otherViews.forEach(view => delete this.viewCounts[view]);
         items.forEach(item => { this.viewCounts[item.view] = item.count; });

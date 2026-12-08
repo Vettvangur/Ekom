@@ -26,7 +26,7 @@ Analytics uses the same store, currency, date range and status filters as Orders
 
 **Compare to same dates last year** compares the selected range with the same calendar dates one year earlier. For example, 1 January to 4 December 2026 is compared with 1 January to 4 December 2025, and 26 October is paired with 26 October. February 29 falls back to February 28 when the previous year has no leap day. Weekly and monthly buckets sum their matching date ranges from last year. Changes are shown as a percentage, and for the returning customer rate in percentage points.
 
-The **Polling** menu reloads the figures every 2, 5, 10, 20 or 30 seconds. It is off when you open the view.
+The **Polling** menu reloads the sales figures and chart every 2, 5, 10, 20 or 30 seconds. It is off when you open the view. The buyer figures and the weekday and hour charts are not polled: they reload when you change a filter or turn the comparison on or off.
 
 ## Read sales over time
 
@@ -50,7 +50,7 @@ If the orders in the period are in more than one currency, Analytics does not ad
 
 ## New and returning buyers
 
-Three more cards and a table describe the buyers in the period:
+Three more cards and a table describe the buyers in the period. They are loaded separately from the sales figures, so on a large store they can appear a little later. If they cannot be loaded, the sales figures stay on screen and **Retry customer insights** loads them again.
 
 | Figure | Meaning |
 | --- | --- |
@@ -92,10 +92,13 @@ The list shows each product's name, SKU, quantity sold and total, 20 products pe
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /ekom/manager/charts` | Daily order amount, orders and average for every day in the range, the date basis, the currency, whether currencies are mixed, and a `customerInsights` object with the buyer figures and the weekday and hour counts. Takes `start`, `end`, `store`, `orderStatus` and `currency`. |
+| `GET /ekom/manager/charts` | Daily order amount, orders and average for every day in the range, the date basis, the currency and whether currencies are mixed. Takes `start`, `end`, `store`, `orderStatus` and `currency`. |
+| `GET /ekom/manager/customerInsights` | The buyer figures and the weekday and hour counts. Takes the same parameters as `charts`. |
 | `GET /ekom/manager/MostSoldProducts` | The most sold products. Takes `start`, `end`, `store`, `orderStatus`, `currency`, and `page` and `pageSize` (default 20). Without `page` and `pageSize` it returns every product. |
 
-`charts` returns `400 Bad Request` when `start` is missing, `end` is before `start`, or the range is longer than 3,660 days.
+Earlier versions of `charts` also returned the buyer figures, as a `customerInsights` object. It no longer does: call `customerInsights` for them.
+
+`charts` and `customerInsights` return `400 Bad Request` when `start` is missing, `end` is before `start`, or the range is longer than 3,660 days.
 
 `MostSoldProducts` responses are marked as cacheable for 24 hours, so a browser or proxy can return an earlier result for the same request.
 
@@ -103,7 +106,17 @@ For older callers, the `orderStatus` values `ReadyForDispatch` and `Dispatched` 
 
 ## Query cost
 
-The buyer figures add two queries to each chart request: one over the store's order history, and one for the weekday and hour counts. A comparison runs them again for the previous period. They read only the order table's own columns, never the saved order content, and make no query per customer. The history query reads all of the store's counted orders, so its cost grows with the size of the store. Check SQL Server execution plans and timings on production-sized data before you rely on a response time.
+The buyer figures have their own request, `customerInsights`, so the sales figures never wait for them. A comparison makes a second request for the previous period.
+
+A purchase is a repeat when the customer has an earlier counted order. Ekom reads the period's orders and, for each of them, looks for one earlier order of the same customer. It never ranks the orders of customers who did not buy in the period, and it reads only the order table's own columns, never the saved order content.
+
+On SQL Server that lookup uses an index, `IX_EkomOrders_StoreAlias_CustomerEmail` (or `IX_EkomOrders_StoreAlias_CustomerUsername`, following [how customers are identified](manager/customers.md#choose-how-customers-are-identified)), which Ekom creates at startup. Building it reads every order once; on Azure SQL Database, Managed Instance and Enterprise edition it is built online, on other editions orders cannot be saved while it builds.
+
+- The index holds the email or username as it was saved, so the lookup compares the saved values in the database's own collation, not the trimmed, upper-cased identity that groups customers everywhere else. On a database with a case-insensitive collation, which is the default, the only difference is an email saved with a leading space: its order does not see the customer's earlier orders and is counted as a first purchase. On a case-sensitive database the same happens to an email saved in a different case. The Customers view is not affected.
+- If the index cannot be created, Ekom logs a warning that names it and Analytics still works: each request then copies the store's counted orders into a temporary table first, so its cost grows with the size of the store. That path matches on the trimmed, upper-cased identity. SQLite always works this way.
+- Changing how customers are identified creates the index for the other field at the next startup. The old one stays until you drop it.
+
+The period's orders are found with the index `IX_EkomOrders_StoreAlias_CreateDate`, on the store and the creation date, which the charts and the order list's totals use too. Views that filter on the paid date cannot use it and read the store's orders in a narrow index instead. A customer's page in the Customers view uses the email index too, to seek to that customer, when the database's collation ignores case. Check SQL Server execution plans and timings on production-sized data before you rely on a response time.
 
 ## Related pages
 
