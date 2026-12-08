@@ -35,6 +35,13 @@
 * **algolia:** make index rebuild lifecycle logs identify exact indexes and completion state.
 * **algolia:** make collection transformation rebuilds resilient to transient transport failures.
 
+## [0.2.82](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.81...Ekom.Algolia-v0.2.82) (2026-12-08)
+
+
+### Bug Fixes
+
+* **algolia:** restore federated caching and custom index support ([#1316](https://github.com/Vettvangur/Ekom/issues/1316)) ([8894d74](https://github.com/Vettvangur/Ekom/commit/8894d748650c19d6c8805a4044c9d9b1105d16b3))
+
 ## [0.2.81](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.80...Ekom.Algolia-v0.2.81) (2026-11-26)
 
 
