@@ -2,6 +2,37 @@ namespace Ekom.Models.Orders;
 
 internal static class OrderStateQuery
 {
+    // The legacy statuses in the order of their stored numbers: older rows hold the number as text.
+    private static readonly string[] Legacy =
+    {
+        "Cancelled", "Closed", "PaymentFailed", "Incomplete", "OfflinePayment", "Pending", "ReadyForDispatch",
+        "ReadyForDispatchWhenStockArrives", "Dispatched", "WaitingForPayment", "Returned", "Wishlist", "ReadyForPickup",
+    };
+
+    // What an order that has not been migrated to the three statuses counts as, by its legacy status.
+    private static readonly Dictionary<string, string[]> LegacyOrder = new(StringComparer.Ordinal)
+    {
+        ["Draft"] = new[] { "Incomplete", "WaitingForPayment", "PaymentFailed", "Wishlist" },
+        ["Open"] = new[] { "Pending", "OfflinePayment", "ReadyForDispatch", "ReadyForDispatchWhenStockArrives", "ReadyForPickup", "Dispatched" },
+        ["Closed"] = new[] { "Closed", "Returned" },
+        ["Cancelled"] = new[] { "Cancelled" },
+    };
+
+    private static readonly Dictionary<string, string[]> LegacyFulfillment = new(StringComparer.Ordinal)
+    {
+        ["Fulfilled"] = new[] { "Closed", "Dispatched", "Returned" },
+        ["Packed"] = new[] { "ReadyForPickup" },
+        ["Unfulfilled"] = new[] { "Cancelled", "Incomplete", "WaitingForPayment", "PaymentFailed", "Wishlist", "Pending", "OfflinePayment", "ReadyForDispatch", "ReadyForDispatchWhenStockArrives" },
+    };
+
+    // An order with a paid date is paid whatever its legacy status, so the other two apply only without one.
+    private static readonly string[] LegacyPaid = { "Closed", "OfflinePayment", "ReadyForDispatch", "ReadyForDispatchWhenStockArrives", "ReadyForPickup", "Dispatched" };
+    private static readonly Dictionary<string, string[]> LegacyUnpaid = new(StringComparer.Ordinal)
+    {
+        ["Failed"] = new[] { "PaymentFailed" },
+        ["Pending"] = new[] { "Cancelled", "Incomplete", "WaitingForPayment", "Wishlist", "Pending" },
+    };
+
     // Only enum-whitelisted values become SQL literals. Caller input is never interpolated directly.
     public static string? Predicate(string? filter)
     {
@@ -12,19 +43,33 @@ internal static class OrderStateQuery
         // Drafts and cancelled orders are opt-in, including when only payment or fulfillment is filtered:
         // neither is a sale, so they stay out of the default list and its count and amounts.
         if (string.IsNullOrEmpty(parts[0])) parts[0] = "Open,Closed";
-        var legacy = "CASE OrderStatusCol WHEN '0' THEN 'Cancelled' WHEN '1' THEN 'Closed' WHEN '2' THEN 'PaymentFailed' WHEN '3' THEN 'Incomplete' WHEN '4' THEN 'OfflinePayment' WHEN '5' THEN 'Pending' WHEN '6' THEN 'ReadyForDispatch' WHEN '7' THEN 'ReadyForDispatchWhenStockArrives' WHEN '8' THEN 'Dispatched' WHEN '9' THEN 'WaitingForPayment' WHEN '10' THEN 'Returned' WHEN '11' THEN 'Wishlist' WHEN '12' THEN 'ReadyForPickup' ELSE OrderStatusCol END";
-        var order = $"COALESCE(OrderStateCol, CASE WHEN {legacy} IN ('Incomplete','WaitingForPayment','PaymentFailed','Wishlist') THEN 'Draft' WHEN {legacy} IN ('Closed','Returned') THEN 'Closed' WHEN {legacy} = 'Cancelled' THEN 'Cancelled' WHEN {legacy} IN ('Pending','OfflinePayment','ReadyForDispatch','ReadyForDispatchWhenStockArrives','ReadyForPickup','Dispatched') THEN 'Open' END)";
-        var payment = $"COALESCE(PaymentStateCol, CASE WHEN PaidDate IS NOT NULL OR {legacy} IN ('Closed','OfflinePayment','ReadyForDispatch','ReadyForDispatchWhenStockArrives','ReadyForPickup','Dispatched') THEN 'Paid' WHEN {legacy} = 'PaymentFailed' THEN 'Failed' WHEN {legacy} IN ('Cancelled','Incomplete','WaitingForPayment','Wishlist','Pending') THEN 'Pending' END)";
-        var fulfillment = $"COALESCE(FulfillmentStateCol, CASE WHEN {legacy} IN ('Closed','Dispatched','Returned') THEN 'Fulfilled' WHEN {legacy} = 'ReadyForPickup' THEN 'Packed' WHEN {legacy} IN ('Cancelled','Incomplete','WaitingForPayment','PaymentFailed','Wishlist','Pending','OfflinePayment','ReadyForDispatch','ReadyForDispatchWhenStockArrives') THEN 'Unfulfilled' END)";
-        return $"({Match<OrderStatus>(parts[0], order)} AND {Match<PaymentStatus>(parts[1], payment)} AND {Match<FulfillmentStatus>(parts[2], fulfillment)})";
+        return $"({Match<OrderStatus>(parts[0], "OrderStateCol", LegacyOrder)} AND {Match<PaymentStatus>(parts[1], "PaymentStateCol", LegacyUnpaid, LegacyPaid)} AND {Match<FulfillmentStatus>(parts[2], "FulfillmentStateCol", LegacyFulfillment)})";
     }
 
-    private static string Match<T>(string value, string expression) where T : struct, Enum
+    // Each status is tested with plain comparisons on the stored columns. Mapping the legacy status
+    // to a state in SQL first costs hundreds of string comparisons per order and per status filter,
+    // which is most of the time an order list over a long period takes on SQL Server.
+    private static string Match<T>(string value, string column, Dictionary<string, string[]> legacy, string[]? paid = null) where T : struct, Enum
     {
         if (string.IsNullOrEmpty(value)) return "1 = 1";
         var names = Enum.GetNames<T>().ToHashSet(StringComparer.Ordinal);
         var values = value.Split(',');
         if (values.Any(x => !names.Contains(x))) return "1 = 0";
-        return expression + " IN (" + string.Join(",", values.Select(x => "'" + x + "'")) + ")";
+
+        string stored = $"{column} IN ({Literals(values)})";
+        var statuses = values.Where(legacy.ContainsKey).SelectMany(x => legacy[x]).Distinct(StringComparer.Ordinal).ToArray();
+        // A paid date only decides the payment status.
+        string unpaid = paid == null ? string.Empty : "PaidDate IS NULL AND ";
+        var mapped = new List<string>();
+        if (paid != null && values.Contains("Paid")) mapped.Add($"PaidDate IS NOT NULL OR {LegacyIn(paid)}");
+        if (statuses.Length != 0) mapped.Add(unpaid + LegacyIn(statuses));
+        if (mapped.Count == 0) return stored;
+
+        return $"({stored} OR ({column} IS NULL AND ({string.Join(" OR ", mapped)})))";
     }
+
+    private static string LegacyIn(string[] statuses)
+        => $"OrderStatusCol IN ({Literals(statuses.Concat(statuses.Select(x => Array.IndexOf(Legacy, x).ToString(System.Globalization.CultureInfo.InvariantCulture))))})";
+
+    private static string Literals(IEnumerable<string> values) => string.Join(",", values.Select(x => "'" + x + "'"));
 }
