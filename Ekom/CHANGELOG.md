@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** stop the date range flickering in the Umbraco 17/18/19 manager. A view replaces its date range each time it renders, and since 1.4.18 a new date range stayed hidden until its stylesheet link had loaded, so it blinked on every refresh. Once the stylesheet has loaded, its rules are written inline in every later date range, so only the first one on a page waits for it.
+
 * **manager:** let a cancelled order be reopened. The Order menu of a Cancelled order offered **Close order** and **Cancel order**, which both failed, and nothing that made it Open again. It now offers **Reopen order**, as a Closed order does: the order becomes Open with its payment and fulfillment unchanged, and it is not closed automatically. The `Reopen` action of the order status API accepts Cancelled orders too. Reopening does not restore stock, payments or anything else that cancelling did not change.
 
 * **manager:** stop the flash of unstyled layout when a manager view opens. Orders, Analytics, Customers and Printing add their layout stylesheets with their own markup, so the content was painted for a few frames before the layout applied, also when the stylesheets came from cache. A view now stays hidden until the stylesheets it added have loaded or failed, for at most three seconds. Later renders, such as filter and status updates, are not hidden. Applies to Umbraco 17/18/19 and to the Printing view in Umbraco 13.

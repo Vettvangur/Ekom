@@ -1,20 +1,20 @@
-var ke = Object.defineProperty;
-var ye = (r, e, a) => e in r ? ke(r, e, { enumerable: !0, configurable: !0, writable: !0, value: a }) : r[e] = a;
-var $ = (r, e, a) => ye(r, typeof e != "symbol" ? e + "" : e, a);
-function Be(r, e) {
+var xe = Object.defineProperty;
+var ve = (r, e, a) => e in r ? xe(r, e, { enumerable: !0, configurable: !0, writable: !0, value: a }) : r[e] = a;
+var $ = (r, e, a) => ve(r, typeof e != "symbol" ? e + "" : e, a);
+function Ye(r, e) {
   var t, o, n;
   if (e || (e = (t = r == null ? void 0 : r.currency) == null ? void 0 : t.isoCurrencySymbol), !e) return r == null ? void 0 : r.currency;
   const a = (o = r == null ? void 0 : r.currencyFormats) == null ? void 0 : o.find((s) => (s == null ? void 0 : s.code) === e);
   return { ...((n = r == null ? void 0 : r.currency) == null ? void 0 : n.isoCurrencySymbol) === e ? r.currency : {}, isoCurrencySymbol: e, ...a ? { format: a, currencyDecimalDigits: a.decimalDigits } : {} };
 }
-function xe(r, e) {
+function we(r, e) {
   const [a, t] = Math.abs(r).toFixed(Math.max(0, e.decimalDigits)).split("."), o = a.replace(/\B(?=(\d{3})+(?!\d))/g, e.groupSeparator) + (t ? e.decimalSeparator + t : ""), n = [`${e.symbol}${o}`, `${o}${e.symbol}`, `${e.symbol} ${o}`, `${o} ${e.symbol}`][e.positivePattern] ?? `${o} ${e.symbol}`;
   return (r < 0 && +(a + "." + (t || "0")) != 0 ? "-" : "") + n;
 }
-const me = /* @__PURE__ */ new Date(), ve = new Date(me.getFullYear(), 0, 1), h = {
+const ue = /* @__PURE__ */ new Date(), Se = new Date(ue.getFullYear(), 0, 1), h = {
   filters: {
-    dateFrom: se(ve),
-    dateTo: se(me),
+    dateFrom: de(Se),
+    dateTo: de(ue),
     orderStatus: "AllOrders",
     store: "",
     paymentProvider: "",
@@ -34,8 +34,8 @@ const me = /* @__PURE__ */ new Date(), ve = new Date(me.getFullYear(), 0, 1), h 
   stores: [],
   paymentProviders: [],
   shippingFilterProviders: []
-}, we = 6e4;
-class Ge {
+}, $e = 6e4;
+class We {
   constructor(e) {
     $(this, "marker", "");
     $(this, "key", "");
@@ -50,7 +50,7 @@ class Ge {
     } catch {
       this.pending = "";
     }
-    return !!this.pending && this.pending === this.marker && e === this.key && Date.now() - this.refreshedAt < we;
+    return !!this.pending && this.pending === this.marker && e === this.key && Date.now() - this.refreshedAt < $e;
   }
   /** Records that the data for `key` was refreshed after the last `unchanged` check. */
   refreshed(e) {
@@ -223,7 +223,7 @@ class A {
     }, o);
   }
   async getJson(e, a, t) {
-    const o = await fetch(e + Z(a), {
+    const o = await fetch(e + Q(a), {
       credentials: "same-origin",
       signal: t,
       headers: { Accept: "application/json" }
@@ -233,7 +233,7 @@ class A {
     return o.json();
   }
   async getBlob(e, a) {
-    const t = await fetch(e + Z(a), {
+    const t = await fetch(e + Q(a), {
       credentials: "same-origin",
       headers: { Accept: "text/csv, application/octet-stream" }
     });
@@ -242,7 +242,7 @@ class A {
     return t.blob();
   }
   async postJson(e, a) {
-    const t = await fetch(e + Z(a), {
+    const t = await fetch(e + Q(a), {
       method: "POST",
       credentials: "same-origin",
       headers: { Accept: "application/json" }
@@ -280,7 +280,7 @@ class A {
     return new Error(o || `${a} Status ${e.status}.`);
   }
 }
-function Z(r) {
+function Q(r) {
   if (!r)
     return "";
   const e = new URLSearchParams();
@@ -289,7 +289,7 @@ function Z(r) {
   const a = e.toString();
   return a ? `?${a}` : "";
 }
-function se(r) {
+function de(r) {
   const e = String(r.getMonth() + 1).padStart(2, "0"), a = String(r.getDate()).padStart(2, "0");
   return `${r.getFullYear()}-${e}-${a}`;
 }
@@ -297,7 +297,7 @@ function P() {
   var r;
   return (r = h.stores.find((e) => e.alias === h.filters.store)) == null ? void 0 : r.dateFormat;
 }
-function K(r) {
+function ee(r) {
   if (typeof r == "string" && /^\d{4}-\d{2}-\d{2}$/.test(r))
     return { year: Number(r.slice(0, 4)), month: Number(r.slice(5, 7)), day: Number(r.slice(8, 10)), hour: 0, minute: 0, second: 0 };
   const e = r instanceof Date ? r : new Date(r);
@@ -356,15 +356,15 @@ function V(r, e, a) {
     }
   });
 }
-function X(r) {
+function K(r) {
   if (!r) return "";
-  const e = K(r);
+  const e = ee(r);
   if (!e) return String(r);
   const a = P();
   return a ? V(e, a.shortDate, a) : new Date(e.year, e.month - 1, e.day).toLocaleDateString();
 }
-function Se(r, e, a = !0) {
-  const t = K(r);
+function _e(r, e, a = !0) {
+  const t = ee(r);
   if (!t) return String(r);
   const o = P(), n = new Date(Date.UTC(t.year, t.month - 1, t.day));
   if (!o)
@@ -373,13 +373,13 @@ function Se(r, e, a = !0) {
   const s = e === "monthDay" ? o.monthDay : o.yearMonth;
   return V(t, a ? s.replace(/M{4}/g, "MMM") : s, o);
 }
-function Je(r) {
+function Ze(r) {
   if (!r)
     return "";
   const e = r instanceof Date ? r : new Date(r);
   if (Number.isNaN(e.getTime()))
     return String(r);
-  const a = P(), t = K(e);
+  const a = P(), t = ee(e);
   return a && t ? `${V(t, a.shortDate, a)} ${V(t, a.shortTime, a)}` : new Intl.DateTimeFormat(void 0, {
     day: "2-digit",
     month: "2-digit",
@@ -391,7 +391,7 @@ function Je(r) {
 function g(r) {
   return String(r ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
-function $e(r) {
+function Oe(r) {
   let e = String(r ?? "");
   for (let a = 0; a < 5 && e.includes("&"); a++) {
     const t = document.createElement("textarea");
@@ -402,13 +402,13 @@ function $e(r) {
   }
   return e;
 }
-function Ve(r) {
-  return g($e(r));
+function Qe(r) {
+  return g(Oe(r));
 }
-function _e(r) {
+function Ce(r) {
   return r.enumValue || r.value || "";
 }
-function He(r, e) {
+function Xe(r, e) {
   const t = [], o = Math.max(e || 1, 1);
   let n;
   r <= Math.floor(5 / 2) ? n = 1 : r + Math.floor(5 / 2) >= o ? n = Math.max(o - 5 + 1, 1) : n = r - Math.floor(5 / 2);
@@ -418,20 +418,20 @@ function He(r, e) {
   }
   return t.length && Number(t[t.length - 1]) < o && t.push(`...${o}`), t.length && Number(t[0]) > 1 && t.unshift("...1"), t;
 }
-const pe = `
+const ge = `
   .ekmOrderCustomData { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; padding: 14px 16px; border: 1px solid #e1e3e8; border-radius: 12px; }
   .ekmOrderCustomData__item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; max-width: 100%; padding: 7px 12px; border: 1px solid #e1e3e8; border-radius: 8px; background: #f6f7f9; line-height: 1.5; break-inside: avoid; }
   .ekmOrderCustomData__key { margin: 0; color: #686d7c; font-weight: 400; overflow-wrap: anywhere; }
   .ekmOrderCustomData__value { margin: 0; min-width: 0; color: #252830; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
-async function Ye(r, e) {
+async function Ke(r, e) {
   const a = document.createElement("iframe");
   a.title = e, a.setAttribute("aria-hidden", "true"), a.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px;border:0;";
   try {
     const t = new Promise((n, s) => {
       a.onload = () => n(), a.onerror = () => s(new Error("Unable to load the print document."));
     });
-    a.srcdoc = Oe(r, e), document.body.append(a), await t;
+    a.srcdoc = Me(r, e), document.body.append(a), await t;
     const o = a.contentWindow;
     if (!o) throw new Error("Print window unavailable.");
     await o.document.fonts.ready, o.addEventListener("afterprint", () => a.remove(), { once: !0 }), o.focus(), o.print();
@@ -439,10 +439,10 @@ async function Ye(r, e) {
     throw a.remove(), t;
   }
 }
-function Oe(r, e) {
+function Me(r, e) {
   const a = document.createElement("template");
   return a.innerHTML = r, a.content.querySelectorAll("button, input, select, .ekmOrderGiftcards__actions, .ekmOrderLineThumbnail").forEach((t) => t.remove()), a.content.querySelectorAll("details").forEach((t) => t.setAttribute("open", "")), a.content.querySelectorAll("summary").forEach((t) => t.remove()), a.content.querySelectorAll("a").forEach((t) => t.replaceWith(...Array.from(t.childNodes))), `<!doctype html><html><head><meta charset="utf-8"><title>${g(e)}</title><style>
-    ${pe}
+    ${ge}
     @page { size: auto; margin: 14mm; }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; height: auto; overflow: visible; }
@@ -474,11 +474,11 @@ function Oe(r, e) {
     dd { margin: 0 0 4px; white-space: pre-wrap; }
   </style></head><body>${a.innerHTML}</body></html>`;
 }
-function We(r, e) {
+function et(r, e) {
   const a = URL.createObjectURL(r), t = document.createElement("a");
   t.href = a, t.download = e, t.addEventListener("click", (o) => o.stopPropagation()), document.body.append(t), t.click(), t.remove(), URL.revokeObjectURL(a);
 }
-const ue = `
+const he = `
 .ekmOrderLineProduct { display: flex; align-items: flex-start; gap: 14px; min-width: 0; width: 100%; }
 .ekmOrderLineProduct__details { min-width: 0; overflow-wrap: anywhere; }
 .ekmOrderLineProduct__details > span:first-child, .ekmOrderLineProduct__details > div:first-child { font-weight: 600; }
@@ -490,7 +490,7 @@ const ue = `
 .ekmOrderLineThumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #f6f6f8; }
 .ekmOrderLineThumbnail img[hidden] { display: none; }
 
-  ${pe}
+  ${ge}
   :host { display: block; height: 100%; color: var(--uui-color-text, #1b264f); }
   .ekmManager { min-height: 100%; background: var(--uui-color-surface, #f6f4f4); }
   .ekmManager__body { padding: 24px; }
@@ -630,7 +630,7 @@ const ue = `
     .umb-table { border-color: #bbb; overflow: visible; }
     .umb-table-cell { border-color: #ddd; color: #000; padding: 7px 8px; }
   }
-`, de = ":is(ekom-orders-section-view, ekom-analytics-section-view, ekom-customers-section-view, ekom-printing-section-view)", le = {
+`, le = ":is(ekom-orders-section-view, ekom-analytics-section-view, ekom-customers-section-view, ekom-printing-section-view)", ce = {
   "#fff": "--ekom-surface",
   "#f6f4f4": "--ekom-bg",
   "#f6f6f8": "--ekom-surface-alt",
@@ -654,7 +654,7 @@ const ue = `
   "#f0f0f0": "--ekom-border",
   "#247f45": "--ekom-positive",
   "#ad5f00": "--ekom-warning"
-}, Ce = ue.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (r) => le[r.toLowerCase()] ? `var(${le[r.toLowerCase()]})` : r), Me = `
+}, Le = he.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (r) => ce[r.toLowerCase()] ? `var(${ce[r.toLowerCase()]})` : r), De = `
   .ekom-skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ekom-border, #eceef1) 0%, var(--ekom-surface-alt, #f7f8fa) 40%, var(--ekom-border, #eceef1) 80%); background-size: 320px 100%; animation: ekom-shim 1.2s linear infinite; }
   .ekom-skeleton-block { flex: 1; height: auto; border-radius: 8px; background-image: linear-gradient(90deg, var(--ekom-surface-alt, #f7f8fa) 0%, var(--ekom-surface, #fff) 40%, var(--ekom-surface-alt, #f7f8fa) 80%); }
   .ekom-loading { display: flex; flex-direction: column; gap: 14px; margin: 14px 0; }
@@ -679,14 +679,14 @@ const ue = `
   [hidden] { display: none !important; }
   @media (max-width: 720px) { .ekom-loading-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
   @media (prefers-reduced-motion: reduce) { .ekom-skeleton, .ekom-loading-spinner { animation: none; } }
-`, Ze = `@keyframes ekom-shim { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
+`, tt = `@keyframes ekom-shim { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
 @keyframes ekom-spin { to { transform: rotate(360deg); } }
-${de} {
-  ${ue.replaceAll(":host", "&")}
-  ${Me}
+${le} {
+  ${he.replaceAll(":host", "&")}
+  ${De}
 }
-${de}:not([classic]) {
-  ${Ce}
+${le}:not([classic]) {
+  ${Le}
   --ekom-bg: var(--uui-color-background, #f0f1f4);
   --ekom-surface: var(--uui-color-surface, #fff);
   --ekom-surface-alt: var(--uui-color-surface-alt, #f6f7f9);
@@ -763,12 +763,12 @@ ${de}:not([classic]) {
   }
   @media print { --ekom-text: #000; --ekom-muted: #444; --ekom-surface: #fff; --ekom-surface-alt: #fff; --ekom-border: #bbb; .ekom-order-tabs, .ekom-legacy-status { display: none; } }
 }`;
-function Qe(r) {
+function rt(r) {
   const e = ["Paid", "Fulfilled", "Closed"].includes(r || "") ? "positive" : ["Failed", "Cancelled"].includes(r || "") ? "negative" : ["Pending", "PartiallyPaid", "PartiallyFulfilled", "PartiallyRefunded"].includes(r || "") ? "warning" : "neutral", a = r ? r.replace(/([a-z])([A-Z])/g, "$1 $2") : "Needs review";
   return `<span class="ekom-badge ekom-badge--${e}">${g(a)}</span>`;
 }
-function Le(r, e) {
-  if (e != null && e.format) return xe(r, e.format);
+function Ae(r, e) {
+  if (e != null && e.format) return we(r, e.format);
   const a = e == null ? void 0 : e.isoCurrencySymbol, t = (e == null ? void 0 : e.currencyDecimalDigits) ?? (a && /^[A-Z]{3}$/.test(a) ? new Intl.NumberFormat(void 0, { style: "currency", currency: a }).resolvedOptions().maximumFractionDigits : 2), o = e == null ? void 0 : e.currencyValue;
   let n;
   try {
@@ -781,14 +781,14 @@ function Le(r, e) {
     ...a && /^[A-Z]{3}$/.test(a) ? { style: "currency", currency: a, ...n ? {} : { currencyDisplay: "code" } } : {}
   }).format(r);
 }
-function Xe(r, e, a, t = {}) {
-  var ae;
+function at(r, e, a, t = {}) {
+  var oe;
   const o = r.getBoundingClientRect(), n = window.devicePixelRatio || 1, s = o.width || 300, u = o.height || 320;
   r.width = s * n, r.height = u * n;
   const i = r.getContext("2d");
   if (!i) return;
   i.scale(n, n), i.font = t.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
-  const y = e.points || [], O = y.map((m) => m.y == null ? null : Number(m.y)), w = ((ae = t.comparison) == null ? void 0 : ae.points) || [], c = [...O, ...w.map((m) => m.y)].filter((m) => m != null), b = Math.min(0, ...c), C = Math.max(1, ...c), I = 10 ** (Math.floor(Math.log10(C / 4)) - 1), q = t.integer ? Math.ceil(C / 4) * 4 : t.templateStyle ? Math.ceil(C / 4 / I) * I * 4 : C, Y = (m) => t.formatValue ? t.formatValue(m) : t.currency ? Le(m, t.currency) : m.toLocaleString(void 0, { maximumFractionDigits: t.integer ? 0 : 2 }), ee = t.formatAxisValue ?? Y, te = Array.from({ length: 5 }, (m, l) => q - (q - b) * l / 4), _ = t.templateStyle ? 1 : Math.max(48, ...te.map((m) => i.measureText(ee(m)).width + 12)), E = s - (t.templateStyle ? 1 : 16), F = t.templateStyle ? 8 : 20, S = u - (t.templateStyle ? 26 : 52), f = y.map((m, l) => {
+  const y = e.points || [], O = y.map((m) => m.y == null ? null : Number(m.y)), w = ((oe = t.comparison) == null ? void 0 : oe.points) || [], c = [...O, ...w.map((m) => m.y)].filter((m) => m != null), b = Math.min(0, ...c), C = Math.max(1, ...c), I = 10 ** (Math.floor(Math.log10(C / 4)) - 1), q = t.integer ? Math.ceil(C / 4) * 4 : t.templateStyle ? Math.ceil(C / 4 / I) * I * 4 : C, W = (m) => t.formatValue ? t.formatValue(m) : t.currency ? Ae(m, t.currency) : m.toLocaleString(void 0, { maximumFractionDigits: t.integer ? 0 : 2 }), te = t.formatAxisValue ?? W, re = Array.from({ length: 5 }, (m, l) => q - (q - b) * l / 4), _ = t.templateStyle ? 1 : Math.max(48, ...re.map((m) => i.measureText(te(m)).width + 12)), E = s - (t.templateStyle ? 1 : 16), F = t.templateStyle ? 8 : 20, S = u - (t.templateStyle ? 26 : 52), f = y.map((m, l) => {
     var v, L, T;
     return {
       x: y.length > 1 ? _ + (E - _) * l / (y.length - 1) : (_ + E) / 2,
@@ -797,19 +797,19 @@ function Xe(r, e, a, t = {}) {
       axisLabel: ((L = t.formatLabel) == null ? void 0 : L.call(t, l)) ?? m.x ?? ((T = e.labels) == null ? void 0 : T[l]) ?? "",
       value: O[l]
     };
-  }), W = (m = -1) => {
-    var ie;
+  }), Z = (m = -1) => {
+    var se;
     i.clearRect(0, 0, s, u), i.font = t.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
-    const l = typeof getComputedStyle == "function" ? getComputedStyle(r) : void 0, v = (l == null ? void 0 : l.getPropertyValue("--ekom-muted").trim()) || (l == null ? void 0 : l.getPropertyValue("--uui-color-text-alt").trim()) || "#555", L = (l == null ? void 0 : l.getPropertyValue("--ekom-border").trim()) || "#e5e5e5", T = (l == null ? void 0 : l.getPropertyValue("--uui-color-text").trim()) || "", U = (ie = /^#([0-9a-f]{6})$/i.exec(T)) == null ? void 0 : ie[1], N = U ? [0, 2, 4].reduce((p, d) => p + parseInt(U.slice(d, d + 2), 16), 0) > 420 : !1, B = t.templateStyle && !N ? "#10694a" : a;
-    i.lineWidth = 1, i.textAlign = t.templateStyle ? "left" : "right", te.forEach((p, d) => {
+    const l = typeof getComputedStyle == "function" ? getComputedStyle(r) : void 0, v = (l == null ? void 0 : l.getPropertyValue("--ekom-muted").trim()) || (l == null ? void 0 : l.getPropertyValue("--uui-color-text-alt").trim()) || "#555", L = (l == null ? void 0 : l.getPropertyValue("--ekom-border").trim()) || "#e5e5e5", T = (l == null ? void 0 : l.getPropertyValue("--uui-color-text").trim()) || "", U = (se = /^#([0-9a-f]{6})$/i.exec(T)) == null ? void 0 : se[1], N = U ? [0, 2, 4].reduce((p, d) => p + parseInt(U.slice(d, d + 2), 16), 0) > 420 : !1, B = t.templateStyle && !N ? "#10694a" : a;
+    i.lineWidth = 1, i.textAlign = t.templateStyle ? "left" : "right", re.forEach((p, d) => {
       const k = F + (S - F) * d / 4;
-      i.fillStyle = v, i.fillText(ee(p), t.templateStyle ? _ : _ - 8, t.templateStyle ? Math.min(S, k + 3) : k + 4), !(t.templateStyle && (d === 0 || d === 4)) && (i.globalAlpha = t.templateStyle ? 0.5 : 1, i.strokeStyle = L, i.beginPath(), i.moveTo(_, k), i.lineTo(E, k), i.stroke(), i.globalAlpha = 1);
+      i.fillStyle = v, i.fillText(te(p), t.templateStyle ? _ : _ - 8, t.templateStyle ? Math.min(S, k + 3) : k + 4), !(t.templateStyle && (d === 0 || d === 4)) && (i.globalAlpha = t.templateStyle ? 0.5 : 1, i.strokeStyle = L, i.beginPath(), i.moveTo(_, k), i.lineTo(E, k), i.stroke(), i.globalAlpha = 1);
     });
-    const G = Math.max(90, ...f.map((p) => i.measureText(p.axisLabel).width + 32)), oe = Math.max(2, Math.floor((E - _) / G)), fe = new Set(Array.from({ length: Math.min(oe, f.length) }, (p, d) => Math.round(d * (f.length - 1) / Math.max(1, Math.min(oe, f.length) - 1))));
+    const G = Math.max(90, ...f.map((p) => i.measureText(p.axisLabel).width + 32)), ne = Math.max(2, Math.floor((E - _) / G)), ke = new Set(Array.from({ length: Math.min(ne, f.length) }, (p, d) => Math.round(d * (f.length - 1) / Math.max(1, Math.min(ne, f.length) - 1))));
     i.fillStyle = v, f.forEach((p, d) => {
-      fe.has(d) && (i.textAlign = f.length === 1 ? "center" : d === 0 ? "left" : d === f.length - 1 ? "right" : "center", i.fillText(p.axisLabel, p.x, S + 24));
+      ke.has(d) && (i.textAlign = f.length === 1 ? "center" : d === 0 ? "left" : d === f.length - 1 ? "right" : "center", i.fillText(p.axisLabel, p.x, S + 24));
     });
-    const ne = (p, d) => {
+    const ie = (p, d) => {
       var x, j;
       i.strokeStyle = d ? "#9b9fad" : B, i.lineWidth = t.templateStyle ? d ? 1.5 : 2.5 : 2, i.lineJoin = "round", i.lineCap = "round", (x = i.setLineDash) == null || x.call(i, d ? [4, 5] : []), i.beginPath();
       let k = !1;
@@ -832,26 +832,26 @@ function Xe(r, e, a, t = {}) {
         x.y == null ? k() : d.push({ x: x.x, y: x.y });
       }), k();
     }
-    w.length && ne(f.map((p, d) => {
+    w.length && ie(f.map((p, d) => {
       var k;
       return {
         x: p.x,
         y: ((k = w[d]) == null ? void 0 : k.y) == null ? null : S - (Number(w[d].y) - b) / (q - b) * (S - F)
       };
-    }), !0), ne(f, !1), i.fillStyle = B, f.forEach((p, d) => {
+    }), !0), ie(f, !1), i.fillStyle = B, f.forEach((p, d) => {
       p.y == null || t.templateStyle && f.length > 1 && d !== m || (i.beginPath(), i.arc(p.x, p.y, d === m ? 5 : 3, 0, Math.PI * 2), i.fill());
     }), f.length || (i.textAlign = "center", i.fillText("No data for this period", (_ + E) / 2, u / 2));
     const z = f[m];
     if (z) {
-      const p = [z.date, z.value == null ? "—" : Y(z.value)];
+      const p = [z.date, z.value == null ? "—" : W(z.value)];
       if (w[m]) {
         const R = w[m];
-        p.push(`Previous: ${R.x || ""}`, R.y == null ? "—" : Y(R.y));
+        p.push(`Previous: ${R.x || ""}`, R.y == null ? "—" : W(R.y));
       }
       const d = Math.max(...p.map((R) => i.measureText(R).width)) + 20, k = Math.max(0, Math.min(s - d, z.x - d / 2)), x = p.length * 18 + 12, j = z.y ?? S, D = Math.max(0, Math.min(u - x, j > x + 20 ? j - x - 12 : j + 12));
-      i.fillStyle = "#222", i.fillRect(k, D, d, x), i.fillStyle = "#fff", i.textAlign = "left", p.forEach((R, be) => i.fillText(R, k + 10, D + 19 + be * 18));
+      i.fillStyle = "#222", i.fillRect(k, D, d, x), i.fillStyle = "#fff", i.textAlign = "left", p.forEach((R, ye) => i.fillText(R, k + 10, D + 19 + ye * 18));
     }
-  }, re = (m) => {
+  }, ae = (m) => {
     const l = r.getBoundingClientRect(), v = (m.clientX - l.left) * s / l.width, L = (m.clientY - l.top) * u / l.height;
     if (t.columnHover)
       return !f.length || v < _ || v > E || L < F || L > S ? -1 : f.length === 1 ? 0 : Math.round((v - _) / (E - _) * (f.length - 1));
@@ -863,17 +863,17 @@ function Xe(r, e, a, t = {}) {
     }), T;
   };
   r.onmousemove = (m) => {
-    const l = re(m);
-    r.style.cursor = l >= 0 ? "pointer" : "default", W(l);
+    const l = ae(m);
+    r.style.cursor = l >= 0 ? "pointer" : "default", Z(l);
   }, r.onclick = t.onSelect ? (m) => {
     var v;
-    const l = re(m);
+    const l = ae(m);
     l >= 0 && ((v = t.onSelect) == null || v.call(t, l));
   } : null, r.onmouseleave = () => {
-    r.style.cursor = "default", W();
-  }, W();
+    r.style.cursor = "default", Z();
+  }, Z();
 }
-const De = [
+const Pe = [
   // Drafts are not orders yet and cancelled orders are not sales, so this is the Open and Closed orders
   // while the filter's "All" is every status.
   { key: "AllOrders", label: "All orders" },
@@ -886,12 +886,12 @@ const De = [
   { key: "states:Cancelled;;", label: "Cancelled" },
   // Unfinished checkouts. Every other view leaves them out, so they get a view of their own.
   { key: "states:Draft;;", label: "Drafts" }
-], Ae = "Draft,Open,Closed,Cancelled";
-function Ke(r, e, a) {
+], Ee = "Draft,Open,Closed,Cancelled";
+function ot(r, e, a) {
   const t = (o, n) => `<option value="${o}" ${a === o ? "selected" : ""}>${n}</option>`;
-  return (r === 0 ? t("", "Open and closed") + t(Ae, "All") : t("", "Any")) + e.map((o) => t(o, o.replace(/([a-z])([A-Z])/g, "$1 $2"))).join("");
+  return (r === 0 ? t("", "Open and closed") + t(Ee, "All") : t("", "Any")) + e.map((o) => t(o, o.replace(/([a-z])([A-Z])/g, "$1 $2"))).join("");
 }
-function et() {
+function nt() {
   var a;
   const r = h.stores.find((t) => t.alias === h.filters.store), e = (r == null ? void 0 : r.currencies) || [];
   if (!e.includes(h.filters.currency || "")) {
@@ -899,31 +899,31 @@ function et() {
     h.filters.currency = e.find((o) => o === t) || e[0] || "";
   }
 }
-function Pe(r = "data-field") {
+function Te(r = "data-field") {
   const e = h.stores.find((t) => t.alias === h.filters.store), a = h.filters.currency || "";
   return `<div class="ekom-store-switch"><span>Store</span><details class="ekom-dropdown ekom-store-currency"><summary aria-label="Store and currency"><strong>${g((e == null ? void 0 : e.title) || "Select store")}</strong>${a ? `<span class="ekom-currency-code">${g(a)}</span>` : ""}<span class="ekom-store-chevron">▾</span></summary><div class="ekom-currency-popover"><div class="ekom-currency-heading"><strong>Store ·<br>Currency</strong><span>Amounts shown in the selected currency</span></div>${h.stores.map((t) => `<section class="ekom-currency-store ${t.alias === (e == null ? void 0 : e.alias) ? "is-selected" : ""}" aria-label="${g(t.title)}"><h3>${g(t.title)}</h3><div class="ekom-currency-choices">${(t.currencies || []).map((o) => `<button type="button" data-header-store="${g(t.alias)}" data-header-currency="${g(o)}" aria-label="${g(t.title)} — ${g(o)}" aria-pressed="${t.alias === (e == null ? void 0 : e.alias) && o === a}">${g(o)}${t.alias === (e == null ? void 0 : e.alias) && o === a ? '<span aria-hidden="true">✓</span>' : ""}</button>`).join("") || '<span class="ekom-currency-empty">No currencies configured or recorded</span>'}</div></section>`).join("")}</div></details><select hidden aria-label="Store" ${r}="store">${h.stores.map((t) => `<option value="${g(t.alias)}" ${t.alias === (e == null ? void 0 : e.alias) ? "selected" : ""}>${g(t.title)}</option>`).join("")}</select></div>`;
 }
-function tt(r) {
+function it(r) {
   if (typeof location > "u" || typeof history > "u") return;
   const e = new URL(location.href);
   for (const [a, t] of Object.entries(r))
     t ? e.searchParams.set(a, t) : e.searchParams.delete(a);
   history.replaceState(history.state, "", e.pathname + e.search + e.hash);
 }
-function rt(r, e = "data-field", a = !0) {
+function st(r, e = "data-field", a = !0) {
   if (typeof document < "u" && !document.querySelector("link[data-ekom-fonts]")) {
     const n = document.createElement("link");
     n.rel = "stylesheet", n.href = "/App_Plugins/Ekom/dist/manager-fonts.css", n.dataset.ekomFonts = "", document.head.append(n);
   }
   const t = ["orders", "analytics", "customers", ...h.printingEnabled || r === "printing" ? ["printing"] : []], o = typeof location > "u" ? "/umbraco/section/ekommanager" : location.pathname.replace(/\/view\/(orders|analytics|customers|printing)\/?$/, "").replace(/\/$/, "");
-  return `<header class="ekom-design-header"><img src="/App_Plugins/Ekom/dist/ekom-logo.svg" alt="Ekom" class="ekom-design-logo"><nav aria-label="Ekom sections" class="ekom-section-switch">${t.map((n) => `<a href="${g(o + "/view/" + n)}" ${n === r ? 'aria-current="page"' : ""}>${n[0].toUpperCase() + n.slice(1)}</a>`).join("")}</nav>${a ? Pe(e) : '<span class="ekom-store-switch">Accessible stores</span>'}</header>`;
+  return `<header class="ekom-design-header"><img src="/App_Plugins/Ekom/dist/ekom-logo.svg" alt="Ekom" class="ekom-design-logo"><nav aria-label="Ekom sections" class="ekom-section-switch">${t.map((n) => `<a href="${g(o + "/view/" + n)}" ${n === r ? 'aria-current="page"' : ""}>${n[0].toUpperCase() + n.slice(1)}</a>`).join("")}</nav>${a ? Te(e) : '<span class="ekom-store-switch">Accessible stores</span>'}</header>`;
 }
-function at(r) {
+function dt(r) {
   var a;
-  const e = [...De];
-  return e.some((t) => t.key === r) || e.push({ key: r, label: r.startsWith("states:") ? "Custom status filters" : ((a = h.statusList.find((t) => _e(t) === r)) == null ? void 0 : a.label) || r }), e.map((t) => `<option value="${g(t.key)}" ${t.key === r ? "selected" : ""}>${g(t.label)}</option>`).join("");
+  const e = [...Pe];
+  return e.some((t) => t.key === r) || e.push({ key: r, label: r.startsWith("states:") ? "Custom status filters" : ((a = h.statusList.find((t) => Ce(t) === r)) == null ? void 0 : a.label) || r }), e.map((t) => `<option value="${g(t.key)}" ${t.key === r ? "selected" : ""}>${g(t.label)}</option>`).join("");
 }
-function ge(r = /* @__PURE__ */ new Date()) {
+function fe(r = /* @__PURE__ */ new Date()) {
   const e = (o) => `${o.getFullYear()}-${String(o.getMonth() + 1).padStart(2, "0")}-${String(o.getDate()).padStart(2, "0")}`, a = (o) => new Date(r.getFullYear(), r.getMonth(), r.getDate() + o), t = e(r);
   return [
     { label: "Today", from: t, to: t },
@@ -937,47 +937,47 @@ function ge(r = /* @__PURE__ */ new Date()) {
   ];
 }
 const M = (r, e = 12) => `<span class="ekom-skeleton" style="width:${r};height:${e}px"></span>`;
-function Ee() {
+function Re() {
   var a;
   const { dateFrom: r, dateTo: e } = h.filters;
-  return ((a = ge().find((t) => t.from === r && t.to === e)) == null ? void 0 : a.label) || (P() ? `${X(r)} – ${X(e)}` : `${r} – ${e}`);
+  return ((a = fe().find((t) => t.from === r && t.to === e)) == null ? void 0 : a.label) || (P() ? `${K(r)} – ${K(e)}` : `${r} – ${e}`);
 }
-function Te(r) {
-  return Re(`Loading ${r} for ${Ee()}…`);
+function Fe(r) {
+  return ze(`Loading ${r} for ${Re()}…`);
 }
-function Re(r) {
+function ze(r) {
   return `<p class="ekom-loading-status" role="status"><span class="ekom-loading-spinner" aria-hidden="true"></span>${g(r)}</p>`;
 }
-function ot(r) {
+function lt(r) {
   return `<div class="ekom-drawer-close"><span class="ekom-esc-hint" aria-hidden="true"><strong>Esc</strong> close</span>${r}</div>`;
 }
-function nt() {
+function ct() {
   return `<div class="ekom-order-columns ekom-drawer-loading"><main class="ekom-order-main">${J(4)}${J(3)}${J(2)}</main><aside class="ekom-customer-sidebar">${J(5)}</aside></div>`;
 }
 function J(r = 3) {
   return `<div aria-hidden="true" class="ekom-loading-panel">${M("28%")}${M("100%").repeat(r)}</div>`;
 }
-function it(r, e, a) {
+function mt(r, e, a) {
   const t = `<div class="ekom-loading-card">${M("40%")}${M("55%", 22)}</div>`;
-  return `<div class="ekom-loading">${Te(r)}<div aria-hidden="true" class="ekom-loading-cards" style="grid-template-columns:repeat(${e},minmax(0,1fr))">${t.repeat(e)}</div>
+  return `<div class="ekom-loading">${Fe(r)}<div aria-hidden="true" class="ekom-loading-cards" style="grid-template-columns:repeat(${e},minmax(0,1fr))">${t.repeat(e)}</div>
     <div aria-hidden="true" class="ekom-loading-panel" style="height:${a}px">${M("30%")}<span class="ekom-skeleton ekom-skeleton-block"></span></div>
     <div aria-hidden="true" class="ekom-loading-panel">${M("28%")}${M("100%").repeat(3)}</div></div>`;
 }
-function st(r, e = 4) {
+function pt(r, e = 4) {
   return `<div class="ekom-loading-rows">${`<div aria-hidden="true"><span class="ekom-skeleton" style="flex:1"></span>${M("60px")}${M("110px")}</div>`.repeat(e)}<p role="status">${g(r)}</p></div>`;
 }
-function dt(r = 6) {
+function ut(r = 6) {
   return `<div class="ekom-list-row ekom-list-skeleton-row" aria-hidden="true">${["60%", "70%", "55%", "80%", "70%", "60%"].map((a) => M(a)).join("")}<span></span></div>`.repeat(r) + '<span class="ekom-sr-only" role="status">Loading orders…</span>';
 }
-function lt() {
+function gt() {
   return `<ekom-date-range from="${g(h.filters.dateFrom)}" to="${g(h.filters.dateTo)}"></ekom-date-range>`;
 }
-const Q = /* @__PURE__ */ new WeakMap();
-function Fe(r) {
-  const e = r.ownerDocument, a = Q.has(e);
-  if (Q.set(e, r), a) return;
+const X = /* @__PURE__ */ new WeakMap();
+function je(r) {
+  const e = r.ownerDocument, a = X.has(e);
+  if (X.set(e, r), a) return;
   const t = () => {
-    const o = Q.get(e);
+    const o = X.get(e);
     return o != null && o.open && o.isConnected ? o : void 0;
   };
   e.addEventListener("pointerdown", (o) => {
@@ -989,11 +989,11 @@ function Fe(r) {
     !n || o.key !== "Escape" || (n.open = !1, (s = n.querySelector("summary")) == null || s.focus(), o.preventDefault(), o.stopPropagation());
   }, !0);
 }
-function ct(r, e) {
+function ht(r, e) {
   var t;
-  ze();
+  qe();
   const a = r.querySelector(".ekom-store-currency");
-  a && Fe(a), r.querySelectorAll("[data-header-store]").forEach((o) => o.addEventListener("click", () => {
+  a && je(a), r.querySelectorAll("[data-header-store]").forEach((o) => o.addEventListener("click", () => {
     var s;
     const n = r.querySelector('[data-field="store"], [data-filter="store"]');
     n && (h.filters.currency = o.dataset.headerCurrency || "", (s = o.closest("details")) == null || s.removeAttribute("open"), n.value = o.dataset.headerStore || "", n.dispatchEvent(new Event("change", { bubbles: !0 })));
@@ -1005,7 +1005,25 @@ function ct(r, e) {
     h.filters.dateFrom = n.from, h.filters.dateTo = n.to, e();
   });
 }
-function ze() {
+const Ie = "/App_Plugins/Ekom/dist/date-range.css";
+let H;
+const me = /* @__PURE__ */ new WeakSet();
+function Ue() {
+  return H === void 0 ? `<link rel="stylesheet" href="${Ie}">` : `<style>${H}</style>`;
+}
+function Ne(r) {
+  const e = r.querySelector('link[rel="stylesheet"]');
+  !e || H !== void 0 || me.has(e) || (me.add(e), e.addEventListener("load", () => {
+    var a;
+    try {
+      const t = Array.from(((a = e.sheet) == null ? void 0 : a.cssRules) || [], (o) => o.cssText).join(`
+`);
+      t && !t.includes("</style") && (H = t);
+    } catch {
+    }
+  }, { once: !0 }));
+}
+function qe() {
   if (typeof customElements > "u" || !customElements.get || customElements.get("ekom-date-range")) return;
   class r extends HTMLElement {
     constructor() {
@@ -1047,19 +1065,19 @@ function ze() {
       this.open = !1, this.render(), t && ((o = this.root.querySelector("[data-toggle]")) == null || o.focus());
     }
     date(t) {
-      return t ? P() ? X(t) : `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : "Pick a date";
+      return t ? P() ? K(t) : `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}` : "Pick a date";
     }
     calendar(t) {
       const o = new Date(Math.floor(t / 12), t % 12, 1), n = (o.getDay() + 6) % 7, s = new Date(o.getFullYear(), o.getMonth() + 1, 0).getDate();
-      return `<section class="month"><h3>${g(P() ? Se(o, "yearMonth", !1) : o.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(P() ? [1, 2, 3, 4, 5, 6, 0].map((u) => g(P().shortestDayNames[u] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((u) => `<span class="weekday">${u}</span>`).join("")}${"<span></span>".repeat(n)}${Array.from({ length: s }, (u, i) => {
+      return `<section class="month"><h3>${g(P() ? _e(o, "yearMonth", !1) : o.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(P() ? [1, 2, 3, 4, 5, 6, 0].map((u) => g(P().shortestDayNames[u] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((u) => `<span class="weekday">${u}</span>`).join("")}${"<span></span>".repeat(n)}${Array.from({ length: s }, (u, i) => {
         const y = `${o.getFullYear()}-${String(o.getMonth() + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`, O = y === this.from || y === this.to, w = this.from && this.to && y > this.from && y < this.to;
         return `<button type="button" data-day="${y}" aria-label="${y}" aria-pressed="${O || !!w}" class="day ${O ? "edge" : w ? "inside" : ""} ${y === this.from ? "start" : ""} ${y === this.to ? "end" : ""} ${!this.to || this.to === this.from ? "single" : ""}">${i + 1}</button>`;
       }).join("")}</div></section>`;
     }
     render() {
       var u, i, y, O, w;
-      const t = this.getAttribute("from") || "", o = this.getAttribute("to") || "", n = ge(), s = ((u = n.find((c) => c.from === t && c.to === o)) == null ? void 0 : u.label) || "Custom";
-      Ne(this.root, `<link rel="stylesheet" href="/App_Plugins/Ekom/dist/date-range.css"><div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${s}</strong><span class="dates">${this.date(t)} – ${this.date(o)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${n.map((c, b) => `<button type="button" data-preset="${b}" aria-pressed="${c.from === this.from && c.to === this.to}">${c.label}<span>${c.from === this.from && c.to === this.to ? "✓" : ""}</span></button>`).join("")}</nav><div class="custom"><div class="draft"><div class="${this.from ? "" : "active"}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? "active" : ""}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : "Select an end date"}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? "disabled" : ""}>Apply</button></footer></div></div>` : ""}</div></div>`), (i = this.root.querySelector("link")) == null || i.addEventListener("load", this.reposition), this.reposition(), (y = this.root.querySelector("[data-toggle]")) == null || y.addEventListener("click", () => {
+      const t = this.getAttribute("from") || "", o = this.getAttribute("to") || "", n = fe(), s = ((u = n.find((c) => c.from === t && c.to === o)) == null ? void 0 : u.label) || "Custom";
+      Ve(this.root, `${Ue()}<div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${s}</strong><span class="dates">${this.date(t)} – ${this.date(o)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${n.map((c, b) => `<button type="button" data-preset="${b}" aria-pressed="${c.from === this.from && c.to === this.to}">${c.label}<span>${c.from === this.from && c.to === this.to ? "✓" : ""}</span></button>`).join("")}</nav><div class="custom"><div class="draft"><div class="${this.from ? "" : "active"}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? "active" : ""}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : "Select an end date"}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? "disabled" : ""}>Apply</button></footer></div></div>` : ""}</div></div>`), Ne(this.root), (i = this.root.querySelector("link")) == null || i.addEventListener("load", this.reposition), this.reposition(), (y = this.root.querySelector("[data-toggle]")) == null || y.addEventListener("click", () => {
         var c;
         if (this.open) {
           this.close();
@@ -1088,7 +1106,7 @@ function ze() {
   }
   customElements.define("ekom-date-range", r);
 }
-function mt() {
+function ft() {
   const r = h.filters.orderStatus.startsWith("states:") ? h.filters.orderStatus.slice(7).split(";") : ["", "", ""];
   return [
     { label: "Order", values: ["Draft", "Open", "Closed", "Cancelled"] },
@@ -1099,34 +1117,34 @@ function mt() {
     return `<div class="ekom-status-filter"><span>${a.label}</span><details class="ekom-dropdown"><summary>${g(n)}<span>▾</span></summary><div class="ekom-dropdown-options">${a.values.map((s) => `<label><input type="checkbox" data-shared-status="${t}" value="${s}" ${o.includes(s) ? "checked" : ""}>${s.replace(/([a-z])([A-Z])/g, "$1 $2")}</label>`).join("")}</div></details></div>`;
   }).join("");
 }
-let ce;
-function je(r) {
+let pe;
+function Be(r) {
   const e = r.querySelector(".ekom-design-logo");
-  e && (ce ?? (ce = new A().config().then((a) => a.ekomVersion).catch(() => {
-  })), ce.then((a) => {
+  e && (pe ?? (pe = new A().config().then((a) => a.ekomVersion).catch(() => {
+  })), pe.then((a) => {
     a && (e.title = `Ekom ${a}`, e.alt = `Ekom ${a}`);
   }));
 }
-const H = /* @__PURE__ */ new WeakMap(), Ie = 3e3;
-function he(r) {
-  const e = H.get(r);
+const Y = /* @__PURE__ */ new WeakMap(), Ge = 3e3;
+function be(r) {
+  const e = Y.get(r);
   if (e) {
     for (const a of e) (!a.isConnected || a.sheet) && e.delete(a);
-    e.size || (H.delete(r), r.style.removeProperty("visibility"));
+    e.size || (Y.delete(r), r.style.removeProperty("visibility"));
   }
 }
-function Ue(r, e) {
+function Je(r, e) {
   var s;
   if (e.sheet) return;
   const a = "host" in r ? r.host : r;
-  let t = H.get(a);
-  t || (H.set(a, t = /* @__PURE__ */ new Set()), a.style.visibility = "hidden"), t.add(e);
+  let t = Y.get(a);
+  t || (Y.set(a, t = /* @__PURE__ */ new Set()), a.style.visibility = "hidden"), t.add(e);
   const o = t, n = () => {
-    o.delete(e), he(a);
+    o.delete(e), be(a);
   };
-  e.addEventListener("load", n, { once: !0 }), e.addEventListener("error", n, { once: !0 }), (s = r.ownerDocument.defaultView) == null || s.setTimeout(n, Ie);
+  e.addEventListener("load", n, { once: !0 }), e.addEventListener("error", n, { once: !0 }), (s = r.ownerDocument.defaultView) == null || s.setTimeout(n, Ge);
 }
-function Ne(r, e) {
+function Ve(r, e) {
   const a = r.ownerDocument.createElement("template");
   a.innerHTML = e;
   const t = Array.from(r.children).filter((n) => n.matches('style, link[rel="stylesheet"]')), o = Array.from(a.content.children).filter((n) => n.matches('style, link[rel="stylesheet"]'));
@@ -1135,49 +1153,49 @@ function Ne(r, e) {
     if (s) t.splice(t.indexOf(s), 1);
     else {
       const u = r.appendChild(n.cloneNode(!0));
-      u.matches("link") && Ue(r, u);
+      u.matches("link") && Je(r, u);
     }
     n.remove();
   }
   for (const n of t) n.remove();
   for (const n of Array.from(r.childNodes))
     (n.nodeType !== 1 || !n.matches('style, link[rel="stylesheet"]')) && n.remove();
-  r.appendChild(a.content), he("host" in r ? r.host : r), je(r);
+  r.appendChild(a.content), be("host" in r ? r.host : r), Be(r);
 }
 export {
-  Qe as A,
-  De as B,
-  dt as C,
-  Je as D,
+  rt as A,
+  Pe as B,
+  ut as C,
+  Ze as D,
   A as E,
-  Ke as F,
-  _e as G,
-  Ye as H,
-  Ge as P,
-  Ze as a,
-  rt as b,
+  ot as F,
+  Ce as G,
+  Ke as H,
+  We as P,
+  tt as a,
+  st as b,
   g as c,
-  at as d,
-  et as e,
-  Le as f,
-  mt as g,
-  lt as h,
-  it as i,
-  st as j,
+  dt as d,
+  nt as e,
+  Ae as f,
+  ft as g,
+  gt as h,
+  mt as i,
+  pt as j,
   P as k,
-  X as l,
+  K as l,
   h as m,
-  Xe as n,
-  We as o,
-  He as p,
-  ct as q,
-  Ne as r,
-  Be as s,
-  Se as t,
-  tt as u,
-  $e as v,
-  Ve as w,
-  Re as x,
-  ot as y,
-  nt as z
+  at as n,
+  et as o,
+  Xe as p,
+  ht as q,
+  Ve as r,
+  Ye as s,
+  _e as t,
+  it as u,
+  Oe as v,
+  Qe as w,
+  ze as x,
+  lt as y,
+  ct as z
 };
