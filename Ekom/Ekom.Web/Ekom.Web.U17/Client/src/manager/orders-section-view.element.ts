@@ -561,13 +561,13 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   private renderOrderRow(order: OrderListItem): string {
     const state = order.status;
     return `<div class="ekom-list-row" role="row">
-      <div role="cell" class="ekom-order-number"><span class="ekom-order-reference"><button type="button" data-action="view-order" data-order-id="${escapeHtml(order.uniqueId)}" aria-label="Open order ${escapeHtml(order.referenceId)}">#${escapeHtml(order.referenceId)}</button>${order.needsReview ? '<span class="ekom-review-icon" role="img" aria-label="Needs review" title="Needs review">!</span>' : ''}</span><small>${escapeHtml(state?.orderStatus || 'Needs review')}</small></div>
+      <div role="cell" class="ekom-order-number"><span class="ekom-order-reference"><button type="button" data-action="view-order" data-order-id="${escapeHtml(order.uniqueId)}" aria-label="Open order ${escapeHtml(order.orderNumber || order.referenceId)}">#${escapeHtml(order.orderNumber || order.referenceId)}</button>${order.needsReview ? '<span class="ekom-review-icon" role="img" aria-label="Needs review" title="Needs review">!</span>' : ''}</span><small>${escapeHtml(state?.orderStatus || 'Needs review')}</small></div>
       <span role="cell" class="ekom-row-date">${escapeHtml(formatDate(order.createDate))}</span>
       <div role="cell" class="ekom-row-customer"><strong>${escapeStoredHtml(order.customerName)}</strong><span>${escapeStoredHtml(order.customerEmail)}</span></div>
       <strong role="cell" class="ekom-align-right">${escapeHtml(order.formattedTotal)}</strong>
       <div role="cell">${this.renderPaymentMenu(order)}</div>
       <div role="cell">${this.renderRowFulfillment(order)}</div>
-      <button role="cell" type="button" class="ekom-row-open" data-action="view-order" data-order-id="${escapeHtml(order.uniqueId)}" aria-label="Open order ${escapeHtml(order.referenceId)}">›</button>
+      <button role="cell" type="button" class="ekom-row-open" data-action="view-order" data-order-id="${escapeHtml(order.uniqueId)}" aria-label="Open order ${escapeHtml(order.orderNumber || order.referenceId)}">›</button>
     </div>`;
   }
 

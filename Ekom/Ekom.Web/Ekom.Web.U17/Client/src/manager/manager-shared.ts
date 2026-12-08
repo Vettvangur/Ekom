@@ -90,6 +90,7 @@ export type OrderListItem = {
   status?: OrderStatusSnapshot;
   uniqueId: string;
   referenceId: string | number;
+  orderNumber?: string;
   orderStatusCol?: string;
   customerName?: string;
   customerEmail?: string;

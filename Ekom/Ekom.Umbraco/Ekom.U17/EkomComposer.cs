@@ -36,6 +36,7 @@ public sealed class EkomComposer : IComposer
             .AddNotificationAsyncHandler<ContentPublishedNotification, UmbracoEventListeners>()
             .AddNotificationAsyncHandler<ContentUnpublishedNotification, UmbracoEventListeners>()
             .AddNotificationAsyncHandler<ContentSavingNotification, RichTextSavingNotificationHandler>()
+            .AddNotificationAsyncHandler<ContentSavingNotification, SlugSavingNotificationHandler>()
             .AddNotificationAsyncHandler<ContentSavingNotification, UmbracoEventListeners>()
             .AddNotificationAsyncHandler<ContentDeletedNotification, UmbracoEventListeners>()
             .AddNotificationHandler<ContentMovedToRecycleBinNotification, UmbracoEventListeners>()
