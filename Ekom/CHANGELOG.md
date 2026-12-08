@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** make `SearchOrders` fast again on large stores on SQL Server. Its totals and view counts statement spent most of its time waiting on tempdb: it counted the distinct currencies beside the other totals and looked up an open review for every order of the period. The totals now tell one currency from several with a minimum and a maximum, and the count of orders that need review is its own statement, which starts from the open reviews. `OrderViewCounts` counts that view the same way. The counts and totals are unchanged.
+
 * **manager:** make the status filters of the Orders, Customers and Analytics queries cheap for orders that have not been migrated to the three statuses. Each filter mapped the legacy status to a state in SQL before comparing it, which cost hundreds of string comparisons per order and per filter, and `SearchOrders` applies eight of them to every order of the period. They now compare the stored columns directly and select the same orders.
 
 * **manager:** stop a slow customer insights query from failing the whole Analytics view in Umbraco 13/17/18/19. The buyer figures and the weekday and hour counts are now loaded by their own request, `GET /ekom/manager/customerInsights`, beside the charts: the sales figures show as soon as they are ready, and if the insights fail they show an error with a retry instead of taking the charts down. `GET /ekom/manager/charts` no longer returns `customerInsights`. The insights are no longer polled.

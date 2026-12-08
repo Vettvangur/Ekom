@@ -87,7 +87,7 @@ public class ManagerRepository
         whereClause += review;
 
         var sqlBuilder = new StringBuilder($"SELECT CASE WHEN {openReviewExists} THEN 1 ELSE 0 END AS NeedsReview,ReferenceId,UniqueId,OrderNumber,OrderStatusCol,OrderStateCol,PaymentStateCol,FulfillmentStateCol,OriginalOrderStatusCol,FulfilledQuantitiesJson,StatusMappingVersion,StatusRevision,AutoCloseSuppressed,CustomerEmail,CustomerName,CustomerId,CustomerUsername,ShippingCountry,TotalAmount,Currency,StoreAlias,CreateDate,UpdateDate,PaidDate FROM EkomOrders {whereClause} ORDER BY ReferenceId desc");
-        var sqlTotalBuilder = new StringBuilder($"SELECT COUNT(ReferenceId) as Count, AVG(TotalAmount) as AverageAmount, SUM(TotalAmount) as TotalAmount, COUNT(DISTINCT COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN')) as CurrencyCount, MIN(Currency) as Currency FROM EkomOrders {whereClause}");
+        var sqlTotalBuilder = new StringBuilder($"SELECT COUNT(ReferenceId) as Count, AVG(TotalAmount) as AverageAmount, SUM(TotalAmount) as TotalAmount, {CurrencyCountSql("COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN')")} as CurrencyCount, MIN(Currency) as Currency FROM EkomOrders {whereClause}");
 
         int _page = string.IsNullOrEmpty(page) || !int.TryParse(page, out int tempPage) ? 1 : tempPage;
         int _pageSize = string.IsNullOrEmpty(pageSize) || !int.TryParse(pageSize, out int tempPageSize) ? 30 : tempPageSize;
@@ -145,10 +145,11 @@ public class ManagerRepository
 
         var orders = await db.QueryToListAsync<OrderListItem>(sqlQuery, param);
         // The view counts ride on the totals query, so the orders are read once for both.
-        var flags = ViewFlags(views ?? Array.Empty<string>());
+        var requested = views ?? Array.Empty<string>();
+        var flags = ViewFlags(requested);
         OrderListDataTotals totals;
         IReadOnlyList<OrderViewCount>? viewCounts = null;
-        if (flags.Keys.Count == 0)
+        if (flags.Keys.Count == 0 && !flags.NeedsReview)
         {
             totals = db.Execute<OrderListDataTotals>(sqlTotalQuery, param);
         }
@@ -160,11 +161,11 @@ public class ManagerRepository
             string selected = DatePredicate(orderStatus) + StatusPredicate(orderStatus, inlineStatus: false) + review;
             flags.Dates.Add(DatePredicate(orderStatus));
 
-            // SQL Server cannot aggregate an expression that contains a subquery (the review check),
+            // SQL Server cannot aggregate an expression that contains a subquery (the review filter),
             // so each row is flagged in an inner query and the flags are aggregated outside it.
-            var sql = new StringBuilder("SELECT COUNT(CASE WHEN Selected = 1 THEN ReferenceId END), AVG(CASE WHEN Selected = 1 THEN TotalAmount END), SUM(CASE WHEN Selected = 1 THEN TotalAmount END), COUNT(DISTINCT CASE WHEN Selected = 1 THEN COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN') END), MIN(CASE WHEN Selected = 1 THEN Currency END)")
+            var sql = new StringBuilder("SELECT COUNT(CASE WHEN Selected = 1 THEN ReferenceId END), AVG(CASE WHEN Selected = 1 THEN TotalAmount END), SUM(CASE WHEN Selected = 1 THEN TotalAmount END), ").Append(CurrencyCountSql("CASE WHEN Selected = 1 THEN COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN') END")).Append(", MIN(CASE WHEN Selected = 1 THEN Currency END)")
                 .Append(string.Concat(flags.Keys.Select((_, index) => $", SUM(C{index})")))
-                .Append(" FROM (SELECT ReferenceId, TotalAmount, Currency, CASE WHEN ").Append(selected).Append(" THEN 1 ELSE 0 END AS Selected, ").Append(string.Join(", ", flags.Columns))
+                .Append(" FROM (SELECT ReferenceId, TotalAmount, Currency, CASE WHEN ").Append(selected).Append(" THEN 1 ELSE 0 END AS Selected").Append(string.Concat(flags.Columns.Select(column => ", " + column)))
                 .Append(" FROM EkomOrders WHERE (").Append(string.Join(" OR ", flags.Dates.Select(date => $"({date})"))).Append(')')
                 .Append(shared).Append(") ViewFlags");
 
@@ -184,7 +185,8 @@ public class ManagerRepository
             }, sql.ToString(), param).ConfigureAwait(false);
 
             totals = rows[0].Totals;
-            viewCounts = flags.Keys.Select((view, index) => new OrderViewCount { View = view, Count = rows[0].Counts[index] }).ToList();
+            int? needsReviewCount = flags.NeedsReview ? await NeedsReviewCountAsync(db, shared.ToString(), param).ConfigureAwait(false) : null;
+            viewCounts = ViewCounts(requested, flags.Keys, rows[0].Counts, needsReviewCount);
         }
 
         if (!string.IsNullOrWhiteSpace(currency)) { totals.CurrencyCount = 1; totals.Currency = ManagerCurrencyScope.Code(currency); }
@@ -205,17 +207,13 @@ public class ManagerRepository
     /// </summary>
     public async Task<IReadOnlyList<OrderViewCount>> GetOrderViewCountsAsync(DateTime start, DateTime end, string query, string store, IReadOnlyCollection<string> views, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
     {
-        var (keys, columns, dates) = ViewFlags(views);
+        var (keys, columns, dates, needsReview) = ViewFlags(views);
 
-        if (keys.Count == 0) return Array.Empty<OrderViewCount>();
+        if (keys.Count == 0 && !needsReview) return Array.Empty<OrderViewCount>();
 
-        // SQL Server cannot aggregate an expression that contains a subquery (the review check),
-        // so each row is flagged per view in an inner query and the flags are summed outside it.
-        var sql = new StringBuilder("SELECT ").Append(string.Join(", ", keys.Select((_, index) => $"SUM(C{index}) AS C{index}")))
-            .Append(" FROM (SELECT ").Append(string.Join(", ", columns))
-            .Append(" FROM EkomOrders WHERE (").Append(string.Join(" OR ", dates.Select(date => $"({date})"))).Append(')');
-        AppendSharedFilters(sql, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode);
-        sql.Append(ManagerCurrencyScope.Predicate(currency)).Append(") ViewFlags");
+        var shared = new StringBuilder();
+        AppendSharedFilters(shared, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode);
+        shared.Append(ManagerCurrencyScope.Predicate(currency));
 
         var param = new
         {
@@ -242,33 +240,83 @@ public class ManagerRepository
 
         ConfigureCouponComparison(db, couponCode);
 
-        var rows = await db.QueryToListAsync(reader =>
+        int[] totals = new int[keys.Count];
+        if (keys.Count != 0)
         {
-            var counts = new int[keys.Count];
-            for (int i = 0; i < counts.Length; i++)
+            var sql = new StringBuilder("SELECT ").Append(string.Join(", ", keys.Select((_, index) => $"SUM(C{index}) AS C{index}")))
+                .Append(" FROM (SELECT ").Append(string.Join(", ", columns))
+                .Append(" FROM EkomOrders WHERE (").Append(string.Join(" OR ", dates.Select(date => $"({date})"))).Append(')')
+                .Append(shared).Append(") ViewFlags");
+
+            var rows = await db.QueryToListAsync(reader =>
             {
-                // SUM over no rows is NULL.
-                counts[i] = reader.IsDBNull(i) ? 0 : Convert.ToInt32(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture);
-            }
-            return counts;
-        }, sql.ToString(), param).ConfigureAwait(false);
+                var counts = new int[keys.Count];
+                for (int i = 0; i < counts.Length; i++)
+                {
+                    // SUM over no rows is NULL.
+                    counts[i] = reader.IsDBNull(i) ? 0 : Convert.ToInt32(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture);
+                }
+                return counts;
+            }, sql.ToString(), param).ConfigureAwait(false);
 
-        int[] totals = rows.Count > 0 ? rows[0] : new int[keys.Count];
+            if (rows.Count > 0) totals = rows[0];
+        }
 
-        return keys.Select((view, index) => new OrderViewCount { View = view, Count = totals[index] }).ToList();
+        int? needsReviewCount = needsReview ? await NeedsReviewCountAsync(db, shared.ToString(), param).ConfigureAwait(false) : null;
+
+        return ViewCounts(views, keys, totals, needsReviewCount);
+    }
+
+    private const string NeedsReviewView = "NeedsReview";
+
+    /// <summary>
+    /// More than one currency is all the order list needs to know, and two extremes tell it. Counting
+    /// the distinct values beside the other totals makes SQL Server set the orders aside in tempdb
+    /// to read them twice, which took most of the time of an order search on a small Azure tier.
+    /// </summary>
+    private static string CurrencyCountSql(string currency)
+        => $"CASE WHEN MIN({currency}) <> MAX({currency}) THEN 2 WHEN MIN({currency}) IS NULL THEN 0 ELSE 1 END";
+
+    /// <summary>
+    /// The orders with an open review, counted by their own statement. As a filter the review check
+    /// lets the database start from the few open reviews; as one more flag on the scan that counts
+    /// the other views it is looked up for every order of the period.
+    /// </summary>
+    private static async Task<int> NeedsReviewCountAsync(DbContext db, string shared, object param)
+    {
+        string sql = $"SELECT COUNT(ReferenceId) FROM EkomOrders WHERE {DatePredicate(NeedsReviewView)}{shared}{StatusPredicate(NeedsReviewView, inlineStatus: true)}";
+        var rows = await db.QueryToListAsync(reader => Convert.ToInt32(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), sql, param).ConfigureAwait(false);
+        return rows.Count > 0 ? rows[0] : 0;
+    }
+
+    // The counts in the order the views were asked for.
+    private static List<OrderViewCount> ViewCounts(IEnumerable<string> views, List<string> keys, int[] counts, int? needsReviewCount)
+    {
+        var result = new List<OrderViewCount>();
+        foreach (string view in views)
+        {
+            if (result.Any(x => x.View == view)) continue;
+            int index = keys.IndexOf(view);
+            if (index >= 0) result.Add(new OrderViewCount { View = view, Count = counts[index] });
+            else if (view == NeedsReviewView && needsReviewCount.HasValue) result.Add(new OrderViewCount { View = view, Count = needsReviewCount.Value });
+        }
+        return result;
     }
 
     private const int MaxOrderViewCounts = 20;
 
-    // One flag column per recognised view, and the date ranges those views filter on.
-    private static (List<string> Keys, List<string> Columns, HashSet<string> Dates) ViewFlags(IEnumerable<string> views)
+    // One flag column per recognised view, and the date ranges those views filter on. The view of
+    // orders that need review is not flagged: it is counted on its own, see NeedsReviewCountAsync.
+    private static (List<string> Keys, List<string> Columns, HashSet<string> Dates, bool NeedsReview) ViewFlags(IEnumerable<string> views)
     {
         var keys = new List<string>();
         var columns = new List<string>();
         var dates = new HashSet<string>(StringComparer.Ordinal);
+        bool needsReview = false;
 
         foreach (string view in views)
         {
+            if (view == NeedsReviewView) { needsReview = true; continue; }
             if (string.IsNullOrWhiteSpace(view) || keys.Contains(view) || keys.Count >= MaxOrderViewCounts) continue;
             if (StatusPredicate(view, inlineStatus: true) is not string status) continue;
 
@@ -278,7 +326,7 @@ public class ManagerRepository
             keys.Add(view);
         }
 
-        return (keys, columns, dates);
+        return (keys, columns, dates, needsReview);
     }
 
     private string? GetStoreCurrency(string storeAlias)

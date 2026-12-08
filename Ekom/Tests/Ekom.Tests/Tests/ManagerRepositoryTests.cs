@@ -161,6 +161,15 @@ public class ManagerRepositoryTests
         var chart = await f.Repository.GetChartAggregatesAsync(start, end, "main", "AllOrders", currency: "USD");
         Assert.Equal(1, Assert.Single(chart).Orders);
         Assert.Empty(await f.Repository.GetChartAggregatesAsync(start, end, "main", "AllOrders", currency: "USD' OR 1=1 --"));
+        // Without a selected currency the totals say so, whether or not the view counts ride along.
+        foreach (string[]? views in new[] { null, new[] { "NeedsReview", "states:Open;;" } })
+        {
+            var mixed = await f.Repository.SearchOrdersAsync(start, end, "", "main", "AllOrders", "", "", "", "", "", "", "", "", "1", "20", views: views);
+            Assert.True(mixed.Orders.Count() > 1);
+            Assert.Equal("Mixed currencies", mixed.GrandTotal);
+            var single = await f.Repository.SearchOrdersAsync(start, end, "", "main", "AllOrders", "", "", "", "", "", "", "", "", "1", "20", currency: "USD", views: views);
+            Assert.DoesNotContain("Mixed", single.GrandTotal, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
