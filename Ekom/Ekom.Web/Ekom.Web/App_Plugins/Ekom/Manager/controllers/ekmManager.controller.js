@@ -43,14 +43,29 @@
     $scope.mostSoldProductsTotalPages = 0;
     $scope.location = getLocationFromPath();
     $scope.printingEnabled = false;
-    resources.PrintingCapabilities().then(function () {
-      return import("/App_Plugins/Ekom/Manager/libs/printing-section-view.element.js");
-    }).then(function () {
-      $scope.$evalAsync(function () { $scope.printingEnabled = true; });
-    }, function () {
+    function hidePrinting() {
       $scope.$evalAsync(function () {
+        $scope.printingEnabled = false;
         if ($scope.location === "printing") $scope.navigateTo("orders");
       });
+    }
+    resources.ManagerCapabilities().then(function (result) {
+      if (result.data.printingAvailable !== true) {
+        hidePrinting();
+        return;
+      }
+      return resources.PrintingCapabilities().then(function (capabilities) {
+        if (capabilities.data.enabled !== true) {
+          hidePrinting();
+          return;
+        }
+        return import("/App_Plugins/Ekom/Manager/libs/printing-section-view.element.js").then(function () {
+          $scope.$evalAsync(function () { $scope.printingEnabled = true; });
+        });
+      });
+    }).catch(function () {
+      hidePrinting();
+      notificationsService.error("Error", "Could not load printing capabilities. Reload the manager to try again.");
     });
 
       eventsService.on("filter.changed", function (_, args) {

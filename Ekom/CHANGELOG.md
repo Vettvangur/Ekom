@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** discover optional printing through mapped manager capabilities before requesting the printer endpoint, avoiding Umbraco 13 error notifications when Ekom.Printer is absent. Keep the Printing tab hidden unless the installed integration enables it.
+
 * **payments:** record callback completion failures in order activity, retry Straumur checkout completion separately from one-time success notifications, and require reconciliation after fulfillment has started. Requires the matching Ekom.Payments.Core/Straumur callback contract (Core and Straumur `0.2.100` from Payments `release/0.2`).
 
 * **import:** use a scoped `en-US` UI culture when background imports inherit an empty UI culture, preventing Umbraco localization warnings. Restore the caller's UI culture afterward; preserve existing UI cultures, product languages, numeric formatting, and process-wide defaults. Applies to Umbraco 13/17/18.
