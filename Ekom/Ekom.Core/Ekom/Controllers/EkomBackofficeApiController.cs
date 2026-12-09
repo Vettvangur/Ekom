@@ -6,6 +6,7 @@ using Ekom.Models;
 using Ekom.Services;
 using Ekom.Utilities;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -194,6 +195,22 @@ public class EkomBackofficeApiController : ControllerBase
     public Configuration GetConfig()
     {
         return _config;
+    }
+
+    /// <summary>Discover optional manager endpoints without calling an uninstalled plugin.</summary>
+    [HttpGet]
+    [Route("ManagerCapabilities")]
+    [UmbracoUserAuthorize]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+    public ManagerCapabilities GetManagerCapabilities()
+    {
+        var endpoints = _serviceProvider.GetService<EndpointDataSource>();
+        return new ManagerCapabilities
+        {
+            PrintingAvailable = endpoints?.Endpoints.OfType<RouteEndpoint>().Any(endpoint =>
+                string.Equals(endpoint.RoutePattern.RawText?.Trim('/'), "ekom/printer/manager/capabilities", StringComparison.OrdinalIgnoreCase)
+                && endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true) == true,
+        };
     }
 
     /// <summary>

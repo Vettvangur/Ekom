@@ -153,7 +153,7 @@ internal sealed class CheckoutPaymentWindowFixture : IDisposable
 
     // What the Ekom Payments success handler does for a verified payment. Returns whether the order
     // was completed; false means the payment was sent to reconciliation.
-    public async Task<bool> ProviderConfirmsPaymentAsync(Guid? attemptId = null)
+    public async Task<bool> ProviderConfirmsPaymentAsync(Guid? attemptId = null, bool throughPaymentHandler = false)
     {
         var attempt = attemptId ?? await CurrentAttemptIdAsync();
         var checkout = new CheckoutService(NullLogger<CheckoutService>.Instance, _scope.Instance, Repository, null!,
@@ -161,7 +161,19 @@ internal sealed class CheckoutPaymentWindowFixture : IDisposable
             Mock.Of<IMailService>(), Database.Service, Configuration.Resolver.GetRequiredService<CheckoutReservationService>(), Mock.Of<IOrderReviewService>());
         static void KeepStatus(object? sender, CompleteCheckoutEventArgs args) => args.UpdateOrderStatus = false;
         CheckoutEvents.CompleteCheckout += KeepStatus;
-        try { return await Attempts.CompleteAsync(OrderId, attempt, () => checkout.CompleteAsync(OrderId)); }
+        try
+        {
+            if (throughPaymentHandler)
+            {
+                using var services = new ServiceCollection().AddSingleton(checkout).AddSingleton(Attempts).BuildServiceProvider();
+                var settings = new Ekom.Payments.PaymentSettings { OrderUniqueId = OrderId, OrderNumber = "IS-1234", Store = "main", Currency = "ISK", Language = "is-IS" };
+                settings.OrderCustomData["ekomOrderUniqueId"] = OrderId.ToString();
+                settings.OrderCustomData["ekomPaymentAttemptId"] = attempt.ToString();
+                await PaymentCheckoutCompletionTests.InvokeHandlerAsync(services, settings);
+                return true;
+            }
+            return await Attempts.CompleteAsync(OrderId, attempt, () => checkout.CompleteAsync(OrderId));
+        }
         finally { CheckoutEvents.CompleteCheckout -= KeepStatus; }
     }
 

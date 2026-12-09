@@ -199,8 +199,11 @@ class EkomStartup : IComponent
     private async Task RetryCheckoutCompletionAsync(object sender, SuccessEventArgs args)
     {
         var settings = args.OrderStatus.EkomPaymentSettings;
-        if (!settings.OrderCustomData.TryGetValue("ekomOrderUniqueId", out var value) || !Guid.TryParse(value, out var orderId))
-            throw new InvalidOperationException("Payment has no Ekom order reference for checkout completion.");
+        // Standalone payments (for example donations) are completed by their own success handlers.
+        if (!settings.OrderCustomData.TryGetValue("ekomOrderUniqueId", out var value))
+            return;
+        if (!Guid.TryParse(value, out var orderId) || orderId == Guid.Empty)
+            throw new InvalidOperationException("Payment has an invalid Ekom order reference for checkout completion.");
         var checkout = _factory.GetRequiredService<CheckoutService>();
         var attempts = _factory.GetRequiredService<CheckoutPaymentAttemptService>();
         Guid? attemptId = settings.OrderCustomData.TryGetValue("ekomPaymentAttemptId", out var token)

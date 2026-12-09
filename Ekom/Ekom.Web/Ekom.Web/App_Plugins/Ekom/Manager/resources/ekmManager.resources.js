@@ -54,6 +54,9 @@ angular.module("umbraco.resources").factory("Ekom.Manager.Resources", [
       Config: function () {
         return get(Umbraco.Sys.ServerVariables.ekom.backofficeApiEndpoint + "Config");
       },
+      ManagerCapabilities: function () {
+        return get(Umbraco.Sys.ServerVariables.ekom.backofficeApiEndpoint + "ManagerCapabilities");
+      },
       PrintingCapabilities: function () {
         return get("/ekom/printer/manager/capabilities");
       },

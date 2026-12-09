@@ -205,7 +205,7 @@ test('legacy gift card input trims state and reaches search and both export quer
   await dashboard.ExportCsv(null, true);
 
   const configCalls = calls.filter(call => call.url === '/ekom/backoffice/Config');
-  const orderCalls = calls.filter(call => call.url !== '/ekom/backoffice/Config' && call.url !== '/ekom/printer/manager/capabilities');
+  const orderCalls = calls.filter(call => call.url !== '/ekom/backoffice/Config' && call.url !== '/ekom/backoffice/ManagerCapabilities' && call.url !== '/ekom/printer/manager/capabilities');
   assert.equal(configCalls.length, 1);
   assert.equal(orderCalls.length, 4);
   for (const call of orderCalls) {

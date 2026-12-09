@@ -1,13 +1,16 @@
-import { UmbConditionBase as a } from "@umbraco-cms/backoffice/extension-registry";
-class r extends a {
-  constructor(t, i) {
-    super(t, i), this.permitted = !1, fetch("/ekom/printer/manager/capabilities", { credentials: "same-origin", headers: { Accept: "application/json" } }).then(async (e) => {
-      e.ok && (this.permitted = (await e.json()).enabled === !0);
+import { UmbConditionBase as e } from "@umbraco-cms/backoffice/extension-registry";
+class c extends e {
+  constructor(t, a) {
+    super(t, a), this.permitted = !1, fetch("/ekom/backoffice/ManagerCapabilities", { credentials: "same-origin", headers: { Accept: "application/json" } }).then(async (i) => {
+      if (!(!i.ok || (await i.json()).printingAvailable !== !0))
+        return fetch("/ekom/printer/manager/capabilities", { credentials: "same-origin", headers: { Accept: "application/json" } });
+    }).then(async (i) => {
+      i != null && i.ok && (this.permitted = (await i.json()).enabled === !0);
     }).catch(() => {
       this.permitted = !1;
     });
   }
 }
 export {
-  r as default
+  c as default
 };
