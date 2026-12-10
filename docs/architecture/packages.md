@@ -18,7 +18,7 @@ On this page:
 | --- | --- | --- | --- |
 | 17 | `Ekom.U17` | `Ekom.Web.U17` | .NET 10 |
 | 18 | `Ekom.U18` | `Ekom.Web.U18` | .NET 10 |
-| 19 (release candidate) | `Ekom.U19` | `Ekom.Web.U19` | .NET 11 |
+| 19 | `Ekom.U19` | `Ekom.Web.U19` | .NET 11 |
 
 - The **runtime package** contains the Umbraco integration: the composer that sets Ekom up, database setup, Ekom's document types, memory cache loading and catalog routing. It depends on the core packages, so a site does not install those itself.
 - The **web-assets package** contains the built backoffice files for the **Ekom** section and Ekom's property editors. It has no code dependencies. When the site's web project builds, the package copies its files into `wwwroot/App_Plugins/Ekom`. Install it in the web project.
@@ -41,7 +41,7 @@ Ekom.U17 / Ekom.U18 / Ekom.U19
 | `Ekom.AspNetCore` | .NET 8, .NET 10 | Dependency injection registrations for the core, and the mail service. |
 | `Ekom.U17` | .NET 10 | Umbraco 17 integration. Accepts Umbraco 17.0.0 or later, below 18.0.0. |
 | `Ekom.U18` | .NET 10 | Umbraco 18 integration. Accepts Umbraco 18.0.0 or later, below 19.0.0. |
-| `Ekom.U19` | .NET 11 | Umbraco 19 integration. Accepts Umbraco 19.0.0-rc1 or later, below 20.0.0. |
+| `Ekom.U19` | .NET 11 | Umbraco 19 integration. Accepts Umbraco 19.0.0 or later, below 20.0.0. |
 
 A class library that only calls the Ekom API can reference the runtime package for its Umbraco version. Do not assemble Ekom from the core packages on an Umbraco site: without the runtime package nothing registers Ekom with Umbraco.
 

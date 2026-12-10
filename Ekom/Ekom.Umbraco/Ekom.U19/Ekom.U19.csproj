@@ -60,10 +60,10 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.0.0" PrivateAssets="All" />
-        <PackageReference Include="Umbraco.Cms.Api.Common" Version="[19.0.0-rc1,20.0.0)" />
-        <PackageReference Include="Umbraco.Cms.Core" Version="[19.0.0-rc1,20.0.0)" />
-        <PackageReference Include="Umbraco.Cms.Web.Common" Version="[19.0.0-rc1,20.0.0)" />
-        <PackageReference Include="Umbraco.Cms.Web.Website" Version="[19.0.0-rc1,20.0.0)" />
+        <PackageReference Include="Umbraco.Cms.Api.Common" Version="[19.0.0,20.0.0)" />
+        <PackageReference Include="Umbraco.Cms.Core" Version="[19.0.0,20.0.0)" />
+        <PackageReference Include="Umbraco.Cms.Web.Common" Version="[19.0.0,20.0.0)" />
+        <PackageReference Include="Umbraco.Cms.Web.Website" Version="[19.0.0,20.0.0)" />
     </ItemGroup>
 
     <ItemGroup>

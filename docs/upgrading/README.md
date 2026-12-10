@@ -11,7 +11,7 @@ Upgrade one Umbraco major version at a time. A site on Umbraco 17 goes to 18 fir
 | You are on | You want | Read |
 | --- | --- | --- |
 | Umbraco 17 with `Ekom.U17` | Umbraco 18 | [Upgrade from Umbraco 17 to 18](umbraco-17-to-18.md) |
-| Umbraco 18 with `Ekom.U18` | Umbraco 19 (release candidate) | [Upgrade from Umbraco 18 to 19](umbraco-18-to-19.md) |
+| Umbraco 18 with `Ekom.U18` | Umbraco 19 | [Upgrade from Umbraco 18 to 19](umbraco-18-to-19.md) |
 | Any version, with `Ekom.Payments` packages from 1.0 or earlier | The Ekom version that records payments on the order | [Upgrade payments](payments.md) |
 | Any version, with `Ekom.Shipping` packages | The Ekom version that includes the shipping framework | [Upgrade shipping](shipping.md) |
 | Any version, with stock holds that were Hangfire jobs | Ekom's database stock reservations | [Move from Hangfire reservations](reservations.md) |

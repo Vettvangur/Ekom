@@ -94,7 +94,7 @@ The sample sites always reference the local Ekom and plugin projects.
 | --- | --- | --- | --- |
 | `Samples/U17/Ekom.Site.U17` | 17.8.1 | .NET 10 | `https://localhost:44318` |
 | `Samples/U18/Ekom.Site.U18` | 18.3.1 | .NET 10 | `https://localhost:44319` |
-| `Samples/U19/Ekom.Site.U19` | 19.0.0-rc1 | .NET 11 | `https://localhost:44320` |
+| `Samples/U19/Ekom.Site.U19` | 19.0.0 | .NET 11 | `https://localhost:44320` |
 
 Run one from the repository root:
 

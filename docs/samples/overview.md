@@ -17,7 +17,7 @@ On this page:
 | --- | --- | --- | --- |
 | `Samples/U17/Ekom.Site.U17` | 17.8.1 | .NET 10 | `Ekom.U17`, `Ekom.Web.U17`, `Ekom.Printer`, and the main Algolia, Klaviyo and Mailchimp projects |
 | `Samples/U18/Ekom.Site.U18` | 18.3.1 | .NET 10 | `Ekom.U18`, `Ekom.Web.U18`, `Ekom.Printer`, and the U18 Algolia, Klaviyo and Mailchimp projects |
-| `Samples/U19/Ekom.Site.U19` | 19.0.0-rc1 | .NET 11 | `Ekom.U19`, `Ekom.Web.U19`, `Ekom.Printer`, and the U19 Algolia, Klaviyo and Mailchimp projects |
+| `Samples/U19/Ekom.Site.U19` | 19.0.0 | .NET 11 | `Ekom.U19`, `Ekom.Web.U19`, `Ekom.Printer`, and the U19 Algolia, Klaviyo and Mailchimp projects |
 
 Each sample references the Ekom and plugin projects in the repository directly, not the NuGet packages. Each has its own SQLite database, checked in under `umbraco/Data`.
 

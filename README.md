@@ -63,7 +63,7 @@ Install the runtime package and the web-assets package of the row that matches y
 | --- | --- | --- | --- |
 | 17 | 10 | `Ekom.U17` | `Ekom.Web.U17` |
 | 18 | 10 | `Ekom.U18` | `Ekom.Web.U18` |
-| 19 (release candidate) | 11 | `Ekom.U19` | `Ekom.Web.U19` |
+| 19 | 11 | `Ekom.U19` | `Ekom.Web.U19` |
 | 13 | 8 | `Ekom.U10` | `Ekom.Web` |
 
 The documentation covers Umbraco 17, 18 and 19. `Ekom.U10` is the retained package name for the Umbraco 13 integration. It does not support Umbraco 10.

@@ -4,7 +4,7 @@
 
 This page moves an Ekom site from Umbraco 18 to Umbraco 19. You swap the Umbraco 18 packages for their Umbraco 19 versions and move the site to .NET 11. The one Ekom change that affects storefront code is catalog search, because Umbraco 19 replaces the Examine indexes that Ekom searched before.
 
-Umbraco 19 is a release candidate. The Ekom Umbraco 19 packages are built against Umbraco `19.0.0-rc1`. Test the upgrade on a copy of the site before you run it in production.
+The Ekom Umbraco 19 packages are built against Umbraco `19.0.0`. Test the upgrade on a copy of the site before you run it in production.
 
 On this page:
 
@@ -31,7 +31,7 @@ Your site needs this page if it references `Ekom.U18` and you are upgrading Umbr
 | Klaviyo | `Ekom.Klaviyo.U18` | `Ekom.Klaviyo.U19` |
 | Mailchimp | `Ekom.Mailchimp.U18` | `Ekom.Mailchimp.U19` |
 | Target framework | .NET 10 (`net10.0`) | .NET 11 (`net11.0`) |
-| Umbraco versions accepted | 18.0.0 or later, below 19.0.0 | 19.0.0-rc1 or later, below 20.0.0 |
+| Umbraco versions accepted | 18.0.0 or later, below 19.0.0 | 19.0.0 or later, below 20.0.0 |
 
 `Ekom.U19` is compiled from the same source code as `Ekom.U17` and `Ekom.U18`, with the Umbraco 19 differences switched on. `Ekom.Web.U19` is built from the same backoffice client, against the Umbraco 19 backoffice packages. The Ekom API, the configuration keys, the database tables, the backoffice section alias `ekommanager` and the `/ekom/manager` endpoints are the same.
 

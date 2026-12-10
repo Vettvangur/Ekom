@@ -50,17 +50,17 @@
   <ItemGroup>
     <PackageReference Include="Algolia.Search" Version="7.47.0"/>
     <PackageReference Include="HtmlAgilityPack" Version="1.13.1"/>
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.0"/>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0"/>
-    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0"/>
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0"/>
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.1"/>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1"/>
+    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1"/>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1"/>
     <!-- Algolia.Search caps Microsoft.Extensions.Logging below 11.0.0, while Umbraco 19 requires 11.x.
          Referencing 11.x directly resolves the conflict; NU1608 reports the exceeded cap. -->
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" NoWarn="NU1608"/>
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" NoWarn="NU1608"/>
-    <PackageReference Include="Microsoft.Extensions.Options" Version="11.0.0"/>
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" NoWarn="NU1608"/>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" NoWarn="NU1608"/>
+    <PackageReference Include="Microsoft.Extensions.Options" Version="11.0.1"/>
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.0.0" PrivateAssets="All"/>
-    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[19.0.0-rc1,20.0.0)"/>
+    <PackageReference Include="Umbraco.Cms.Api.Management" Version="[19.0.0,20.0.0)"/>
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseProjectReferences)' == 'true'">

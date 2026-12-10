@@ -23,7 +23,7 @@ Choose the Ekom packages by the Umbraco major version the site will run after th
 | --- | --- | --- | --- |
 | 17 | `Ekom.U17` | `Ekom.Web.U17` | `Ekom.Algolia`, `Ekom.Klaviyo`, `Ekom.Mailchimp` |
 | 18 | `Ekom.U18` | `Ekom.Web.U18` | `Ekom.Algolia.U18`, `Ekom.Klaviyo.U18`, `Ekom.Mailchimp.U18` |
-| 19 (release candidate) | `Ekom.U19` | `Ekom.Web.U19` | `Ekom.Algolia.U19`, `Ekom.Klaviyo.U19`, `Ekom.Mailchimp.U19` |
+| 19 | `Ekom.U19` | `Ekom.Web.U19` | `Ekom.Algolia.U19`, `Ekom.Klaviyo.U19`, `Ekom.Mailchimp.U19` |
 
 - The runtime package goes in the project that runs the site. The web-assets package goes in the site project that contains `wwwroot`. Both must have the same Umbraco suffix.
 - The integration packages are optional. Install only the ones the site uses. For Umbraco 17 the package name has no suffix.

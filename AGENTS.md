@@ -147,6 +147,6 @@ dotnet pack "Plugins/Ekom.Klaviyo/Ekom.Klaviyo.csproj"
 ## Notes
 - If adding new projects, update solutions and lock files as needed.
 - Keep API revisions and base URLs configurable via options.
-- This repo supports Umbraco 13, 17, 18, and 19 (release candidate). `Ekom.U19` compiles the shared `Ekom.U17` source with `UMBRACO_18;UMBRACO_19` defined and targets .NET 11. `Ekom.U10` is the retained package name for Umbraco 13.
+- This repo supports Umbraco 13, 17, 18, and 19. `Ekom.U19` compiles the shared `Ekom.U17` source with `UMBRACO_18;UMBRACO_19` defined and targets .NET 11. `Ekom.U10` is the retained package name for Umbraco 13.
 - For local dev with plugin, confirm UseProjectReferences value.
 - Update this file when build/test conventions change.

@@ -10,7 +10,7 @@ Install the package that matches your Umbraco version. Ekom must already be inst
 | --- | --- |
 | 13 and 17 | `Ekom.Klaviyo` |
 | 18 | `Ekom.Klaviyo.U18` |
-| 19 (release candidate) | `Ekom.Klaviyo.U19` |
+| 19 | `Ekom.Klaviyo.U19` |
 
 ```bash
 dotnet add package Ekom.Klaviyo
