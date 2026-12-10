@@ -157,3 +157,13 @@ Pull requests that change `.github/scripts` or the publishing workflow run these
 - [Upgrading](../upgrading/README.md): changes in a release that need action from sites.
 
 [Back to Contributing](README.md)
+
+### Release workflow failures after publication
+
+The release workflow uses the pinned upstream release-please action through `.github/scripts/run-release-please.mjs`. It keeps upstream version selection, release creation, PR creation, and outputs. The runner retries GitHub API reads and label additions at most twice after transient transport failures or HTTP 429/500/502/503/504 responses. It honors `Retry-After` up to 30 seconds; longer waits remain failures. It never automatically replays release/PR creation, GraphQL mutations, or label deletion.
+
+If a failure persists, the job fails and reports the error type, HTTP status, network code and nested causes when available. Request objects and authorization headers are not logged. The release token is redacted from error messages. This avoids upstream's empty `release-please failed:` message when an exception has an empty message.
+
+For a failure after publication, check the GitHub release/tag, the release PR labels and the tag-triggered `publish-ekom` run before taking recovery action. A failed release-please run does not necessarily mean package publication failed. Do not delete/recreate a tag or republish packages just to clear the workflow status.
+
+The 1.4.27 incident created the release and applied `autorelease: tagged`, then failed with no exception details. Its exact API/transport cause cannot be recovered from that log. The retry policy addresses transient failures in those safe operations; it does not assume every empty error is transient or hide permanent failures.
