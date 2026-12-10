@@ -81,7 +81,7 @@ The Manager has two parts. The Ekom package for your Umbraco version supplies th
 | --- | --- | --- |
 | 17 | `Ekom.U17` | `Ekom.Web.U17` |
 | 18 | `Ekom.U18` | `Ekom.Web.U18` |
-| 19 (release candidate) | `Ekom.U19` | `Ekom.Web.U19` |
+| 19 | `Ekom.U19` | `Ekom.Web.U19` |
 
 All three use the same Manager. `Ekom.Web.U18` and `Ekom.Web.U19` are built from the `Ekom.Web.U17` client source, and `Ekom.U18` and `Ekom.U19` compile the `Ekom.U17` source, so the views, labels and endpoints are the same on 17, 18 and 19.
 

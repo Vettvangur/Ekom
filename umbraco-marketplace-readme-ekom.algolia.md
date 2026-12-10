@@ -10,7 +10,7 @@ Install the package that matches your Umbraco version. Ekom must already be inst
 | --- | --- |
 | 13 and 17 | `Ekom.Algolia` |
 | 18 | `Ekom.Algolia.U18` |
-| 19 (release candidate) | `Ekom.Algolia.U19` |
+| 19 | `Ekom.Algolia.U19` |
 
 ```bash
 dotnet add package Ekom.Algolia

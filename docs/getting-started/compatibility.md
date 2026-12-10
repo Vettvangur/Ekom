@@ -19,7 +19,7 @@ On this page:
 | --- | --- | --- | --- |
 | 17 | .NET 10 (`net10.0`) | `Ekom.U17` | `Ekom.Web.U17` |
 | 18 | .NET 10 (`net10.0`) | `Ekom.U18` | `Ekom.Web.U18` |
-| 19 (release candidate) | .NET 11 (`net11.0`) | `Ekom.U19` | `Ekom.Web.U19` |
+| 19 | .NET 11 (`net11.0`) | `Ekom.U19` | `Ekom.Web.U19` |
 
 The runtime package contains the Ekom API, the Umbraco integration and the database setup. The web-assets package contains the Ekom backoffice user interface: the **Ekom** section and Ekom's property editors.
 
@@ -33,9 +33,9 @@ Each runtime package declares the range of Umbraco versions it accepts. NuGet re
 | --- | --- |
 | `Ekom.U17` | 17.0.0 or later, below 18.0.0 |
 | `Ekom.U18` | 18.0.0 or later, below 19.0.0 |
-| `Ekom.U19` | 19.0.0-rc1 or later, below 20.0.0 |
+| `Ekom.U19` | 19.0.0 or later, below 20.0.0 |
 
-Umbraco 19 is a release candidate. The `Ekom.U19` range starts at the first release candidate and also includes the final 19.x releases.
+The `Ekom.U19` range starts at the final Umbraco 19.0.0 release. Upgrade sites that run an Umbraco 19 release candidate to 19.0.0 or later before installing it.
 
 ## What differs between Umbraco 17, 18 and 19
 

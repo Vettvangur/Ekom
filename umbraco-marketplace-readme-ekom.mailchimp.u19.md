@@ -10,7 +10,7 @@ Install the package that matches your Umbraco version. Ekom must already be inst
 | --- | --- |
 | 17 | `Ekom.Mailchimp` |
 | 18 | `Ekom.Mailchimp.U18` |
-| 19 (release candidate) | `Ekom.Mailchimp.U19` |
+| 19 | `Ekom.Mailchimp.U19` |
 
 ```bash
 dotnet add package Ekom.Mailchimp
