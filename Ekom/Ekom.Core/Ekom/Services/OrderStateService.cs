@@ -187,9 +187,15 @@ internal sealed class OrderStateService : IOrderStateService
         => MigrationPageAsync(afterReferenceId, true, ct);
 
     // Startup repairs only the old Incomplete mapping, across every store. It must not
-    // opt other legacy orders into migration or trigger automatic closing.
+    // opt other legacy orders into migration or trigger automatic closing. A marker is
+    // written only after every page succeeds; interrupted passes can safely start again.
     internal async Task<int> RepairIncompletePaymentsAsync(CancellationToken ct = default)
     {
+        await using var db = _factory.GetDatabase();
+        var markers = db.GetTable<OrderPaymentMigrationState>()
+            .Where(x => x.Name == OrderPaymentMigrationState.IncompletePaymentStatus);
+        if (await markers.AnyAsync(ct).ConfigureAwait(false)) return 0;
+
         var after = 0;
         var repaired = 0;
         OrderStateMigrationPage page;
@@ -200,6 +206,22 @@ internal sealed class OrderStateService : IOrderStateService
             repaired += page.Migrated;
             after = page.NextReferenceId;
         } while (page.HasMore);
+
+        // A crash before this insert leaves no marker. Already committed pages remain
+        // idempotent on retry. Serialize the final check/insert for concurrent hosts.
+        ct.ThrowIfCancellationRequested();
+        await using var transaction = await db.BeginTransactionAsync(IsolationLevel.Serializable, ct).ConfigureAwait(false);
+        if (!await markers.AnyAsync(ct).ConfigureAwait(false))
+        {
+            await db.InsertAsync(new OrderPaymentMigrationState
+            {
+                Name = OrderPaymentMigrationState.IncompletePaymentStatus,
+                LastReferenceId = after,
+                Migrated = repaired,
+                UpdatedUtc = DateTime.UtcNow,
+            }, token: ct).ConfigureAwait(false);
+        }
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
         return repaired;
     }
 
