@@ -66,11 +66,14 @@ internal sealed class LegacyPaymentDataRow
     public DateTime Date { get; set; }
 }
 
-/// <summary>How far the copy of old payments has come. One row.</summary>
+/// <summary>Payment migration progress, keyed by migration name.</summary>
 [Table(Name = "EkomOrderPaymentMigration")]
 internal sealed class OrderPaymentMigrationState
 {
     internal const string LegacyPayments = "legacy-payments";
+
+    // This row is inserted only when the complete repair pass has succeeded.
+    internal const string IncompletePaymentStatus = "incomplete-payment-status-v1";
 
     [PrimaryKey, NotNull, Column(Length = 50)]
     public string Name { get; set; } = LegacyPayments;
