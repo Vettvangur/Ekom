@@ -127,7 +127,9 @@ internal static class OrderStateRules
                     case LegacyStatus.Closed: order = OrderStatus.Closed; break;
                     case LegacyStatus.Returned: order = OrderStatus.Closed; break;
                     case LegacyStatus.Incomplete:
-                        // Returning to the basket does not erase a payment that already started.
+                        // Returning to the basket ends the pending checkout, not its payment history.
+                        if (order == OrderStatus.Draft && payment == PaymentStatus.Pending && !data.PaidDate.HasValue)
+                            payment = PaymentStatus.NotStarted;
                         break;
                     case LegacyStatus.Wishlist:
                     case LegacyStatus.WaitingForPayment:

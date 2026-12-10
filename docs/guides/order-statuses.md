@@ -43,7 +43,7 @@ A manager user can also set the payment status by hand. Ekom records that as a m
 
 | Status | Meaning |
 | --- | --- |
-| `NotStarted` | No payment has started. Shown as **Not Started** for an incomplete basket. |
+| `NotStarted` | The basket is not currently awaiting payment: payment has not started, or the pending checkout returned to the basket. Shown as **Not Started**. Previous payment attempts remain in the history. |
 | `Pending` | Payment has started and is awaiting a result or confirmation. An accepted order can be Open / Pending. |
 | `Authorized` | The money is authorized, but the capture is not recorded. Authorized is not Paid. |
 | `Paid` | The payment counts as complete for the store's payment process. Together with Fulfilled, it can close the order automatically. |
@@ -261,7 +261,7 @@ The same preview/apply endpoint also repairs previously migrated **Draft / Pendi
 
 After a successful pass, a durable `incomplete-payment-status-v1` completion marker in `EkomOrderPaymentMigration` makes subsequent startups perform only an indexed marker check, with no repair scans. The marker is written only after every batch finishes. Failed or interrupted runs leave no marker and retry safely from the beginning on the next startup; already repaired orders are excluded. Safely skipped orders do not prevent completion and are not automatically rechecked after completion; use the manual preview/apply endpoint to recheck them. The automatic repair does not migrate other legacy orders, close orders, or replay payment, stock, email or status handlers. Failures are logged and retried on the next startup.
 
-Legacy payment-provider records are checked too. Records that cannot yet be linked to an order block the repair conservatively; reconcile those records before retrying through the manual preview/apply endpoint. An unmigrated Incomplete order with payment evidence keeps Pending when migrated. Returning from a payment to an Incomplete basket also preserves its existing payment status.
+Legacy payment-provider records are checked too. Records that cannot yet be linked to an order block the repair conservatively; reconcile those records before retrying through the manual preview/apply endpoint. An unmigrated Incomplete order with payment evidence keeps Pending when migrated. When a pending Draft checkout returns from the payment provider and changes from WaitingForPayment to Incomplete, its payment status resets to Not Started. Payment history is retained, and authorized, paid and other financial statuses are preserved. Saving an already-Incomplete basket does not reset its payment status.
 
 The migration keeps the legacy status and the original status, the stored amounts, dates, order data and history. It does not run payment, stock, email or status handlers again. The preview shows the result after automatic closing. The migration has been rehearsed on SQLite but not on SQL Server.
 
