@@ -22,17 +22,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.13.0
+      # Use the same upstream bundle as v4, pinned to the version used for Ekom 1.4.27.
+      # Its exported main accepts a fetch override; the runner adds safe retries and error details.
+      - name: Check out pinned release-please action
+        uses: actions/checkout@v4
+        with:
+          repository: googleapis/release-please-action
+          ref: 5c625bfb5d1ff62eadeeb3772007f7f66fdcf071
+          path: .release-please-action
+          persist-credentials: false
       - name: Validate release configuration
-        run: node --test .github/scripts/select-release-config.test.mjs
+        run: node --test .github/scripts/select-release-config.test.mjs .github/scripts/run-release-please.test.mjs
+        env:
+          RELEASE_PLEASE_BUNDLE: .release-please-action/dist/index.js
       - name: Select release configuration
         id: config
         env:
           RELEASE_BRANCH: ${{ github.ref_name }}
         run: node .github/scripts/select-release-config.mjs
-      - id: rp
-        uses: googleapis/release-please-action@v4
-        with:
-          target-branch: ${{ github.ref_name }}
-          config-file: ${{ steps.config.outputs.file }}
-          manifest-file: .release-please-manifest.json
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      - name: Run release-please
+        id: rp
+        run: node .github/scripts/run-release-please.mjs
+        env:
+          INPUT_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          INPUT_TARGET-BRANCH: ${{ github.ref_name }}
+          INPUT_CONFIG-FILE: ${{ steps.config.outputs.file }}
+          INPUT_MANIFEST-FILE: .release-please-manifest.json
