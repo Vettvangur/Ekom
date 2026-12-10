@@ -11,6 +11,7 @@ internal sealed class SecurityService : ISecurityService
     private readonly IUserService _userService;
     private Umbraco.Cms.Core.Models.Membership.IUser? _currentUser;
     private string? _currentUserName;
+    private Guid? _currentUserKey;
     private bool _currentUserResolved;
 
 #if UMBRACO_18
@@ -83,8 +84,8 @@ internal sealed class SecurityService : ISecurityService
     /// <summary>
     /// Resolves the backoffice user once per service instance. The service is scoped, so the
     /// several permission checks made for one request share a single user lookup instead of
-    /// querying the database each time. The cache is keyed by user name so a different
-    /// identity is never served a previous lookup.
+    /// querying the database each time. The cache is keyed by user name and user key so a
+    /// different identity is never served a previous lookup.
     /// </summary>
     private Umbraco.Cms.Core.Models.Membership.IUser? GetCurrentUser()
     {
@@ -96,14 +97,27 @@ internal sealed class SecurityService : ISecurityService
         }
 
         var userName = ticket.GetUserName();
+        var userKey = ticket.GetUserKey();
 
-        if (_currentUserResolved && string.Equals(_currentUserName, userName, StringComparison.Ordinal))
+        if (_currentUserResolved
+            && string.Equals(_currentUserName, userName, StringComparison.Ordinal)
+            && _currentUserKey == userKey)
         {
             return _currentUser;
         }
 
-        _currentUser = _userService.GetByUsername(userName);
+        var user = string.IsNullOrEmpty(userName) ? null : _userService.GetByUsername(userName);
+
+        // The identity names the user it was issued to. A user loaded by name that has another
+        // key is someone else, for example a member whose user name matches a backoffice user's.
+        if (user != null && userKey.HasValue && user.Key != userKey.Value)
+        {
+            user = null;
+        }
+
+        _currentUser = user;
         _currentUserName = userName;
+        _currentUserKey = userKey;
         _currentUserResolved = true;
 
         return _currentUser;
