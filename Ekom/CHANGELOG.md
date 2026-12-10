@@ -436,6 +436,13 @@
 * **tracking:** capture consent-aware, first-touch Mailchimp campaign attribution and persist it with orders.
 * **warehouse:** add cache-only balance reads, changed-only writes, explicit clearing, partial-success bulk updates, and SKU-level warehouse results.
 
+## [1.4.24](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.23...Ekom-v1.4.24) (2026-12-10)
+
+
+### Bug Fixes
+
+* build Umbraco 19 packages against 19.0.0 and resolve backoffice users on management API requests ([#1322](https://github.com/Vettvangur/Ekom/issues/1322)) ([5e58002](https://github.com/Vettvangur/Ekom/commit/5e580021125b9020d1b71cce10ade3e351ff8f72))
+
 ## [1.4.23](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.22...Ekom-v1.4.23) (2026-12-08)
 
 
