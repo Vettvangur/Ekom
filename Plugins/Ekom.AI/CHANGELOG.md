@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/Vettvangur/Ekom/compare/Ekom.AI.U17-v1.0.0...Ekom.AI.U17-v1.1.0) (2026-12-10)
+
+
+### Miscellaneous Chores
+
+* **Ekom.AI.U17:** Synchronize Ekom.AI versions
+
 ## 1.0.0 (2026-12-10)
 
 
