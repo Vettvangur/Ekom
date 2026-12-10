@@ -56,6 +56,86 @@ public sealed class OrderStateMigrationTests
     }
 
     [Fact]
+    public async Task CompletedStartupRepairOnlyReadsTheDurableMarker()
+    {
+        using var fixture = new Fixture(managerAccess: false);
+        using var db = fixture.Factory.GetDatabase();
+        // Even an empty pass completes permanently, rather than scanning every startup.
+        Assert.Equal(0, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Equal(OrderPaymentMigrationState.IncompletePaymentStatus,
+            db.GetTable<OrderPaymentMigrationState>().Single().Name);
+        db.DropTable<OrderData>();
+        Assert.Equal(0, await fixture.Service.RepairIncompletePaymentsAsync());
+    }
+
+    [Fact]
+    public async Task InterruptedStartupRepairRetriesCommittedPagesWithoutRepeatingThem()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var cache = new Mock<IMemoryCache>();
+        // Cache invalidation runs only after a whole page commits.
+        cache.Setup(x => x.Remove(It.IsAny<object>())).Callback(() => cancellation.Cancel());
+        using var fixture = new Fixture(managerAccess: false, migrationCache: cache.Object);
+        using var db = fixture.Factory.GetDatabase();
+        for (var i = 0; i < 103; i++) fixture.AddMappedIncomplete();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fixture.Service.RepairIncompletePaymentsAsync(cancellation.Token));
+        Assert.Empty(db.GetTable<OrderPaymentMigrationState>());
+        Assert.Equal(100, db.OrderData.Count(x => x.PaymentStateCol == "NotStarted"));
+        Assert.Equal(3, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Equal(103, db.OrderData.Count(x => x.PaymentStateCol == "NotStarted" && x.StatusRevision == 2));
+        Assert.Single(db.GetTable<OrderPaymentMigrationState>());
+    }
+
+    [Fact]
+    public async Task FailedStartupPageLeavesNoMarkerAndRetriesRemainingOrders()
+    {
+        using var fixture = new Fixture(managerAccess: false);
+        using var db = fixture.Factory.GetDatabase();
+        for (var i = 0; i < 103; i++) fixture.AddMappedIncomplete();
+        db.Execute("CREATE TRIGGER FailRepair BEFORE UPDATE ON EkomOrders WHEN OLD.ReferenceId = 101 BEGIN SELECT RAISE(ABORT, 'repair test failure'); END");
+        await Assert.ThrowsAsync<SqliteException>(() => fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Empty(db.GetTable<OrderPaymentMigrationState>());
+        Assert.Equal(100, db.OrderData.Count(x => x.PaymentStateCol == "NotStarted"));
+        db.Execute("DROP TRIGGER FailRepair");
+        Assert.Equal(3, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Equal(103, db.OrderData.Count(x => x.PaymentStateCol == "NotStarted" && x.StatusRevision == 2));
+        Assert.Single(db.GetTable<OrderPaymentMigrationState>());
+    }
+
+    [Fact]
+    public async Task FailedCompletionMarkerWriteCanRetryAfterAllOrdersWereRepaired()
+    {
+        using var fixture = new Fixture(managerAccess: false);
+        using var db = fixture.Factory.GetDatabase();
+        fixture.AddMappedIncomplete();
+        db.Execute("CREATE TRIGGER FailMarker BEFORE INSERT ON EkomOrderPaymentMigration BEGIN SELECT RAISE(ABORT, 'marker test failure'); END");
+        await Assert.ThrowsAsync<SqliteException>(() => fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Empty(db.GetTable<OrderPaymentMigrationState>());
+        Assert.Equal("NotStarted", db.OrderData.Single().PaymentStateCol);
+        db.Execute("DROP TRIGGER FailMarker");
+        Assert.Equal(0, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Equal(2, db.OrderData.Single().StatusRevision);
+        Assert.Single(db.GetTable<OrderPaymentMigrationState>());
+    }
+
+    [Fact]
+    public async Task SafelySkippedOrdersCompleteStartupPassButRemainAvailableToManualRepair()
+    {
+        using var fixture = new Fixture();
+        using var db = fixture.Factory.GetDatabase();
+        var id = fixture.AddMappedIncomplete();
+        db.Insert(new CheckoutPaymentOperationData { OrderId = id, Owner = "checkout" });
+        Assert.Equal(0, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Single(db.GetTable<OrderPaymentMigrationState>());
+        db.GetTable<CheckoutPaymentOperationData>().Delete();
+        Assert.Equal(0, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Equal("Pending", db.OrderData.Single().PaymentStateCol);
+        Assert.Equal(1, (await fixture.Service.MigrateAsync()).Migrated);
+        Assert.Equal("NotStarted", db.OrderData.Single().PaymentStateCol);
+    }
+
+    [Fact]
     public async Task StartupShutdownBeforeApplicationStartedLeavesOrdersUntouched()
     {
         using var fixture = new Fixture(managerAccess: false);
@@ -564,7 +644,7 @@ public sealed class OrderStateMigrationTests
         public Mock<IOrderStatusPersistenceHandler> Handler { get; } = new(MockBehavior.Strict);
         public Mock<IStockReservationService> Stock { get; } = new(MockBehavior.Strict);
 
-        public Fixture(bool autoClose = true, string? path = null, bool managerAccess = true)
+        public Fixture(bool autoClose = true, string? path = null, bool managerAccess = true, IMemoryCache? migrationCache = null)
         {
             var connectionString = path == null ? $"Data Source=status-migration-{Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False" : $"Data Source={path};Pooling=False";
             _connection = new SqliteConnection(connectionString);
@@ -583,7 +663,7 @@ public sealed class OrderStateMigrationTests
             access.Setup(x => x.GetAllowedStoreAliases()).Returns(new[] { "main", "Store" });
             var attempts = new CheckoutPaymentAttemptService(Factory, Stock.Object, new ActivityLogRepository(NullLogger<ActivityLogRepository>.Instance, Factory), NullLogger<CheckoutPaymentAttemptService>.Instance, _cache);
             Handler.Setup(x => x.PersistAsync(It.IsAny<DbContext>(), It.IsAny<OrderData>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            Service = new(Factory, new Configuration(root), access.Object, _cache, attempts, new HttpContextAccessor(), new[] { Handler.Object });
+            Service = new(Factory, new Configuration(root), access.Object, migrationCache ?? _cache, attempts, new HttpContextAccessor(), new[] { Handler.Object });
         }
 
         public Guid Add(string status, string store = "main")
@@ -591,6 +671,17 @@ public sealed class OrderStateMigrationTests
             var id = Guid.NewGuid();
             using var db = Factory.GetDatabase();
             db.Insert(new OrderData { UniqueId = id, StoreAlias = store, OrderStatusCol = status, OrderInfo = "{}", TotalAmount = 123.45m, Currency = "ISK" });
+            return id;
+        }
+
+        public Guid AddMappedIncomplete()
+        {
+            var id = Add("Incomplete");
+            using var db = Factory.GetDatabase();
+            db.OrderData.Where(x => x.UniqueId == id)
+                .Set(x => x.StatusMappingVersion, 1).Set(x => x.StatusRevision, 1)
+                .Set(x => x.OriginalOrderStatusCol, "Incomplete").Set(x => x.OrderStateCol, "Draft")
+                .Set(x => x.PaymentStateCol, "Pending").Set(x => x.FulfillmentStateCol, "Unfulfilled").Update();
             return id;
         }
 
