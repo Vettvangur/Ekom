@@ -35,6 +35,15 @@
         "Ekom.Brevo.U18",
         "Ekom.Brevo.U19"
       ]
+    },
+    {
+      "type": "linked-versions",
+      "groupName": "Ekom.AI",
+      "components": [
+        "Ekom.AI.U17",
+        "Ekom.AI.U18",
+        "Ekom.AI.U19"
+      ]
     }
   ],
   "packages": {
@@ -238,6 +247,51 @@
         {
           "type": "xml",
           "path": "Ekom.Brevo.U19.csproj",
+          "xpath": "/Project/PropertyGroup/Version"
+        }
+      ],
+      "skip-changelog": true
+    },
+    "Plugins/Ekom.AI": {
+      "component": "Ekom.AI.U17",
+      "package-name": "Ekom.AI.U17",
+      "include-component-in-tag": true,
+      "release-type": "simple",
+      "initial-version": "1.0.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "Ekom.AI.U17.csproj",
+          "xpath": "/Project/PropertyGroup/Version"
+        }
+      ],
+      "changelog-path": "CHANGELOG.md"
+    },
+    "Plugins/Ekom.AI/U18": {
+      "component": "Ekom.AI.U18",
+      "package-name": "Ekom.AI.U18",
+      "include-component-in-tag": true,
+      "release-type": "simple",
+      "initial-version": "1.0.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "Ekom.AI.U18.csproj",
+          "xpath": "/Project/PropertyGroup/Version"
+        }
+      ],
+      "skip-changelog": true
+    },
+    "Plugins/Ekom.AI/U19": {
+      "component": "Ekom.AI.U19",
+      "package-name": "Ekom.AI.U19",
+      "include-component-in-tag": true,
+      "release-type": "simple",
+      "initial-version": "1.0.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "Ekom.AI.U19.csproj",
           "xpath": "/Project/PropertyGroup/Version"
         }
       ],

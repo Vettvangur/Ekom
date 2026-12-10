@@ -1,0 +1,31 @@
+name: validate-ekom-ai
+
+on:
+  pull_request:
+    paths:
+      - 'Plugins/Ekom.AI/**'
+      - 'Plugins/Ekom.AI.Tests/**'
+      - 'Ekom/Ekom.Umbraco/Ekom.U17/BackofficeUserAccessor.cs'
+      - 'Ekom/Ekom.Umbraco/Ekom.U17/Services/SecurityService.cs'
+      - 'Ekom/Ekom.Core/Ekom/Repositories/ManagerRepository.cs'
+      - '.github/workflows/*ekom-ai*.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        umbraco: [17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Test Ekom AI tools
+        run: dotnet test Plugins/Ekom.AI.Tests/Ekom.AI.Tests.csproj -c Release -p:EkomAIUmbracoVersion=${{ matrix.umbraco }}

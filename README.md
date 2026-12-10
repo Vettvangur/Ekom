@@ -116,6 +116,7 @@ The gateway packages need Ekom 1.2 or later. A gateway that has no package can b
 | Package | Adds |
 | --- | --- |
 | [Ekom.Algolia](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Algolia) | Product, category and content indexing, and product search through Algolia |
+| [Ekom.AI](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.AI) | Read-only order tools for Umbraco AI agents and Copilot (Umbraco 17+) |
 | [Ekom.Brevo](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Brevo) | Brevo contacts, email subscriptions, completed orders and transactional email (Umbraco 17+) |
 | [Ekom.Klaviyo](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Klaviyo) | Order events and catalog synchronization with Klaviyo |
 | [Ekom.Mailchimp](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Mailchimp) | Mailchimp audience tags, subscriptions, purchase tracking and transactional messages |
