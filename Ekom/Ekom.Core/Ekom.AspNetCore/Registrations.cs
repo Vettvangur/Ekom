@@ -74,7 +74,8 @@ static class Registrations
         services.AddSingleton<OrderDiscountCalculationContextAccessor>();
 
         services.AddTransient<OrderService>();
-        services.AddTransient<IOrderStateService, OrderStateService>();
+        services.AddTransient<OrderStateService>();
+        services.AddTransient<IOrderStateService>(sp => sp.GetRequiredService<OrderStateService>());
         services.AddTransient<IOrderPayments, OrderPaymentService>();
         services.AddTransient<IOrderShipments, OrderShipmentService>();
         // Carrier packages register their carriers themselves, e.g. AddDroppShipping.

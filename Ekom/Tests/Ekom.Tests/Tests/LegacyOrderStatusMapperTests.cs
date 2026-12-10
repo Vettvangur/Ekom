@@ -8,7 +8,7 @@ namespace Ekom.Tests.Tests;
 public sealed class LegacyOrderStatusMapperTests
 {
     [Theory]
-    [InlineData("Incomplete", OrderStatus.Draft, PaymentStatus.Pending, FulfillmentStatus.Unfulfilled)]
+    [InlineData("Incomplete", OrderStatus.Draft, PaymentStatus.NotStarted, FulfillmentStatus.Unfulfilled)]
     [InlineData("Wishlist", OrderStatus.Draft, PaymentStatus.Pending, FulfillmentStatus.Unfulfilled)]
     [InlineData("WaitingForPayment", OrderStatus.Draft, PaymentStatus.Pending, FulfillmentStatus.Unfulfilled)]
     [InlineData("PaymentFailed", OrderStatus.Draft, PaymentStatus.Failed, FulfillmentStatus.Unfulfilled)]

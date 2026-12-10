@@ -43,7 +43,8 @@ A manager user can also set the payment status by hand. Ekom records that as a m
 
 | Status | Meaning |
 | --- | --- |
-| `Pending` | The payment is not recorded as complete or authorized. An accepted order can be Open / Pending. |
+| `NotStarted` | No payment has started. Shown as **Not Started** for an incomplete basket. |
+| `Pending` | Payment has started and is awaiting a result or confirmation. An accepted order can be Open / Pending. |
 | `Authorized` | The money is authorized, but the capture is not recorded. Authorized is not Paid. |
 | `Paid` | The payment counts as complete for the store's payment process. Together with Fulfilled, it can close the order automatically. |
 | `PartiallyPaid` | Only part of the amount counts as paid. Shown as **Partially Paid**. |
@@ -72,7 +73,7 @@ Ekom does not split fulfillment across warehouses, and does not create separate 
 
 | Situation | Order / Payment / Fulfillment |
 | --- | --- |
-| The customer has not finished checkout | Draft / Pending / Unfulfilled |
+| The customer has not started payment | Draft / Not Started / Unfulfilled |
 | An accepted invoice order waiting for payment | Open / Pending / Unfulfilled |
 | A paid order waiting to be picked | Open / Paid / Unfulfilled |
 | A paid order being packed | Open / Paid / Picked |
@@ -222,11 +223,11 @@ Orders saved before the three statuses existed keep their legacy status until th
 
 ### How legacy statuses map
 
-This is the first mapping, before automatic closing is applied. A recorded paid date makes the payment Paid instead of Pending or Failed. `PaymentFailed` with a paid date is marked for review instead of being migrated.
+This is the first mapping, before automatic closing is applied. A recorded paid date makes the payment Paid instead of Not Started, Pending or Failed. `PaymentFailed` with a paid date is marked for review instead of being migrated.
 
 | Legacy status | Order | Payment | Fulfillment | Notes |
 | --- | --- | --- | --- | --- |
-| `Incomplete` | Draft | Pending | Unfulfilled | Unfinished basket |
+| `Incomplete` | Draft | Not Started | Unfulfilled | Unfinished basket |
 | `Wishlist` | Draft | Pending | Unfulfilled | Kept for compatibility |
 | `WaitingForPayment` | Draft | Pending | Unfulfilled | Migrated only when no checkout or payment is in progress |
 | `PaymentFailed` | Draft | Failed | Unfulfilled | A paid date means review |
@@ -253,8 +254,12 @@ For Cancelled orders, valid payment and fulfillment statuses and quantities alre
 2. Preview with `GET /ekom/manager/statusMigration?afterReferenceId=0`, signed in to the backoffice. For each order, check `eligible`, `status.requiresReview` and the three statuses.
 3. Apply the page you checked with `POST /ekom/manager/statusMigration?afterReferenceId=0`. Applying checks each order again. It does not reuse the preview.
 4. While `hasMore` is `true`, repeat with `afterReferenceId` set to the `nextReferenceId` of the last response. A page holds at most 100 orders, from the stores you have access to. `migrated` tells you how many orders the page changed.
-5. Orders that were skipped stay unmigrated. When you have fixed their history or their payment state, run the migration again from an earlier cursor. Starting again at `0` is safe, because migrated orders are left out.
+5. Orders that were skipped stay unmigrated. When you have fixed their history or their payment state, run the migration again from an earlier cursor. Starting again at `0` is safe: corrected orders are left out, and skipped orders are checked again.
 6. Check counts, a sample of mapped orders and the automatic closing before you migrate the production database.
+
+The same preview/apply endpoint also repairs previously migrated **Draft / Pending** orders to **Draft / Not Started**. This repair runs automatically in the background after application startup and the legacy payment import, across all stores in batches of 100. The manual preview/apply endpoint remains available for inspection and retries. Repair requires both the original and current legacy status to be `Incomplete` (including numeric `3`), Unfulfilled with no recorded quantities, no paid date, no activity log entries, no checkout/payment lock, and no checkout attempts or payment records. Historical attempts, including released and completed attempts, prevent repair. WaitingForPayment orders and other payment statuses are left unchanged. Corrected orders are excluded on subsequent startups. Skipped orders are checked again on the next startup. The automatic repair does not migrate other legacy orders, close orders, or replay payment, stock, email or status handlers. Failures are logged and retried on the next startup.
+
+Legacy payment-provider records are checked too. Records that cannot yet be linked to an order block the repair conservatively; reconcile those records before retrying. An unmigrated Incomplete order with payment evidence keeps Pending when migrated. Returning from a payment to an Incomplete basket also preserves its existing payment status.
 
 The migration keeps the legacy status and the original status, the stored amounts, dates, order data and history. It does not run payment, stock, email or status handlers again. The preview shows the result after automatic closing. The migration has been rehearsed on SQLite but not on SQL Server.
 

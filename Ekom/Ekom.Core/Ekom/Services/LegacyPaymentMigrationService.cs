@@ -190,6 +190,9 @@ internal sealed class LegacyPaymentMigrationService
         return RowOutcome.Migrated;
     }
 
+    internal static Guid? ResolveOrderId(LegacyPaymentOrderRow row)
+        => OrderId(ParseObject(row.EkomPaymentSettingsData), row.CustomData);
+
     /// <summary>The order a legacy payment belongs to, from the places providers kept it.</summary>
     private static Guid? OrderId(JsonObject? settings, string? customData)
     {
