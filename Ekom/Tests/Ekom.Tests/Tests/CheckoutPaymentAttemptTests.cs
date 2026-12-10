@@ -193,8 +193,10 @@ public sealed class CheckoutPaymentAttemptTests
         Assert.EndsWith("; via=GET; referer=none", ignored.Log, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task SubmittedWaitingForPaymentCancelRestoresStockAndIncompleteStatus()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SubmittedWaitingForPaymentCancelRestoresStockAndIncompleteStatus(bool migrated)
     {
         using var f = new Fixture();
         var key = await f.Database.SeedAsync(10);
@@ -210,9 +212,20 @@ public sealed class CheckoutPaymentAttemptTests
         await db.GetTable<OrderData>().Where(x => x.UniqueId == f.OrderId)
             .Set(x => x.OrderInfo, JsonConvert.SerializeObject(order, EkomJsonDotNet.Settings)).UpdateAsync();
         var attemptId = await f.Service.SubmitAsync(order);
-        await db.GetTable<OrderData>().Where(x => x.UniqueId == f.OrderId).Set(x => x.OrderStatusCol, "WaitingForPayment").UpdateAsync();
+        await db.GetTable<OrderData>().Where(x => x.UniqueId == f.OrderId)
+            .Set(x => x.OrderStatusCol, "WaitingForPayment")
+            .Set(x => x.StatusMappingVersion, migrated ? 1 : 0)
+            .Set(x => x.StatusRevision, migrated ? 5 : 0)
+            .Set(x => x.OrderStateCol, migrated ? "Draft" : null)
+            .Set(x => x.PaymentStateCol, migrated ? "Pending" : null)
+            .Set(x => x.FulfillmentStateCol, migrated ? "Unfulfilled" : null).UpdateAsync();
         var reset = await f.Service.ReleaseAsync(f.OrderId, attemptId, "Online payment cancel");
         Assert.Equal("Incomplete", reset!.OrderStatusCol);
+        Assert.Equal(Ekom.Models.Orders.PaymentStatus.NotStarted, reset.Status.PaymentStatus);
+        var saved = await f.ReadAsync();
+        Assert.Equal(Ekom.Models.Orders.PaymentStatus.NotStarted, saved.Status.PaymentStatus);
+        Assert.Equal(migrated ? 6 : 0, saved.StatusRevision);
+        Assert.Equal(CheckoutPaymentAttemptState.Released, (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
         Assert.Equal(10, await f.Database.StockAsync(key));
     }
 

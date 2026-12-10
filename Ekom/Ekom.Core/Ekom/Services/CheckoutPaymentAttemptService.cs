@@ -2,6 +2,7 @@ using Ekom.Exceptions;
 using Ekom.Models;
 using Ekom.Repositories;
 using Ekom.Utilities;
+using OrderStateRules = Ekom.Models.Orders.OrderStateRules;
 using LinqToDB;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -977,10 +978,9 @@ internal sealed partial class CheckoutPaymentAttemptService
 
     private async Task SaveOrderAsync(DbContext db, CheckoutPaymentOperationScope scope, OrderData data, CancellationToken ct)
     {
-        await using var transaction = _statusPersistenceHandlers.Length != 0 && db.Transaction == null
+        await using var transaction = db.Transaction == null
             ? await db.BeginTransactionAsync(IsolationLevel.Serializable, ct).ConfigureAwait(false) : null;
-        var previous = _statusPersistenceHandlers.Length == 0 ? null
-            : await ReadOrderAsync(db, data.UniqueId, ct).ConfigureAwait(false);
+        var previous = await ReadOrderAsync(db, data.UniqueId, ct).ConfigureAwait(false);
         data.UpdateDate = DateTime.Now;
         CheckoutPaymentOperationScope.ForgetPersistedOrder(data.UniqueId);
         var updated = await db.GetTable<OrderData>()
@@ -994,8 +994,14 @@ internal sealed partial class CheckoutPaymentAttemptService
             .Set(x => x.OrderInfo, data.OrderInfo).Set(x => x.OrderStatusCol, data.OrderStatusCol)
             .Set(x => x.UpdateDate, data.UpdateDate).UpdateAsync(ct).ConfigureAwait(false);
         if (updated != 1) throw Conflict("Payment operation lost ownership or the order became paid.");
-        if (previous != null && !string.Equals(previous.OrderStatusCol, data.OrderStatusCol, StringComparison.Ordinal))
+        if (!string.Equals(previous.OrderStatusCol, data.OrderStatusCol, StringComparison.Ordinal))
         {
+            // Direct checkout writes must keep already-migrated status columns in sync too.
+            if (previous.StatusMappingVersion != 0)
+            {
+                OrderStateRules.SynchronizeLegacy(data, previous, Configuration.Instance.AutoClosePaidAndFulfilledOrders(data.StoreAlias));
+                await OrderStateService.WriteStateAsync(db, data, ct).ConfigureAwait(false);
+            }
             foreach (var handler in _statusPersistenceHandlers)
                 await handler.PersistAsync(db, data, previous.OrderStatusCol, ct).ConfigureAwait(false);
         }

@@ -9,15 +9,43 @@ namespace Ekom.Tests.Tests;
 public sealed class OrderStateRulesTests
 {
     [Theory]
-    [InlineData("WaitingForPayment", PaymentStatus.Pending)]
+    [InlineData("WaitingForPayment", PaymentStatus.NotStarted)]
     [InlineData("PaymentFailed", PaymentStatus.Failed)]
-    public void ReturningToIncompletePreservesStartedPayment(string legacy, PaymentStatus expected)
+    public void ReturningToIncompleteResetsPendingButPreservesFailure(string legacy, PaymentStatus expected)
     {
         var previous = new OrderData { OrderStatusCol = legacy };
         OrderStateRules.Initialize(previous, false);
         var current = new OrderData { OrderStatusCol = "Incomplete" };
         OrderStateRules.SynchronizeLegacy(current, previous, false);
         Assert.Equal(expected, current.Status.PaymentStatus);
+    }
+
+    [Theory]
+    [InlineData(PaymentStatus.Authorized)]
+    [InlineData(PaymentStatus.Paid)]
+    [InlineData(PaymentStatus.PartiallyPaid)]
+    [InlineData(PaymentStatus.Refunded)]
+    [InlineData(PaymentStatus.PartiallyRefunded)]
+    [InlineData(PaymentStatus.Voided)]
+    public void ReturningToIncompletePreservesFinancialStatus(PaymentStatus status)
+    {
+        var previous = new OrderData { OrderStatusCol = "WaitingForPayment" };
+        OrderStateRules.Initialize(previous, false);
+        previous.PaymentStateCol = status.ToString();
+        var current = new OrderData { OrderStatusCol = "Incomplete" };
+        OrderStateRules.SynchronizeLegacy(current, previous, false);
+        Assert.Equal(status, current.Status.PaymentStatus);
+    }
+
+    [Fact]
+    public void SavingIncompleteAgainDoesNotErasePendingPaymentEvidence()
+    {
+        var previous = new OrderData { OrderStatusCol = "Incomplete" };
+        OrderStateRules.Initialize(previous, false);
+        previous.PaymentStateCol = "Pending";
+        var current = new OrderData { OrderStatusCol = "Incomplete" };
+        OrderStateRules.SynchronizeLegacy(current, previous, false);
+        Assert.Equal(PaymentStatus.Pending, current.Status.PaymentStatus);
     }
 
     [Fact]
