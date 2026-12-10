@@ -78,8 +78,154 @@ public class ManagerRepository
         return await CheckoutPaymentAttemptService.ReadManagerLockStatusAsync(db, orderId, ct).ConfigureAwait(false);
     }
 
-    public async Task<OrderListData> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null, IReadOnlyCollection<string>? views = null)
+    /// <summary>
+    /// The order in one store, or null when there is no such order in that store.
+    /// The store is part of the query, so another store's order is never read.
+    /// </summary>
+    public async Task<OrderData?> GetStoreOrderAsync(Guid orderId, string store, CancellationToken ct = default)
     {
+        if (orderId == Guid.Empty || string.IsNullOrWhiteSpace(store))
+        {
+            return null;
+        }
+
+        await using DbContext db = _databaseFactory.GetDatabase();
+
+        return await db.OrderData
+            .FirstOrDefaultAsync(x => x.UniqueId == orderId && x.StoreAlias == store, ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Finds the orders of one store whose order number, reference id or unique id is exactly
+    /// <paramref name="identifier"/>, across all dates and statuses, newest first.
+    /// The order snapshot (<see cref="OrderData.OrderInfo"/>) is not read.
+    /// </summary>
+    public async Task<OrderListData> FindOrdersByIdentifierAsync(string identifier, string store, int page = 1, int pageSize = 30, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        identifier = identifier?.Trim() ?? string.Empty;
+
+        if (identifier.Length == 0 || string.IsNullOrWhiteSpace(store))
+        {
+            return new OrderListData(Array.Empty<OrderData>(), new OrderListDataTotals()) { Page = page, PageSize = pageSize };
+        }
+
+        await using DbContext db = _databaseFactory.GetDatabase();
+
+        var query = OrderIdentifierQuery(db.OrderData, identifier, store);
+        int count = await query.CountAsync(ct).ConfigureAwait(false);
+        var orders = await query
+            .OrderByDescending(x => x.CreateDate)
+            .ThenByDescending(x => x.ReferenceId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new OrderData
+            {
+                ReferenceId = x.ReferenceId,
+                UniqueId = x.UniqueId,
+                OrderNumber = x.OrderNumber,
+                OrderStatusCol = x.OrderStatusCol,
+                OrderStateCol = x.OrderStateCol,
+                PaymentStateCol = x.PaymentStateCol,
+                FulfillmentStateCol = x.FulfillmentStateCol,
+                OriginalOrderStatusCol = x.OriginalOrderStatusCol,
+                FulfilledQuantitiesJson = x.FulfilledQuantitiesJson,
+                StatusMappingVersion = x.StatusMappingVersion,
+                StatusRevision = x.StatusRevision,
+                AutoCloseSuppressed = x.AutoCloseSuppressed,
+                CustomerEmail = x.CustomerEmail,
+                CustomerName = x.CustomerName,
+                CustomerId = x.CustomerId,
+                CustomerUsername = x.CustomerUsername,
+                ShippingCountry = x.ShippingCountry,
+                TotalAmount = x.TotalAmount,
+                Currency = x.Currency,
+                StoreAlias = x.StoreAlias,
+                CreateDate = x.CreateDate,
+                UpdateDate = x.UpdateDate,
+                PaidDate = x.PaidDate,
+            })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return new OrderListData(orders, new OrderListDataTotals { Count = count })
+        {
+            Page = page,
+            PageSize = pageSize,
+        };
+    }
+
+    /// <summary>
+    /// Orders of one store identified exactly by order number, reference id or unique id.
+    /// </summary>
+    internal static IQueryable<OrderData> OrderIdentifierQuery(IQueryable<OrderData> orders, string identifier, string store)
+    {
+        bool isUniqueId = Guid.TryParse(identifier, out Guid uniqueId);
+        bool isReference = int.TryParse(identifier, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int reference);
+
+        return orders.Where(x => x.StoreAlias == store
+            && (x.OrderNumber == identifier || (isReference && x.ReferenceId == reference) || (isUniqueId && x.UniqueId == uniqueId)));
+    }
+
+    public Task<OrderListData> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null, IReadOnlyCollection<string>? views = null)
+    {
+        return SearchOrdersAsync(new OrderSearchQuery
+        {
+            Start = start,
+            End = end,
+            Query = query,
+            Store = store,
+            OrderStatus = orderStatus,
+            PaymentProvider = paymentProvider,
+            ProductSku = productSku,
+            TrackingSource = trackingSource,
+            TrackingMedium = trackingMedium,
+            TrackingCampaign = trackingCampaign,
+            TrackingTerm = trackingTerm,
+            TrackingContent = trackingContent,
+            TrackingClickId = trackingClickId,
+            Page = string.IsNullOrEmpty(page) || !int.TryParse(page, out int parsedPage) ? 1 : parsedPage,
+            PageSize = string.IsNullOrEmpty(pageSize) || !int.TryParse(pageSize, out int parsedPageSize) ? 30 : parsedPageSize,
+            CouponCode = couponCode,
+            ShippingProvider = shippingProvider,
+            GiftcardCode = giftcardCode,
+            Currency = currency,
+            NeedsReview = needsReview,
+            Views = views,
+        });
+    }
+
+    /// <summary>
+    /// Searches the orders of one store. The positional overload delegates here.
+    /// </summary>
+    public async Task<OrderListData> SearchOrdersAsync(OrderSearchQuery search, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+        ct.ThrowIfCancellationRequested();
+
+        DateTime start = search.Start;
+        DateTime end = search.End;
+        string query = search.Query ?? string.Empty;
+        string store = search.Store ?? string.Empty;
+        string orderStatus = search.OrderStatus ?? string.Empty;
+        string paymentProvider = search.PaymentProvider ?? string.Empty;
+        string productSku = search.ProductSku ?? string.Empty;
+        string trackingSource = search.TrackingSource ?? string.Empty;
+        string trackingMedium = search.TrackingMedium ?? string.Empty;
+        string trackingCampaign = search.TrackingCampaign ?? string.Empty;
+        string trackingTerm = search.TrackingTerm ?? string.Empty;
+        string trackingContent = search.TrackingContent ?? string.Empty;
+        string trackingClickId = search.TrackingClickId ?? string.Empty;
+        string? couponCode = search.CouponCode;
+        string? shippingProvider = search.ShippingProvider;
+        string? giftcardCode = search.GiftcardCode;
+        string? currency = search.Currency;
+        bool? needsReview = search.NeedsReview;
+        IReadOnlyCollection<string>? views = search.Views;
+
         string whereClause = GenerateWhereClause(orderStatus, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode) + ManagerCurrencyScope.Predicate(currency);
 
         const string openReviewExists = "EXISTS (SELECT 1 FROM EkomOrderReviews r WHERE r.OrderId = EkomOrders.UniqueId AND r.ResolvedUtc IS NULL)";
@@ -89,8 +235,8 @@ public class ManagerRepository
         var sqlBuilder = new StringBuilder($"SELECT CASE WHEN {openReviewExists} THEN 1 ELSE 0 END AS NeedsReview,ReferenceId,UniqueId,OrderNumber,OrderStatusCol,OrderStateCol,PaymentStateCol,FulfillmentStateCol,OriginalOrderStatusCol,FulfilledQuantitiesJson,StatusMappingVersion,StatusRevision,AutoCloseSuppressed,CustomerEmail,CustomerName,CustomerId,CustomerUsername,ShippingCountry,TotalAmount,Currency,StoreAlias,CreateDate,UpdateDate,PaidDate FROM EkomOrders {whereClause} ORDER BY ReferenceId desc");
         var sqlTotalBuilder = new StringBuilder($"SELECT COUNT(ReferenceId) as Count, AVG(TotalAmount) as AverageAmount, SUM(TotalAmount) as TotalAmount, {CurrencyCountSql("COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN')")} as CurrencyCount, MIN(Currency) as Currency FROM EkomOrders {whereClause}");
 
-        int _page = string.IsNullOrEmpty(page) || !int.TryParse(page, out int tempPage) ? 1 : tempPage;
-        int _pageSize = string.IsNullOrEmpty(pageSize) || !int.TryParse(pageSize, out int tempPageSize) ? 30 : tempPageSize;
+        int _page = search.Page;
+        int _pageSize = search.PageSize;
         int offset = (_page - 1) * _pageSize;
 
         if (_databaseFactory.IsSqlite)
@@ -143,7 +289,7 @@ public class ManagerRepository
 
         ConfigureCouponComparison(db, couponCode);
 
-        var orders = await db.QueryToListAsync<OrderListItem>(sqlQuery, param);
+        var orders = await db.QueryToListAsync<OrderListItem>(sqlQuery, ct, param);
         // The view counts ride on the totals query, so the orders are read once for both.
         var requested = views ?? Array.Empty<string>();
         var flags = ViewFlags(requested);
