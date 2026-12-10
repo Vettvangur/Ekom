@@ -25,12 +25,13 @@ internal static class OrderStateQuery
         ["Unfulfilled"] = new[] { "Cancelled", "Incomplete", "WaitingForPayment", "PaymentFailed", "Wishlist", "Pending", "OfflinePayment", "ReadyForDispatch", "ReadyForDispatchWhenStockArrives" },
     };
 
-    // An order with a paid date is paid whatever its legacy status, so the other two apply only without one.
+    // An order with a paid date is paid whatever its legacy status; unpaid mappings apply only without one.
     private static readonly string[] LegacyPaid = { "Closed", "OfflinePayment", "ReadyForDispatch", "ReadyForDispatchWhenStockArrives", "ReadyForPickup", "Dispatched" };
     private static readonly Dictionary<string, string[]> LegacyUnpaid = new(StringComparer.Ordinal)
     {
         ["Failed"] = new[] { "PaymentFailed" },
-        ["Pending"] = new[] { "Cancelled", "Incomplete", "WaitingForPayment", "Wishlist", "Pending" },
+        ["NotStarted"] = new[] { "Incomplete" },
+        ["Pending"] = new[] { "Cancelled", "WaitingForPayment", "Wishlist", "Pending" },
     };
 
     // Only enum-whitelisted values become SQL literals. Caller input is never interpolated directly.

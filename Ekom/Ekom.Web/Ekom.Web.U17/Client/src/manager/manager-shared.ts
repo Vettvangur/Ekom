@@ -74,7 +74,7 @@ export type ShippingProviderItem = {
 
 export type OrderStatusSnapshot = {
   orderStatus: 'Draft' | 'Open' | 'Closed' | 'Cancelled' | null;
-  paymentStatus: 'Pending' | 'Authorized' | 'Paid' | 'PartiallyPaid' | 'Failed' | 'PartiallyRefunded' | 'Refunded' | 'Voided' | null;
+  paymentStatus: 'NotStarted' | 'Pending' | 'Authorized' | 'Paid' | 'PartiallyPaid' | 'Failed' | 'PartiallyRefunded' | 'Refunded' | 'Voided' | null;
   fulfillmentStatus: 'Unfulfilled' | 'Picking' | 'Picked' | 'Packed' | 'PartiallyFulfilled' | 'Fulfilled' | null;
   requiresReview: boolean;
   legacyStatus: string;

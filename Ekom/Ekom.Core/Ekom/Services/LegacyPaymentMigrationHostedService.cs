@@ -6,7 +6,8 @@ namespace Ekom.Services;
 
 /// <summary>
 /// Copies old payments onto their orders in the background after startup, so a large history
-/// does not delay the site. A failure is logged and tried again at the next startup.
+/// does not delay the site, then repairs incomplete orders with no payment evidence.
+/// A failure is logged and tried again at the next startup.
 /// </summary>
 internal sealed class LegacyPaymentMigrationHostedService : BackgroundService
 {
@@ -24,15 +25,23 @@ internal sealed class LegacyPaymentMigrationHostedService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var operation = "Copying old payments onto their orders";
         try
         {
             // Wait until the site has started: Ekom's tables are created during startup.
-            var started = new TaskCompletionSource();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             await using var registration = _lifetime.ApplicationStarted.Register(() => started.TrySetResult());
             await started.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
 
-            _services.GetRequiredService<DatabaseService>().EnsureOrderPaymentTables();
-            await _services.GetRequiredService<LegacyPaymentMigrationService>().MigrateAsync(ct: stoppingToken).ConfigureAwait(false);
+            await using var scope = _services.CreateAsyncScope();
+            var services = scope.ServiceProvider;
+            services.GetRequiredService<DatabaseService>().EnsureOrderPaymentTables();
+            await services.GetRequiredService<LegacyPaymentMigrationService>().MigrateAsync(ct: stoppingToken).ConfigureAwait(false);
+
+            operation = "Repairing incomplete order payment statuses";
+            var repaired = await services.GetRequiredService<OrderStateService>()
+                .RepairIncompletePaymentsAsync(stoppingToken).ConfigureAwait(false);
+            _logger.LogInformation("Startup payment status repair updated {OrderCount} incomplete orders to Not Started.", repaired);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -41,7 +50,7 @@ internal sealed class LegacyPaymentMigrationHostedService : BackgroundService
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            _logger.LogError(ex, "Copying old payments onto their orders failed. It continues at the next startup.");
+            _logger.LogError(ex, "{Operation} failed. It continues at the next startup.", operation);
         }
     }
 }

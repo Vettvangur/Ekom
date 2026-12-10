@@ -9,7 +9,7 @@ public class OrderStateQueryTests
     // The mapping the predicate replaced: the legacy status is turned into a state first, then compared.
     private const string Legacy = "CASE OrderStatusCol WHEN '0' THEN 'Cancelled' WHEN '1' THEN 'Closed' WHEN '2' THEN 'PaymentFailed' WHEN '3' THEN 'Incomplete' WHEN '4' THEN 'OfflinePayment' WHEN '5' THEN 'Pending' WHEN '6' THEN 'ReadyForDispatch' WHEN '7' THEN 'ReadyForDispatchWhenStockArrives' WHEN '8' THEN 'Dispatched' WHEN '9' THEN 'WaitingForPayment' WHEN '10' THEN 'Returned' WHEN '11' THEN 'Wishlist' WHEN '12' THEN 'ReadyForPickup' ELSE OrderStatusCol END";
     private static readonly string Order = $"COALESCE(OrderStateCol, CASE WHEN {Legacy} IN ('Incomplete','WaitingForPayment','PaymentFailed','Wishlist') THEN 'Draft' WHEN {Legacy} IN ('Closed','Returned') THEN 'Closed' WHEN {Legacy} = 'Cancelled' THEN 'Cancelled' WHEN {Legacy} IN ('Pending','OfflinePayment','ReadyForDispatch','ReadyForDispatchWhenStockArrives','ReadyForPickup','Dispatched') THEN 'Open' END)";
-    private static readonly string Payment = $"COALESCE(PaymentStateCol, CASE WHEN PaidDate IS NOT NULL OR {Legacy} IN ('Closed','OfflinePayment','ReadyForDispatch','ReadyForDispatchWhenStockArrives','ReadyForPickup','Dispatched') THEN 'Paid' WHEN {Legacy} = 'PaymentFailed' THEN 'Failed' WHEN {Legacy} IN ('Cancelled','Incomplete','WaitingForPayment','Wishlist','Pending') THEN 'Pending' END)";
+    private static readonly string Payment = $"COALESCE(PaymentStateCol, CASE WHEN PaidDate IS NOT NULL OR {Legacy} IN ('Closed','OfflinePayment','ReadyForDispatch','ReadyForDispatchWhenStockArrives','ReadyForPickup','Dispatched') THEN 'Paid' WHEN {Legacy} = 'PaymentFailed' THEN 'Failed' WHEN {Legacy} = 'Incomplete' THEN 'NotStarted' WHEN {Legacy} IN ('Cancelled','WaitingForPayment','Wishlist','Pending') THEN 'Pending' END)";
     private static readonly string Fulfillment = $"COALESCE(FulfillmentStateCol, CASE WHEN {Legacy} IN ('Closed','Dispatched','Returned') THEN 'Fulfilled' WHEN {Legacy} = 'ReadyForPickup' THEN 'Packed' WHEN {Legacy} IN ('Cancelled','Incomplete','WaitingForPayment','PaymentFailed','Wishlist','Pending','OfflinePayment','ReadyForDispatch','ReadyForDispatchWhenStockArrives') THEN 'Unfulfilled' END)";
 
     [Fact]
@@ -28,6 +28,7 @@ public class OrderStateQueryTests
             new string?[] { "Open", "Paid", "Unfulfilled" },
             new string?[] { "Closed", "Refunded", "Fulfilled" },
             new string?[] { "Draft", "Failed", null },
+            new string?[] { "Draft", "NotStarted", "Unfulfilled" },
             new string?[] { "Cancelled", null, "Packed" },
             new string?[] { null, "Pending", "Picking" },
             new string?[] { null, "Authorized", null },

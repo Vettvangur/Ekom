@@ -127,6 +127,8 @@ internal static class OrderStateRules
                     case LegacyStatus.Closed: order = OrderStatus.Closed; break;
                     case LegacyStatus.Returned: order = OrderStatus.Closed; break;
                     case LegacyStatus.Incomplete:
+                        // Returning to the basket does not erase a payment that already started.
+                        break;
                     case LegacyStatus.Wishlist:
                     case LegacyStatus.WaitingForPayment:
                     case LegacyStatus.PaymentFailed:
@@ -137,7 +139,7 @@ internal static class OrderStateRules
                         // Dispatched and ReadyForPickup say where the goods are, not that the order was paid.
                         // Only the legacy statuses that mean "paid" may turn an unpaid order into a paid one.
                         if (legacy is not (LegacyStatus.Dispatched or LegacyStatus.ReadyForPickup)
-                            && payment is PaymentStatus.Pending or PaymentStatus.Failed or PaymentStatus.Authorized)
+                            && payment is PaymentStatus.NotStarted or PaymentStatus.Pending or PaymentStatus.Failed or PaymentStatus.Authorized)
                             payment = mapped.PaymentStatus ?? payment;
                         if (legacy == LegacyStatus.Dispatched) fulfillment = FulfillmentStatus.Fulfilled;
                         else if (legacy == LegacyStatus.ReadyForPickup && fulfillment is not (FulfillmentStatus.Fulfilled or FulfillmentStatus.PartiallyFulfilled))

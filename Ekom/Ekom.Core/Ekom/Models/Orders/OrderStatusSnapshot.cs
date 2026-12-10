@@ -24,6 +24,7 @@ public enum PaymentStatus
     PartiallyRefunded = 5,
     Refunded = 6,
     Voided = 7,
+    NotStarted = 8,
 }
 
 [Newtonsoft.Json.JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]

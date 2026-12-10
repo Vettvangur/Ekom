@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **orders:** distinguish Incomplete baskets (Draft / Not Started) from WaitingForPayment (Draft / Pending). Startup automatically repairs previously mapped incomplete orders without payment evidence after importing legacy payments; the status migration preview/apply remains available. Checkout attempts, payment records and active locks preserve Pending.
+
 * **manager:** make `SearchOrders` fast again on large stores on SQL Server. Its totals and view counts statement spent most of its time waiting on tempdb: it counted the distinct currencies beside the other totals and looked up an open review for every order of the period. The totals now tell one currency from several with a minimum and a maximum, and the count of orders that need review is its own statement, which starts from the open reviews. `OrderViewCounts` counts that view the same way. The counts and totals are unchanged.
 
 * **manager:** make the status filters of the Orders, Customers and Analytics queries cheap for orders that have not been migrated to the three statuses. Each filter mapped the legacy status to a state in SQL before comparing it, which cost hundreds of string comparisons per order and per filter, and `SearchOrders` applies eight of them to every order of the period. They now compare the stored columns directly and select the same orders.

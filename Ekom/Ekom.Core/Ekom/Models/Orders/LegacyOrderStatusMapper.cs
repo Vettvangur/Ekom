@@ -16,7 +16,9 @@ public static class LegacyOrderStatusMapper
         PaymentStatus? payment = paidDate.HasValue ? PaymentStatus.Paid : null;
         var result = status switch
         {
-            LegacyStatus.Incomplete or LegacyStatus.Wishlist =>
+            LegacyStatus.Incomplete =>
+                new OrderStatusSnapshot(OrderStatus.Draft, payment ?? PaymentStatus.NotStarted, FulfillmentStatus.Unfulfilled, false, status.ToString()),
+            LegacyStatus.Wishlist =>
                 new OrderStatusSnapshot(OrderStatus.Draft, payment ?? PaymentStatus.Pending, FulfillmentStatus.Unfulfilled, false, status.ToString()),
             LegacyStatus.WaitingForPayment =>
                 new(OrderStatus.Draft, payment ?? PaymentStatus.Pending, FulfillmentStatus.Unfulfilled, false, status.ToString()),

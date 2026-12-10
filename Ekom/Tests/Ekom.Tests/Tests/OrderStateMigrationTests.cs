@@ -2,6 +2,7 @@ using Ekom.Events;
 using Ekom.Exceptions;
 using Ekom.Models;
 using Ekom.Models.Orders;
+using Ekom.Models.Payments;
 using Ekom.Repositories;
 using Ekom.Services;
 using LinqToDB;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -20,6 +22,166 @@ namespace Ekom.Tests.Tests;
 [Collection("Reservations")]
 public sealed class OrderStateMigrationTests
 {
+    [Fact]
+    public async Task StartupRepairsAllStoresAndPagesOnlyAfterApplicationStarted()
+    {
+        using var fixture = new Fixture(managerAccess: false);
+        using var db = fixture.Factory.GetDatabase();
+        for (var i = 0; i < 103; i++) fixture.Add("Incomplete", i % 2 == 0 ? "main" : "other-store");
+        db.OrderData.Set(x => x.StatusMappingVersion, 1).Set(x => x.StatusRevision, 1)
+            .Set(x => x.OriginalOrderStatusCol, "Incomplete").Set(x => x.OrderStateCol, "Draft")
+            .Set(x => x.PaymentStateCol, "Pending").Set(x => x.FulfillmentStateCol, "Unfulfilled").Update();
+        var unrelated = fixture.Add("Dispatched");
+        var unmigrated = fixture.Add("Incomplete");
+        using var started = new CancellationTokenSource();
+        var lifetime = new Mock<IHostApplicationLifetime>();
+        lifetime.SetupGet(x => x.ApplicationStarted).Returns(started.Token);
+        var services = new ServiceCollection();
+        services.AddSingleton(fixture.Service);
+        services.AddSingleton(new DatabaseService(fixture.Factory, NullLogger<DatabaseService>.Instance, new StockReservationReadiness()));
+        services.AddSingleton(new LegacyPaymentMigrationService(fixture.Factory, NullLogger<LegacyPaymentMigrationService>.Instance));
+        await using var provider = services.BuildServiceProvider();
+        using var worker = new LegacyPaymentMigrationHostedService(provider, lifetime.Object, NullLogger<LegacyPaymentMigrationHostedService>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+        Assert.Equal(103, db.OrderData.Count(x => x.PaymentStateCol == "Pending"));
+        started.Cancel();
+        await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(103, db.OrderData.Count(x => x.PaymentStateCol == "NotStarted" && x.StatusRevision == 2));
+        Assert.Equal(0, db.OrderData.Single(x => x.UniqueId == unrelated).StatusMappingVersion);
+        Assert.Equal(0, db.OrderData.Single(x => x.UniqueId == unmigrated).StatusMappingVersion);
+        Assert.Equal(0, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Empty(db.OrderActivityLog);
+        fixture.Handler.VerifyNoOtherCalls();
+        fixture.Stock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task StartupShutdownBeforeApplicationStartedLeavesOrdersUntouched()
+    {
+        using var fixture = new Fixture(managerAccess: false);
+        fixture.Add("Incomplete");
+        using var started = new CancellationTokenSource();
+        var lifetime = new Mock<IHostApplicationLifetime>();
+        lifetime.SetupGet(x => x.ApplicationStarted).Returns(started.Token);
+        await using var provider = new ServiceCollection().BuildServiceProvider();
+        using var worker = new LegacyPaymentMigrationHostedService(provider, lifetime.Object, NullLogger<LegacyPaymentMigrationHostedService>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+        await worker.StopAsync(CancellationToken.None);
+        using var db = fixture.Factory.GetDatabase();
+        Assert.Equal(0, db.OrderData.Single().StatusMappingVersion);
+    }
+
+    [Theory]
+    [InlineData("Incomplete")]
+    [InlineData("3")]
+    public async Task RepairsPreviouslyMappedIncompleteWithoutChangingOrderData(string legacy)
+    {
+        using var fixture = new Fixture();
+        var id = fixture.Add(legacy);
+        using var db = fixture.Factory.GetDatabase();
+        db.OrderData.Where(x => x.UniqueId == id)
+            .Set(x => x.StatusMappingVersion, 1).Set(x => x.StatusRevision, 7)
+            .Set(x => x.OriginalOrderStatusCol, legacy).Set(x => x.OrderStateCol, "Draft")
+            .Set(x => x.PaymentStateCol, "Pending").Set(x => x.FulfillmentStateCol, "Unfulfilled").Update();
+        var before = db.OrderData.Single();
+        var preview = await fixture.Service.PreviewAsync();
+        Assert.True(preview.Orders.Single().Eligible);
+        Assert.Equal(PaymentStatus.NotStarted, preview.Orders.Single().Status.PaymentStatus);
+        Assert.Equal("Pending", db.OrderData.Single().PaymentStateCol);
+        Assert.Equal(1, (await fixture.Service.MigrateAsync()).Migrated);
+        var saved = db.OrderData.Single();
+        Assert.Equal(PaymentStatus.NotStarted, saved.Status.PaymentStatus);
+        Assert.Equal(8, saved.StatusRevision);
+        Assert.Equal(ProtectedFields(before), ProtectedFields(saved));
+        Assert.Equal(0, (await fixture.Service.MigrateAsync()).Migrated);
+        Assert.Empty(db.OrderActivityLog);
+        fixture.Handler.VerifyNoOtherCalls();
+        fixture.Stock.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("Preparing")]
+    [InlineData("Submitted")]
+    [InlineData("Released")]
+    [InlineData("Completed")]
+    [InlineData("Payment")]
+    [InlineData("Transaction")]
+    [InlineData("Lock")]
+    [InlineData("PaidDate")]
+    [InlineData("WaitingForPayment")]
+    [InlineData("OriginalWaitingForPayment")]
+    [InlineData("LegacyPayment")]
+    [InlineData("UnknownLegacyPayment")]
+    public async Task RepairNeverResetsOrdersWithPaymentEvidence(string evidence)
+    {
+        using var fixture = new Fixture();
+        var id = fixture.Add("Incomplete");
+        using var db = fixture.Factory.GetDatabase();
+        db.OrderData.Where(x => x.UniqueId == id)
+            .Set(x => x.StatusMappingVersion, 1).Set(x => x.StatusRevision, 1)
+            .Set(x => x.OriginalOrderStatusCol, "Incomplete").Set(x => x.OrderStateCol, "Draft")
+            .Set(x => x.PaymentStateCol, "Pending").Set(x => x.FulfillmentStateCol, "Unfulfilled").Update();
+        if (Enum.TryParse<CheckoutPaymentAttemptState>(evidence, out var attemptState))
+            db.Insert(new CheckoutPaymentAttemptData { OrderId = id, AttemptId = Guid.NewGuid(), State = attemptState });
+        else if (evidence == "Payment")
+            db.Insert(new OrderPayment { OrderUniqueId = id, PaymentId = Guid.NewGuid() });
+        else if (evidence == "Transaction")
+            db.Insert(new OrderPaymentTransaction { OrderUniqueId = id, Type = PaymentTransactionType.Manual, ManualStatusCol = "Pending" });
+        else if (evidence == "Lock")
+            db.Insert(new CheckoutPaymentOperationData { OrderId = id, Owner = "checkout" });
+        else if (evidence == "PaidDate")
+            db.OrderData.Where(x => x.UniqueId == id).Set(x => x.PaidDate, DateTime.UtcNow).Update();
+        else if (evidence == "WaitingForPayment")
+            db.OrderData.Where(x => x.UniqueId == id).Set(x => x.OrderStatusCol, evidence).Update();
+        else if (evidence == "OriginalWaitingForPayment")
+            db.OrderData.Where(x => x.UniqueId == id).Set(x => x.OriginalOrderStatusCol, "WaitingForPayment").Update();
+        else
+        {
+            db.CreateTable<LegacyPaymentOrderRow>();
+            db.Insert(new LegacyPaymentOrderRow
+            {
+                UniqueId = Guid.NewGuid(), ReferenceId = 1,
+                EkomPaymentSettingsData = evidence == "LegacyPayment"
+                    ? System.Text.Json.JsonSerializer.Serialize(new { OrderUniqueId = id }) : "{}",
+            });
+        }
+        Assert.DoesNotContain((await fixture.Service.PreviewAsync()).Orders, x => x.Eligible);
+        Assert.Equal(0, (await fixture.Service.MigrateAsync()).Migrated);
+        Assert.Equal("Pending", db.OrderData.Single().PaymentStateCol);
+        Assert.Equal(0, await fixture.Service.RepairIncompletePaymentsAsync());
+        Assert.Equal("Pending", db.OrderData.Single().PaymentStateCol);
+        Assert.Equal(1, db.OrderData.Single().StatusRevision);
+    }
+
+    [Fact]
+    public async Task RepairRechecksPaymentStartedAfterPreview()
+    {
+        using var fixture = new Fixture();
+        var id = fixture.Add("Incomplete");
+        using var db = fixture.Factory.GetDatabase();
+        db.OrderData.Where(x => x.UniqueId == id)
+            .Set(x => x.StatusMappingVersion, 1).Set(x => x.OriginalOrderStatusCol, "Incomplete")
+            .Set(x => x.OrderStateCol, "Draft").Set(x => x.PaymentStateCol, "Pending")
+            .Set(x => x.FulfillmentStateCol, "Unfulfilled").Update();
+        Assert.True((await fixture.Service.PreviewAsync()).Orders.Single().Eligible);
+        db.Insert(new OrderPayment { OrderUniqueId = id, PaymentId = Guid.NewGuid() });
+        Assert.Equal(0, (await fixture.Service.MigrateAsync()).Migrated);
+        Assert.Equal("Pending", db.OrderData.Single().PaymentStateCol);
+    }
+
+    [Fact]
+    public async Task UnmigratedIncompleteWithHistoricalAttemptStaysPending()
+    {
+        using var fixture = new Fixture();
+        var id = fixture.Add("Incomplete");
+        using var db = fixture.Factory.GetDatabase();
+        db.Insert(new CheckoutPaymentAttemptData { OrderId = id, AttemptId = Guid.NewGuid(), State = CheckoutPaymentAttemptState.Released });
+        Assert.Equal(PaymentStatus.Pending, (await fixture.Service.PreviewAsync()).Orders.Single().Status.PaymentStatus);
+        Assert.Equal(1, (await fixture.Service.MigrateAsync()).Migrated);
+        Assert.Equal("Pending", db.OrderData.Single().PaymentStateCol);
+        Assert.Equal(0, (await fixture.Service.MigrateAsync()).Migrated);
+    }
+
     [Theory]
     [InlineData(true, OrderStatus.Closed)]
     [InlineData(false, OrderStatus.Open)]
@@ -28,7 +190,7 @@ public sealed class OrderStateMigrationTests
         using var fixture = new Fixture(autoClose);
         var expected = new[]
         {
-            ("Incomplete", OrderStatus.Draft, PaymentStatus.Pending, FulfillmentStatus.Unfulfilled),
+            ("Incomplete", OrderStatus.Draft, PaymentStatus.NotStarted, FulfillmentStatus.Unfulfilled),
             ("WaitingForPayment", OrderStatus.Draft, PaymentStatus.Pending, FulfillmentStatus.Unfulfilled),
             ("Wishlist", OrderStatus.Draft, PaymentStatus.Pending, FulfillmentStatus.Unfulfilled),
             ("Pending", OrderStatus.Open, PaymentStatus.Pending, FulfillmentStatus.Unfulfilled),

@@ -9,6 +9,29 @@ namespace Ekom.Tests.Tests;
 public sealed class OrderStateRulesTests
 {
     [Theory]
+    [InlineData("WaitingForPayment", PaymentStatus.Pending)]
+    [InlineData("PaymentFailed", PaymentStatus.Failed)]
+    public void ReturningToIncompletePreservesStartedPayment(string legacy, PaymentStatus expected)
+    {
+        var previous = new OrderData { OrderStatusCol = legacy };
+        OrderStateRules.Initialize(previous, false);
+        var current = new OrderData { OrderStatusCol = "Incomplete" };
+        OrderStateRules.SynchronizeLegacy(current, previous, false);
+        Assert.Equal(expected, current.Status.PaymentStatus);
+    }
+
+    [Fact]
+    public void StartingPaymentMovesNotStartedToPending()
+    {
+        var previous = new OrderData { OrderStatusCol = "Incomplete" };
+        OrderStateRules.Initialize(previous, false);
+        Assert.Equal(PaymentStatus.NotStarted, previous.Status.PaymentStatus);
+        var current = new OrderData { OrderStatusCol = "WaitingForPayment" };
+        OrderStateRules.SynchronizeLegacy(current, previous, false);
+        Assert.Equal(PaymentStatus.Pending, current.Status.PaymentStatus);
+    }
+
+    [Theory]
     [InlineData("Pending")]
     [InlineData("Authorized")]
     [InlineData("Paid")]

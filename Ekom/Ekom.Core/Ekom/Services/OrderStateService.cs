@@ -2,6 +2,7 @@ using Ekom.Events;
 using Ekom.Exceptions;
 using Ekom.Models;
 using Ekom.Models.Orders;
+using Ekom.Models.Payments;
 using Ekom.Repositories;
 using LinqToDB;
 using LinqToDB.Data;
@@ -185,18 +186,59 @@ internal sealed class OrderStateService : IOrderStateService
     public Task<OrderStateMigrationPage> MigrateAsync(int afterReferenceId = 0, CancellationToken ct = default)
         => MigrationPageAsync(afterReferenceId, true, ct);
 
-    private async Task<OrderStateMigrationPage> MigrationPageAsync(int after, bool apply, CancellationToken ct)
+    // Startup repairs only the old Incomplete mapping, across every store. It must not
+    // opt other legacy orders into migration or trigger automatic closing.
+    internal async Task<int> RepairIncompletePaymentsAsync(CancellationToken ct = default)
     {
-        if (!_access.CanAccessManager()) throw new EkomHttpException(HttpStatusCode.Forbidden, "Manager access is required.");
-        var stores = _access.GetAllowedStoreAliases().ToList();
+        var after = 0;
+        var repaired = 0;
+        OrderStateMigrationPage page;
+        do
+        {
+            ct.ThrowIfCancellationRequested();
+            page = await MigrationPageAsync(after, true, ct, repairOnly: true).ConfigureAwait(false);
+            repaired += page.Migrated;
+            after = page.NextReferenceId;
+        } while (page.HasMore);
+        return repaired;
+    }
+
+    private async Task<OrderStateMigrationPage> MigrationPageAsync(int after, bool apply, CancellationToken ct, bool repairOnly = false)
+    {
+        if (!repairOnly && !_access.CanAccessManager()) throw new EkomHttpException(HttpStatusCode.Forbidden, "Manager access is required.");
+        var stores = repairOnly ? new List<string>() : _access.GetAllowedStoreAliases().ToList();
         await using var db = _factory.GetDatabase();
         await using var transaction = apply ? await db.BeginTransactionAsync(IsolationLevel.Serializable, ct).ConfigureAwait(false) : null;
-        var rows = await db.OrderData.Where(x => x.StatusMappingVersion == 0 && x.ReferenceId > after && stores.Contains(x.StoreAlias))
+        var rows = await db.OrderData.Where(x => ((!repairOnly && x.StatusMappingVersion == 0) || (x.StatusMappingVersion == 1
+                && x.OrderStateCol == "Draft" && x.PaymentStateCol == "Pending"
+                && (x.OrderStatusCol == "Incomplete" || x.OrderStatusCol == "3")
+                && (x.OriginalOrderStatusCol == "Incomplete" || x.OriginalOrderStatusCol == "3")))
+                && x.ReferenceId > after && (repairOnly || stores.Contains(x.StoreAlias)))
             .OrderBy(x => x.ReferenceId).Take(101).ToListAsync(ct).ConfigureAwait(false);
+        // Old payment providers can store the order id in settings rather than CustomData.
+        // An unresolvable legacy payment makes absence of payment evidence inconclusive.
+        var legacyPayments = new HashSet<Guid>();
+        var unresolvedLegacyPayment = false;
+        var legacyTableQuery = _factory.IsSqlServer
+            ? "SELECT COUNT(*) FROM sys.tables WHERE name = 'EkomPaymentOrders'"
+            : "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'EkomPaymentOrders'";
+        if (db.Execute<int>(legacyTableQuery) > 0)
+        {
+            var oldPayments = await db.GetTable<LegacyPaymentOrderRow>()
+                .Where(x => !db.GetTable<OrderPayment>().Any(p => p.PaymentId == x.UniqueId))
+                .ToListAsync(ct).ConfigureAwait(false);
+            foreach (var payment in oldPayments)
+            {
+                var orderId = LegacyPaymentMigrationService.ResolveOrderId(payment);
+                if (orderId.HasValue) legacyPayments.Add(orderId.Value);
+                else unresolvedLegacyPayment = true;
+            }
+        }
         var items = new List<OrderStateMigrationItem>();
         var changed = new List<Guid>();
         foreach (var row in rows.Take(100))
         {
+            var repair = row.StatusMappingVersion != 0;
             var mapped = row.Status;
             var eligible = !mapped.RequiresReview;
             if (eligible)
@@ -206,10 +248,29 @@ internal sealed class OrderStateService : IOrderStateService
                     || locked.AttemptState == nameof(CheckoutPaymentAttemptState.Released)
                     || locked.AttemptState == nameof(CheckoutPaymentAttemptState.Completed));
             }
+            var incomplete = row.OrderStatusCol is "Incomplete" or "3";
+            var paymentEvidence = incomplete && (row.PaidDate.HasValue || unresolvedLegacyPayment
+                || legacyPayments.Contains(row.UniqueId)
+                || await db.GetTable<CheckoutPaymentAttemptData>().AnyAsync(x => x.OrderId == row.UniqueId, ct).ConfigureAwait(false)
+                || await db.GetTable<OrderPayment>().AnyAsync(x => x.OrderUniqueId == row.UniqueId, ct).ConfigureAwait(false)
+                || await db.GetTable<OrderPaymentTransaction>().AnyAsync(x => x.OrderUniqueId == row.UniqueId, ct).ConfigureAwait(false));
+            if (repair)
+            {
+                // Never infer "not started" from the original status alone, or overwrite later work.
+                eligible &= !paymentEvidence && row.FulfillmentStateCol == "Unfulfilled"
+                    && string.IsNullOrWhiteSpace(row.FulfilledQuantitiesJson)
+                    && !await db.OrderActivityLog.AnyAsync(x => x.Key == row.UniqueId, ct).ConfigureAwait(false);
+            }
             // Preview the same effective state and revision that backfill will persist.
             if (eligible)
             {
-                OrderStateRules.Initialize(row, _configuration.AutoClosePaidAndFulfilledOrders(row.StoreAlias));
+                if (repair) row.PaymentStateCol = nameof(PaymentStatus.NotStarted);
+                else
+                {
+                    OrderStateRules.Initialize(row, _configuration.AutoClosePaidAndFulfilledOrders(row.StoreAlias));
+                    if (paymentEvidence && row.PaymentStateCol == nameof(PaymentStatus.NotStarted))
+                        row.PaymentStateCol = nameof(PaymentStatus.Pending);
+                }
                 row.StatusRevision = checked(row.StatusRevision + 1);
             }
             items.Add(new(row.UniqueId, row.ReferenceId, row.Status, eligible));

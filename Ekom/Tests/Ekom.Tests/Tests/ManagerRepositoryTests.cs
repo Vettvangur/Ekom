@@ -99,6 +99,24 @@ public class ManagerRepositoryTests
     }
 
     [Fact]
+    public async Task PaymentFiltersSeparateUnmigratedIncompleteAndWaitingForPayment()
+    {
+        using var f = new OrderDatabase();
+        foreach (var legacy in new[] { "Incomplete", "3", "WaitingForPayment", "9" })
+        {
+            var id = f.Add(null, Guid.Empty, 10m);
+            f.SetState(id, legacy, null, null);
+        }
+        foreach (var payment in new[] { "NotStarted", "Pending" })
+        {
+            var result = await f.Repository.SearchOrdersAsync(f.Date, f.Date, "", "main", $"states:Draft;{payment};",
+                "", "", "", "", "", "", "", "", "1", "10", currency: "USD");
+            Assert.Equal(2, result.Count);
+            Assert.All(result.Orders, order => Assert.Equal(payment, order.Status.PaymentStatus.ToString()));
+        }
+    }
+
+    [Fact]
     public async Task ViewCountsMatchSearchingEachViewSeparately()
     {
         using var f = new OrderDatabase();
@@ -747,10 +765,10 @@ public class ManagerRepositoryTests
             db.OrderData.Where(x => x.UniqueId == orderId).Set(x => x.UpdateDate, updateDate).Update();
         }
 
-        public void SetState(Guid id, string legacy, string? state)
+        public void SetState(Guid id, string legacy, string? state, string? payment = "Pending")
         {
             using var db = _factory.GetDatabase();
-            db.Execute("UPDATE EkomOrders SET OrderStatusCol = @legacy, OrderStateCol = @state, PaymentStateCol = 'Pending', FulfillmentStateCol = 'Unfulfilled' WHERE UniqueId = @id", new { id, legacy, state });
+            db.Execute("UPDATE EkomOrders SET OrderStatusCol = @legacy, OrderStateCol = @state, PaymentStateCol = @payment, FulfillmentStateCol = 'Unfulfilled' WHERE UniqueId = @id", new { id, legacy, state, payment });
         }
 
         public void AddChartOrders(string status, bool dropOrderInfo = true)
