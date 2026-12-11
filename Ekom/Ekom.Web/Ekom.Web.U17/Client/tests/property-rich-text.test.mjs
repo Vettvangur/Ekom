@@ -10,7 +10,7 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 const exports = {};
 const modules = {
-  '@umbraco-cms/backoffice/lit-element': { UmbLitElement: class {} },
+  '@umbraco-cms/backoffice/lit-element': { UmbLitElement: class { hasAttribute() { return false; } } },
   '@umbraco-cms/backoffice/context-api': { UmbContextProvider: class {
     constructor(host, token, context) { this.context = context; }
     hostConnected() {}
@@ -22,6 +22,11 @@ const modules = {
     setValue(value) { this.current = value; }
     asObservable() { return this; }
     destroy() {}
+  } },
+  '@umbraco-cms/backoffice/validation': { UmbFormControlMixin: Base => class extends Base {
+    validators = [];
+    addValidator(flag, message, invalid) { this.validators.push({ flag, message, invalid }); }
+    _runValidators() {}
   } },
 };
 runInNewContext(compiled, {
@@ -209,4 +214,22 @@ test('Tiptap context updates preserve the language wrapper without dirtying it o
   assert.equal(element.editor.value.markup, finnish.markup);
   context.setValue({ markup: '<p>Late English update</p>' });
   assert.equal(writes, 1, 'a stale editor cannot write into a different tab');
+});
+
+test('required wrappers reject empty values across every configured tab', () => {
+  const element = createEditor('', 'Umbraco.TextBox');
+  element.mandatory = true;
+  element.tabs = [{ value: 'en-US' }, { value: 'is-IS' }];
+  element.value = { type: 'Language', values: { 'en-US': ' ', 'is-IS': '', removed: 'obsolete' } };
+  const validator = element.validators.find(v => v.flag === 'valueMissing');
+  assert.equal(validator.invalid(), true);
+  element.value = { type: 'Language', values: { 'en-US': 'English title', 'is-IS': '' } };
+  assert.equal(validator.invalid(), false, 'an inactive language satisfies the classic any-tab requirement');
+  element.value = { type: 'Store', values: { 'en-US': [], 'is-IS': null } };
+  assert.equal(validator.invalid(), true);
+  element.mandatory = false;
+  assert.equal(validator.invalid(), false);
+  element.mandatory = true;
+  element.hasAttribute = name => name === 'readonly';
+  assert.equal(validator.invalid(), false, 'read-only properties do not block editing');
 });

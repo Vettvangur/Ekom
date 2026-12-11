@@ -175,7 +175,8 @@ internal sealed class CatalogSearchService : ICatalogSearchService
                     culture: string.IsNullOrWhiteSpace(culture) ? null : culture,
                     accessContext: AccessContext.BypassProtection(),
                     skip: skip,
-                    take: take)
+                    take: take,
+                    cancellationToken: ct)
                 .ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
