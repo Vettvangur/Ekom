@@ -14,6 +14,13 @@
 * **mailchimp:** expose cached global audience tags through `IMailchimpService`
 * **mailchimp:** automatically use consent-aware, first-touch `mc_cid` and `mc_tc` order attribution
 
+## [1.6.2](https://github.com/Vettvangur/Ekom/compare/Ekom.Mailchimp-v1.6.1...Ekom.Mailchimp-v1.6.2) (2026-12-11)
+
+
+### Miscellaneous Chores
+
+* **Ekom.Mailchimp:** Synchronize Ekom.Mailchimp versions
+
 ## [1.6.1](https://github.com/Vettvangur/Ekom/compare/Ekom.Mailchimp-v1.6.0...Ekom.Mailchimp-v1.6.1) (2026-11-18)
 
 
