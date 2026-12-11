@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* **backoffice:** restore required-field validation for language/store property wrappers on Umbraco 17/18/19. Publishing is blocked when every configured tab is empty, while a value in any tab satisfies the requirement.
+
+* **umbraco 19:** index text from Ekom language/store property wrappers, including rich text. Clear cached U19 index documents and rebuild both content indexes after upgrading; see the U19 upgrade guide.
+
+* **umbraco 19:** type-check shared backoffice sources against U19 dependencies during asset builds, forward search cancellation, and align Mailchimp Microsoft.Extensions dependencies.
+
 * **orders:** reset a pending Draft checkout to Not Started when returning from the payment provider to an Incomplete basket. Persist the independent statuses during direct checkout cancellation writes while preserving payment history and financial statuses.
 
 * **orders:** distinguish Incomplete baskets (Draft / Not Started) from WaitingForPayment (Draft / Pending). Startup automatically repairs previously mapped incomplete orders without payment evidence once after importing legacy payments. A durable completion marker prevents repair scans on later startups; failed or interrupted runs retry. The status migration preview/apply remains available. Checkout attempts, payment records and active locks preserve Pending.

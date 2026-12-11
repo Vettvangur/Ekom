@@ -44,6 +44,7 @@ Umbraco 19 removes the Examine indexes of earlier versions, including `ExternalI
 What this means for search results:
 
 - The registered search provider decides matching, relevance, stop words and text analysis. Umbraco's default provider is Examine.
+- Ekom language/store text properties (including rich text) are indexed by the U19 property-value handler. Embedded language/store values belong to the owning Umbraco content variant. Rebuild `Umb_PublishedContent` and `Umb_Content` in the backoffice Search dashboard after upgrading. If the site already ran on U19 without this handler, first clear the persisted index-document cache as described below.
 - `SearchRequest.SearchFields` is not used. Per-field boosts, wildcard and fuzzy settings have no effect.
 - `Ekom:ExamineSearchNormalizedFields` has no effect.
 - `Ekom:ExamineSearchIndex` and `SearchRequest.ExamineIndex` name a search index alias. An empty value, or the old default `ExternalIndex`, means Umbraco's published content index.
@@ -51,6 +52,18 @@ What this means for search results:
 - `SearchRequest.SearchNodeById` still limits results to content below that node. It takes a node id or key. If the node is not found, the search returns no results.
 - Ekom removes accents from the search text before it sends it to the provider.
 - Without `SearchRequest.PageSize`, a search returns at most 500 results.
+
+### Existing U19 index documents
+
+Umbraco 19 caches extracted fields in its index-document store. An index rebuild can reuse these cached fields, so installing a new property-value handler alone does not refresh previously indexed documents.
+
+For a site that already ran on U19 without the Ekom handler, perform this one-time operation from trusted maintenance code using an injected `Umbraco.Cms.Core.Search.Indexing.IIndexDocumentService`:
+
+```csharp
+await indexDocumentService.DeleteAllAsync(cancellationToken);
+```
+
+This clears derived search documents, not content. Then rebuild `Umb_PublishedContent` and `Umb_Content` in the backoffice Search dashboard and wait for both to report healthy. Rebuild any other populated content indexes too. Verify an existing product by searching for a word found only in its Ekom title or description. Do not expose the maintenance operation as a public endpoint.
 
 When the search fails, Ekom logs an error that starts with `Failed to query search service` and returns no results. When no searcher is registered for the index, it logs a warning that starts with `No searcher is registered for the search index` and returns no results. The storefront gets an empty result in both cases, not an exception.
 

@@ -68,6 +68,7 @@
 
     <ItemGroup>
         <ProjectReference Include="../../Ekom.Core/Ekom.AspNetCore/Ekom.AspNetCore.csproj" />
+        <InternalsVisibleTo Include="Ekom.U19.Tests" />
     </ItemGroup>
 
 </Project>

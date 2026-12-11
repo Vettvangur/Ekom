@@ -16,6 +16,7 @@ This file orients coding agents working in this repository.
 - Pack plugin: `dotnet pack "Plugins/Ekom.Klaviyo/Ekom.Klaviyo.csproj"`
 - Brevo tests (Umbraco 17/18/19): `dotnet test "Plugins/Ekom.Brevo.Tests/Ekom.Brevo.Tests.csproj" -p:BrevoUmbracoVersion=17` (repeat with `18` and `19`). Brevo supports Umbraco 17+ only.
 - Ekom AI tests (Umbraco 17/18/19): `dotnet test "Plugins/Ekom.AI.Tests/Ekom.AI.Tests.csproj" -p:EkomAIUmbracoVersion=17` (repeat with `18` and `19`). Packages are `Ekom.AI.U17`, `Ekom.AI.U18` and `Ekom.AI.U19` (no unsuffixed package); they need Umbraco AI of the same major version.
+- Umbraco 19 search tests: `dotnet test "Ekom/Tests/Ekom.U19.Tests/Ekom.U19.Tests.csproj"`
 - Tests (all): `dotnet test "Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj"`
 - Tests via site solution: `dotnet test "Ekom Site.sln"`
 - Single test by name: `dotnet test "Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj" --filter "FullyQualifiedName~PriceTests"`

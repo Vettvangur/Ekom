@@ -8,12 +8,13 @@ import { UMB_DOCUMENT_WORKSPACE_CONTEXT as N } from "@umbraco-cms/backoffice/doc
 import { createExtensionElement as A } from "@umbraco-cms/backoffice/extension-api";
 import { umbExtensionsRegistry as k } from "@umbraco-cms/backoffice/extension-registry";
 import { UmbLitElement as I } from "@umbraco-cms/backoffice/lit-element";
-import { UMB_PROPERTY_CONTEXT as C, UMB_PROPERTY_DATASET_CONTEXT as R } from "@umbraco-cms/backoffice/property";
+import { UmbFormControlMixin as R } from "@umbraco-cms/backoffice/validation";
+import { UMB_PROPERTY_CONTEXT as C, UMB_PROPERTY_DATASET_CONTEXT as U } from "@umbraco-cms/backoffice/property";
 import { UmbPropertyEditorConfigCollection as D } from "@umbraco-cms/backoffice/property-editor";
-const g = "00000000-0000-0000-0000-000000000000", w = "ekomCurrentTab", m = "ekom-property-title-changed", y = "ekom-property-tab-changed";
-class U extends I {
+const f = "00000000-0000-0000-0000-000000000000", v = "ekomCurrentTab", m = "ekom-property-title-changed", y = "ekom-property-tab-changed";
+class O extends R(I) {
   constructor() {
-    super(...arguments);
+    super();
     a(this, "manifest");
     a(this, "name");
     a(this, "dataSourceAlias");
@@ -44,15 +45,27 @@ class U extends I {
     a(this, "unwrappedValue");
     a(this, "internalValue", {
       values: {},
-      dtdGuid: g,
+      dtdGuid: f,
       type: "Language"
     });
+    this.addValidator(
+      "valueMissing",
+      () => this.mandatoryMessage ? this.localize.string(this.mandatoryMessage) : "Enter a value in at least one language or store.",
+      () => !!this.mandatory && !this.readonly && !this.hasRequiredValue()
+    );
+  }
+  hasRequiredValue() {
+    return this.tabs.some((t) => {
+      var r;
+      const e = (r = this.internalValue.values) == null ? void 0 : r[t.value];
+      return typeof e == "string" ? e.trim().length > 0 : Array.isArray(e) ? e.length > 0 : !!e;
+    }) || this.getUnwrappedRichText() != null;
   }
   get value() {
     return this.unwrappedValue ?? this.internalValue;
   }
   set value(t) {
-    this.internalValue = this.normalizeValue(t), this.syncCurrentEditorValue();
+    this.internalValue = this.normalizeValue(t), this.syncCurrentEditorValue(), this._runValidators();
   }
   get config() {
     return this.rawConfig;
@@ -74,7 +87,7 @@ class U extends I {
         const r = e ?? "";
         r !== this.propertyAlias && (this.propertyAlias = r, this.load());
       }, "ekomPropertyAlias"));
-    }), this.consumeContext(R, (t) => {
+    }), this.consumeContext(U, (t) => {
       t != null && (this.propertyDatasetContext = t, this.observe(t.name, (e) => this.tryAutofillFromNodeName(e), "ekomPropertyNodeName"));
     }), this.renderShell(), window.addEventListener(m, this.onTitleChanged), window.addEventListener(y, this.onTabChanged), this.load();
   }
@@ -143,11 +156,11 @@ class U extends I {
       get: (l, p) => {
         if (p === "value") return i.asObservable();
         if (p === "getValue") return () => i.getValue();
-        if (p === "setValue") return (f) => {
+        if (p === "setValue") return (g) => {
           var b;
           if (this.editor !== t || ((b = this.currentTab) == null ? void 0 : b.value) !== s) return;
-          const v = i.getValue();
-          i.setValue(f), !this.richTextEquals(v, f) && this.storeWrappedEditorValue(f);
+          const w = i.getValue();
+          i.setValue(g), !this.richTextEquals(w, g) && this.storeWrappedEditorValue(g);
         };
         const c = Reflect.get(l, p, l);
         return typeof c == "function" ? c.bind(l) : c;
@@ -211,7 +224,7 @@ class U extends I {
     }));
   }
   setCurrentTab(t) {
-    localStorage.setItem(w, JSON.stringify(t.value)), this.selectTab(t.value), window.dispatchEvent(new CustomEvent(y, {
+    localStorage.setItem(v, JSON.stringify(t.value)), this.selectTab(t.value), window.dispatchEvent(new CustomEvent(y, {
       detail: t.value
     }));
   }
@@ -226,7 +239,7 @@ class U extends I {
   }
   emitChange() {
     var t;
-    (t = this.propertyContext) == null || t.setValue(this.internalValue), this.dispatchEvent(new x());
+    this._runValidators(), (t = this.propertyContext) == null || t.setValue(this.internalValue), this.dispatchEvent(new x());
   }
   tryAutofillFromNodeName(t) {
     var u;
@@ -403,7 +416,7 @@ class U extends I {
     }));
   }
   getStoredTab() {
-    const t = localStorage.getItem(w);
+    const t = localStorage.getItem(v);
     if (t != null)
       try {
         const e = JSON.parse(t);
@@ -454,13 +467,13 @@ class U extends I {
         values: {
           ...e.values
         },
-        dtdGuid: e.dtdGuid ?? g,
+        dtdGuid: e.dtdGuid ?? f,
         type: e.type ?? "Language"
       };
     }
     return this.unwrappedValue = t, {
       values: {},
-      dtdGuid: g,
+      dtdGuid: f,
       type: this.internalValue.type
     };
   }
@@ -476,8 +489,8 @@ class U extends I {
     return await e.json();
   }
 }
-customElements.define("ekom-property-editor", U);
+customElements.define("ekom-property-editor", O);
 export {
-  U as EkomPropertyEditorElement,
-  U as default
+  O as EkomPropertyEditorElement,
+  O as default
 };

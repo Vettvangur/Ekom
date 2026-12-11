@@ -5,6 +5,7 @@ import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document
 import { createExtensionElement } from '@umbraco-cms/backoffice/extension-api';
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
+import { UmbFormControlMixin } from '@umbraco-cms/backoffice/validation';
 import {
   UMB_PROPERTY_CONTEXT,
   UMB_PROPERTY_DATASET_CONTEXT,
@@ -67,7 +68,7 @@ const currentTabStorageKey = 'ekomCurrentTab';
 const titleChangedEventName = 'ekom-property-title-changed';
 const tabChangedEventName = 'ekom-property-tab-changed';
 
-export class EkomPropertyEditorElement extends UmbLitElement implements UmbPropertyEditorUiElement {
+export class EkomPropertyEditorElement extends UmbFormControlMixin<unknown, typeof UmbLitElement>(UmbLitElement) implements UmbPropertyEditorUiElement {
   manifest?: ManifestPropertyEditorUi;
   name?: string;
   dataSourceAlias?: string;
@@ -103,13 +104,36 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
     type: 'Language',
   };
 
-  get value(): unknown {
+  constructor() {
+    super();
+    // Match the classic editor: a mandatory wrapper needs a value in any tab,
+    // not necessarily the currently selected language or store.
+    this.addValidator(
+      'valueMissing',
+      () => this.mandatoryMessage
+        ? this.localize.string(this.mandatoryMessage)
+        : 'Enter a value in at least one language or store.',
+      () => Boolean(this.mandatory) && !this.readonly && !this.hasRequiredValue(),
+    );
+  }
+
+  private hasRequiredValue(): boolean {
+    return this.tabs.some(tab => {
+      const value = this.internalValue.values?.[tab.value];
+      if (typeof value === 'string') return value.trim().length > 0;
+      if (Array.isArray(value)) return value.length > 0;
+      return Boolean(value);
+    }) || this.getUnwrappedRichText() != null;
+  }
+
+  override get value(): unknown {
     return this.unwrappedValue ?? this.internalValue;
   }
 
-  set value(value: unknown) {
+  override set value(value: unknown) {
     this.internalValue = this.normalizeValue(value);
     this.syncCurrentEditorValue();
+    this._runValidators();
   }
 
   get config(): UmbPropertyEditorConfigCollection | undefined {
@@ -469,6 +493,7 @@ export class EkomPropertyEditorElement extends UmbLitElement implements UmbPrope
   }
 
   private emitChange(): void {
+    this._runValidators();
     this.propertyContext?.setValue(this.internalValue);
     this.dispatchEvent(new UmbChangeEvent());
   }
