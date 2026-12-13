@@ -36,11 +36,12 @@ shared.EkomManagerApi.prototype.orderDrawer = async function (id) {
   return { order, logs, actions, lockStatus, giftcardRecovery, reviews };
 };
 shared.renderManagerContent = (root, html) => { root.innerHTML = html; };
+const browserWindow = {};
 const { EkomOrdersSectionViewElement } = loadModule('../src/manager/orders-section-view.element.ts', {
   './manager-shared': shared,
   '@umbraco-cms/backoffice/element-api': { UmbElementMixin: Base => Base },
   '@umbraco-cms/backoffice/notification': { UMB_NOTIFICATION_CONTEXT: Symbol('notification') },
-});
+}, { window: browserWindow });
 
 function createElement() {
   const element = new EkomOrdersSectionViewElement();
@@ -428,6 +429,44 @@ test('fulfillment menus dismiss outside, retain inside clicks, and Escape preser
   assert.equal(stopped, true);
 });
 
+
+test('only paid drafts offer Open order, with checkout locks and reviews respected', () => {
+  const element = createElement();
+  element.config = {};
+  const render = (paymentStatus, requiresReview = false) => element.renderOrderDetails({
+    uniqueId: 'order-A', status: { orderStatus: 'Draft', paymentStatus, requiresReview, revision: 7 },
+  });
+  element.orderLockStatus = { hasLock: false, attemptState: 'CompletionPending' };
+  assert.match(render('Paid'), /data-command="Open"\s*>Open order</);
+  assert.doesNotMatch(render('Paid'), /data-command="(Cancel|Close|Reopen)"/);
+  for (const payment of ['NotStarted', 'Pending', 'Authorized', 'Failed', 'PartiallyPaid', 'Refunded']) {
+    assert.doesNotMatch(render(payment), /data-command="Open"/);
+  }
+  assert.match(render('Paid', true), /data-command="Open" disabled/);
+  element.orderLockStatus = { hasLock: true, attemptState: 'CompletionPending' };
+  assert.match(render('Paid'), /data-command="Open" disabled/);
+  element.orderLockStatus = { hasLock: false, attemptState: 'Submitted' };
+  assert.match(render('Paid'), /data-command="Open" disabled/);
+});
+
+test('opening a paid draft requires confirmation and refreshes the order and attempt', async t => {
+  const element = createElement();
+  element.config = {};
+  element.selectedOrder = { uniqueId: 'order-A', status: { orderStatus: 'Draft', paymentStatus: 'Paid', revision: 7 } };
+  const calls = [];
+  element.api.changeOrderStates = async (...args) => { calls.push(args); return { orderStatus: 'Open', paymentStatus: 'Paid', revision: 8 }; };
+  element.api.orderInfo = async () => element.selectedOrder;
+  element.loadOrderLockStatus = async id => calls.push(['lock', id]);
+  const open = () => element.handleAction({ currentTarget: { dataset: { action: 'order-state-command', command: 'Open' } } });
+  t.after(() => { delete browserWindow.confirm; });
+  browserWindow.confirm = message => { assert.match(message, /without charging again/); return false; };
+  await open();
+  assert.deepEqual(calls, []);
+  browserWindow.confirm = () => true;
+  await open();
+  assert.deepEqual(calls, [['order-A', 7, 'Open', false], ['lock', 'order-A']]);
+  assert.equal(element.selectedOrder.status.orderStatus, 'Open');
+});
 
 test('detail fulfillment saves directly without a blocking native confirmation', async () => {
   const element = createElement();

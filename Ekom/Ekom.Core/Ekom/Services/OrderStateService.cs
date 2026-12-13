@@ -62,7 +62,8 @@ internal sealed class OrderStateService : IOrderStateService
         var userName = actor ?? CurrentUserName();
         if (expectedRevision.HasValue && expectedRevision.Value != data.StatusRevision)
             throw new EkomHttpException(HttpStatusCode.Conflict, "The order changed. Reload it before saving.");
-        await _attempts.EnsureWriteAllowedAsync(db, orderId, ct).ConfigureAwait(false);
+        if (request.Action != "Open")
+            await _attempts.EnsureWriteAllowedAsync(db, orderId, ct).ConfigureAwait(false);
         var previousLegacy = data.OrderStatus;
         var before = data.Status;
         if (!OrderStateRules.Initialize(data, false) || data.Status.RequiresReview)
@@ -70,6 +71,9 @@ internal sealed class OrderStateService : IOrderStateService
         var quantities = request.Action == "Fulfill"
             ? new OrderInfo(data).OrderLines.ToDictionary(x => x.Key, x => x.Quantity) : null;
         Apply(data, request, quantities);
+        var acceptedAttempt = request.Action == "Open"
+            ? await CheckoutPaymentAttemptService.AcceptPaidDraftAsync(db, orderId, ct).ConfigureAwait(false)
+            : null;
         OrderStateRules.AutoClose(data, _configuration.AutoClosePaidAndFulfilledOrders(data.StoreAlias));
         data.OrderStatusCol = OrderStateRules.Project(data);
         data.StatusRevision = checked(data.StatusRevision + 1);
@@ -89,6 +93,7 @@ internal sealed class OrderStateService : IOrderStateService
             UserName = userName ?? string.Empty,
             LogType = OrderActivityLogType.Success,
             Log = $"{request.Action}: {before.OrderStatus}/{before.PaymentStatus}/{before.FulfillmentStatus} -> {data.Status.OrderStatus}/{data.Status.PaymentStatus}/{data.Status.FulfillmentStatus}"
+                + (acceptedAttempt.HasValue ? $". Manually accepted payment attempt {acceptedAttempt}. Checkout was not replayed." : string.Empty)
                 + (request.Action != "Close" && before.OrderStatus != OrderStatus.Closed && data.Status.OrderStatus == OrderStatus.Closed ? ". Closed automatically." : string.Empty),
         }, token: ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
@@ -105,6 +110,13 @@ internal sealed class OrderStateService : IOrderStateService
     internal static void Apply(OrderData data, OrderStateChangeRequest request, IReadOnlyDictionary<Guid, decimal>? lineQuantities)
     {
         var state = data.Status;
+        if (request.Action == "Open")
+        {
+            if (state.OrderStatus != OrderStatus.Draft || state.PaymentStatus != PaymentStatus.Paid)
+                throw Invalid("Only a paid draft can be opened.");
+            data.OrderStateCol = nameof(OrderStatus.Open);
+            return;
+        }
         if (request.Action == "Reopen")
         {
             // A cancelled order can be reopened too: a cancellation made by mistake must be reversible.

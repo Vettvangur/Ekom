@@ -173,11 +173,21 @@ You can change payment and fulfillment only on **Open** orders. To correct a Clo
 
 The **Order** menu has:
 
+- **Open order** lets you [open a paid draft](#open-a-paid-draft) after checking the payment.
 - **Close order**: only when payment is Paid and every item is fulfilled.
 - **Cancel order**: asks you to confirm. Cancelling does not refund a payment or undo fulfillment.
 - **Reopen order**, on a Closed or Cancelled order: the order becomes Open again with its payment and fulfillment unchanged, and it is not closed automatically again.
 
-Drafts become orders through checkout, not from this menu. The menu cannot turn a Draft into an Open order.
+### Open a paid draft
+
+If the activity log shows a successful payment followed by a failed checkout completion, review the failure before accepting the order manually.
+
+1. Find the order under **Drafts**. Check that the status is **Draft / Paid** and compare the payment, amount, currency and items with the provider record and the original purchase.
+2. Check which steps already ran, including stock reservations, coupons, gift cards and delivery. If you need Ekom to retry checkout, use the [verified payment callback](../guides/checkout.md#how-a-paid-order-is-completed) before opening the draft.
+3. Choose **Order → Open order** and confirm. Ekom keeps the payment and fulfillment statuses, logs your change and closes any matching pending completion attempt. It skips checkout on later copies of the same payment callback.
+4. Finish any outstanding work manually and resolve the order review when complete. For digital goods, check whether they were issued or sent before sending them again.
+
+Opening a draft does not run checkout handlers, charge the customer, adjust stock or send the order. The usual **Trigger status events** setting still applies. If checkout is busy or a separate reconciliation hold exists, the action is blocked. Do not use **Release Lock** to recover a paid order.
 
 In an open order, the status menus are disabled while the order's payment or fulfillment history needs review, while its checkout is locked, and when the Manager could not load its configuration. In the list, the payment and fulfillment badges cannot be changed while the history needs review.
 
