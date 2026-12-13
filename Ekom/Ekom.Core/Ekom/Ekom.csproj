@@ -90,9 +90,8 @@
         <PackageReference Include="Azure.Identity" Version="1.17.1" />
         <PackageReference Include="CommonServiceLocator" Version="2.0.7" />
         <PackageReference Include="linq2db" Version="5.4.1" />
-        <PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.9" />
         <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="8.0.11" />
-        <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.2" />
+        <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.8" />
         <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
         <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="8.0.0" />
         <PackageReference Include="Microsoft.Extensions.Configuration" Version="8.0.0" />
@@ -101,6 +100,8 @@
         <PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.0.0" PrivateAssets="All" />
         <PackageReference Include="murmurhash" Version="1.0.3" />
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+        <!-- Umbraco dependencies can otherwise select an affected 10.x PKCS build over SqlClient's fixed 9.x version. -->
+        <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" Condition="'$(TargetFramework)' == 'net10.0'" />
     </ItemGroup>
 
     <ItemGroup>
