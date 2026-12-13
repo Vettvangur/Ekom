@@ -761,9 +761,15 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     // Every status menu saves as soon as an option is chosen, and carries the events switch for that change.
     const events = this.renderStatusEventsToggle();
     const label = (value?: string): string => escapeHtml((value || 'Needs review').replace(/([a-z])([A-Z])/g, '$1 $2'));
-    const orderCommands = state?.orderStatus === 'Closed' || state?.orderStatus === 'Cancelled' ? [['Reopen', 'Reopen order']] : [['Close', 'Close order'], ['Cancel', 'Cancel order']];
+    const orderCommands = state?.orderStatus === 'Closed' || state?.orderStatus === 'Cancelled' ? [['Reopen', 'Reopen order']]
+      : state?.orderStatus === 'Open' ? [['Close', 'Close order'], ['Cancel', 'Cancel order']]
+      : state?.orderStatus === 'Draft' && state.paymentStatus === 'Paid' ? [['Open', 'Open order']] : [];
+    const attempt = this.orderLockStatus?.attemptState;
+    const orderDisabled = blocked || (state?.orderStatus === 'Draft' && !!attempt && !['CompletionPending', 'Completed', 'Released'].includes(attempt));
+    const orderMenu = orderCommands.length === 0 ? renderStatusBadge(state?.orderStatus)
+      : `<details class="ekom-lifecycle-menu"><summary aria-label="Order status">${this.renderStateDot(state?.orderStatus)}${label(state?.orderStatus)} ▾</summary><div>${orderCommands.map(([action, text]) => `<button type="button" data-action="order-state-command" data-command="${action}" ${orderDisabled ? 'disabled' : ''}>${text}</button>`).join('')}${events}</div></details>`;
     const fulfillmentDisabled = blocked || state?.orderStatus !== 'Open';
-    return `<div class="ekom-status-controls"><div class="ekom-order-control"><span>Order</span><details class="ekom-lifecycle-menu"><summary aria-label="Order status">${this.renderStateDot(state?.orderStatus)}${label(state?.orderStatus)} ▾</summary><div>${orderCommands.map(([action, text]) => `<button type="button" data-action="order-state-command" data-command="${action}" ${blocked ? 'disabled' : ''}>${text}</button>`).join('')}${events}</div></details></div><div class="ekom-payment-control"><span>Payment</span>${this.renderPaymentMenu(order, true)}</div><div class="ekom-fulfillment-control"><span>Fulfillment</span><details class="ekom-lifecycle-menu ekom-fulfillment-menu"><summary aria-label="Fulfillment status" ${fulfillmentDisabled ? 'aria-disabled="true"' : ''}>${this.renderStateDot(state?.fulfillmentStatus)}<span data-fulfillment-label>${label(state?.fulfillmentStatus)}</span><span class="ekom-status-chevron">▾</span></summary><div>${['Unfulfilled', 'Picking', 'Picked', 'Packed', 'PartiallyFulfilled', 'Fulfilled'].map(value => `<button type="button" data-action="choose-fulfillment" data-value="${value}" aria-pressed="${state?.fulfillmentStatus === value}" ${fulfillmentDisabled ? 'disabled' : ''}>${this.renderStateDot(value)}${label(value)}<span class="ekom-status-check">${state?.fulfillmentStatus === value ? '✓' : ''}</span></button>`).join('')}${events}</div></details></div>${this.stateSaving ? '<span class="ekom-status-saving" role="status">Saving...</span>' : ''}</div>
+    return `<div class="ekom-status-controls"><div class="ekom-order-control"><span>Order</span>${orderMenu}</div><div class="ekom-payment-control"><span>Payment</span>${this.renderPaymentMenu(order, true)}</div><div class="ekom-fulfillment-control"><span>Fulfillment</span><details class="ekom-lifecycle-menu ekom-fulfillment-menu"><summary aria-label="Fulfillment status" ${fulfillmentDisabled ? 'aria-disabled="true"' : ''}>${this.renderStateDot(state?.fulfillmentStatus)}<span data-fulfillment-label>${label(state?.fulfillmentStatus)}</span><span class="ekom-status-chevron">▾</span></summary><div>${['Unfulfilled', 'Picking', 'Picked', 'Packed', 'PartiallyFulfilled', 'Fulfilled'].map(value => `<button type="button" data-action="choose-fulfillment" data-value="${value}" aria-pressed="${state?.fulfillmentStatus === value}" ${fulfillmentDisabled ? 'disabled' : ''}>${this.renderStateDot(value)}${label(value)}<span class="ekom-status-check">${state?.fulfillmentStatus === value ? '✓' : ''}</span></button>`).join('')}${events}</div></details></div>${this.stateSaving ? '<span class="ekom-status-saving" role="status">Saving...</span>' : ''}</div>
       ${state?.requiresReview ? '<p class="status" role="status">Historical payment or fulfillment needs review before updating this order.</p>' : ''}
       ${this.configError ? `<p class="status status--error" role="alert">${escapeHtml(this.configError)}</p>` : ''}
       <span class="ekom-sr-only">Payment: ${escapeHtml(order.chargedAmount?.currencyString)}</span>${this.renderOrderLockStatus()}${this.renderOrderActions()}${this.renderGiftcardRecovery()}${this.renderReviews()}
@@ -785,6 +791,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   private async changeState(action: string): Promise<void> {
     const order = this.selectedOrder;
     if (!order?.status || this.stateSaving || !this.config || this.configError) return;
+    if (action === 'Open' && !window.confirm('Open this paid draft? Confirm the payment matches this order. This ends any pending checkout completion without charging again or retrying checkout. Check stock, coupons and delivery manually.')) return;
     if (action === 'Cancel' && !window.confirm('Cancel this order? This does not refund payments or reverse fulfillment.')) return;
     this.stateSaving = true;
     this.render();
@@ -793,7 +800,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       if (this.selectedOrder?.uniqueId !== order.uniqueId) return;
       order.status = status;
       this.selectedOrder = await this.api.orderInfo(order.uniqueId);
-      await Promise.all([this.loadOrderLogs(order.uniqueId), this.loadOrderActions(order.uniqueId)]);
+      await Promise.all([this.loadOrderLogs(order.uniqueId), this.loadOrderActions(order.uniqueId),
+        action === 'Open' && this.loadOrderLockStatus(order.uniqueId)]);
       await this.loadOrders();
     } catch (error) {
       this.showError(getErrorMessage(error, 'Could not update the order. Reload it before trying again.'));

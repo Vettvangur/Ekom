@@ -81,6 +81,25 @@ public sealed class OrderStateRulesTests
         Assert.Equal(PaymentStatus.Pending, order.Status.PaymentStatus);
     }
 
+    [Theory]
+    [InlineData("Draft", "NotStarted")]
+    [InlineData("Draft", "Authorized")]
+    [InlineData("Draft", "Pending")]
+    [InlineData("Draft", "PartiallyPaid")]
+    [InlineData("Draft", "Failed")]
+    [InlineData("Draft", "Refunded")]
+    [InlineData("Cancelled", "Paid")]
+    [InlineData("Closed", "Paid")]
+    public void OpenRequiresPaidDraft(string status, string payment)
+    {
+        var order = PaidOrder();
+        order.OrderStateCol = status;
+        order.PaymentStateCol = payment;
+        Assert.Throws<EkomHttpException>(() => OrderStateService.Apply(order, new(0, "Open"), null));
+        Assert.Equal(status, order.OrderStateCol);
+        Assert.Equal(payment, order.PaymentStateCol);
+    }
+
     [Fact]
     public void ManualPaidAutoClosesFulfilledOrderAndRefundCommandsAreRejected()
     {

@@ -1,4 +1,5 @@
 using Ekom.Models;
+using Ekom.Models.Payments;
 using Ekom.Repositories;
 using LinqToDB;
 using Newtonsoft.Json;
@@ -11,6 +12,39 @@ namespace Ekom.Services;
 internal sealed partial class CheckoutPaymentAttemptService
 {
     private const string MissingGiftcardReservationReason = "No reservation reference is saved. Check the gift-card provider if an amount is still held.";
+
+    // Called in the same serializable transaction as the Draft/Paid -> Open/Paid change.
+    // A failed completion can be accepted manually only after the callback has relinquished ownership.
+    internal static async Task<Guid?> AcceptPaidDraftAsync(DbContext db, Guid orderId, CancellationToken ct)
+    {
+        var operation = await ReadOperationAsync(db, orderId, ct).ConfigureAwait(false);
+        if (operation?.Owner != null || await db.GetTable<CheckoutPreparationData>()
+            .AnyAsync(x => x.OrderId == orderId && x.Owner != null, ct).ConfigureAwait(false))
+            throw Conflict("Another checkout operation owns this order.", CheckoutConflictReason.Busy);
+        if (await RequiresReconciliationAsync(db, orderId, operation, ct).ConfigureAwait(false))
+            throw Conflict("This order requires payment reconciliation.", CheckoutConflictReason.PaymentReview);
+
+        if (operation?.ActiveAttemptId is not Guid attemptId) return null;
+        var state = await db.GetTable<CheckoutPaymentAttemptData>()
+            .Where(x => x.OrderId == orderId && x.AttemptId == attemptId)
+            .Select(x => (CheckoutPaymentAttemptState?)x.State).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        if (state is CheckoutPaymentAttemptState.Released or CheckoutPaymentAttemptState.Completed) return null;
+        if (state != CheckoutPaymentAttemptState.CompletionPending)
+            throw Conflict("Review the current checkout attempt before opening this order.", CheckoutConflictReason.PaymentReview);
+
+        // Paid is an order-wide status. A capture for a different attempt cannot settle this one.
+        var captured = await db.OrderPayments.AnyAsync(p => p.OrderUniqueId == orderId && p.AttemptId == attemptId &&
+            db.OrderPaymentTransactions.Any(t => t.OrderUniqueId == orderId && t.PaymentId == p.PaymentId &&
+                t.TypeCol == nameof(PaymentTransactionType.Captured)), ct).ConfigureAwait(false);
+        if (!captured) throw Conflict("No captured payment matches the pending checkout attempt. Review the payment history.");
+
+        var changed = await db.GetTable<CheckoutPaymentAttemptData>()
+            .Where(x => x.OrderId == orderId && x.AttemptId == attemptId && x.State == CheckoutPaymentAttemptState.CompletionPending)
+            .Set(x => x.State, CheckoutPaymentAttemptState.Completed)
+            .Set(x => x.ClosedUtc, (DateTime?)DateTime.UtcNow).UpdateAsync(ct).ConfigureAwait(false);
+        if (changed != 1) throw Conflict("The payment attempt changed. Reload the order before opening it.");
+        return attemptId;
+    }
 
     internal sealed record ManagerReleaseState(string Token, bool HasGiftcardClaims, bool HasCheckoutReservations,
         bool HasActiveAttempt, bool CanRelease);

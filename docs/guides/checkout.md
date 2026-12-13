@@ -342,6 +342,8 @@ Before it completes the order, Ekom checks that the payment belongs to the curre
 
 If completion fails, `CompleteCheckoutAsync` is not raised. Ekom opens a review (`completion-stock-failed` when stock ran out, `completion-failed` otherwise), sends an email through the site's `IMailService`, and throws. The payment attempt stays in its completing state, which blocks edits and new payments. The same verified callback can run completion again.
 
+For a **Draft / Paid** order, a manager who has verified the purchase can instead [open the paid draft manually](../manager/orders.md#open-a-paid-draft). This ends the pending attempt and skips further checkout retries. Check for any outstanding stock, coupon and delivery work.
+
 Stock completion runs at most once per order, guarded by a receipt in the database. Your event handlers and other integrations can run again when a callback is repeated, so make them safe to repeat.
 
 ### Completing an order from code

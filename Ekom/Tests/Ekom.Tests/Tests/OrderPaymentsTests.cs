@@ -1,4 +1,5 @@
 using Ekom.Events;
+using Ekom.Exceptions;
 using Ekom.Models;
 using Ekom.Models.Orders;
 using Ekom.Models.Payments;
@@ -303,6 +304,115 @@ public sealed class OrderPaymentsTests
         Assert.True(repeated.CheckoutCompleted);
         using var db = fixture.Factory.GetDatabase();
         Assert.Equal(1, await db.OrderPaymentTransactions.CountAsync(x => x.TypeCol == "Captured"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpeningPaidDraftPreservesCaptureAndAllowsFulfillmentWithoutReplayingCheckout(bool pending)
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(legacyStatus: "WaitingForPayment");
+        var attemptId = Guid.NewGuid();
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId) with { AttemptId = attemptId });
+        var capture = new PaymentTransaction { PaymentId = payment.PaymentId, Type = PaymentTransactionType.Captured };
+        using var db = fixture.Factory.GetDatabase();
+        await fixture.Payments.RecordAsync(capture with { SkipCheckoutCompletion = true });
+        if (pending) await fixture.FailCompletionAsync(orderId, attemptId);
+        var draft = await db.OrderData.SingleAsync();
+        var transactions = await db.OrderPaymentTransactions.CountAsync();
+        Assert.Equal(OrderStatus.Draft, draft.Status.OrderStatus);
+        Assert.Equal(PaymentStatus.Paid, draft.Status.PaymentStatus);
+
+        await Assert.ThrowsAsync<EkomHttpException>(() => fixture.States.ChangeAsync(orderId, new(0, "Open")));
+        var opened = await fixture.States.ChangeAsync(orderId, new(draft.StatusRevision, "Open"));
+        Assert.Equal(OrderStatus.Open, opened.OrderStatus);
+        Assert.Equal(PaymentStatus.Paid, opened.PaymentStatus);
+        Assert.Equal(FulfillmentStatus.Unfulfilled, opened.FulfillmentStatus);
+        Assert.Equal("ReadyForDispatch", opened.LegacyStatus);
+        Assert.Equal(draft.StatusRevision + 1, opened.Revision);
+        var saved = await db.OrderData.SingleAsync();
+        Assert.Equal(draft.PaidDate, saved.PaidDate);
+        Assert.Equal(draft.TotalAmount, saved.TotalAmount);
+        Assert.Equal(draft.OrderInfo, saved.OrderInfo);
+        await AssertManualAcceptanceAsync(db, pending ? attemptId : null);
+
+        var repeated = await fixture.Payments.RecordAsync(capture);
+        Assert.False(repeated.Recorded);
+        Assert.False(repeated.CheckoutCompleted);
+        Assert.Equal(transactions, await db.OrderPaymentTransactions.CountAsync());
+        await Assert.ThrowsAsync<EkomHttpException>(() => fixture.States.ChangeAsync(orderId, new(opened.Revision, "Open")));
+        var picking = await fixture.States.ChangeAsync(orderId, new(opened.Revision, "Picking"));
+        Assert.Equal(FulfillmentStatus.Picking, picking.FulfillmentStatus);
+    }
+
+    private static async Task AssertManualAcceptanceAsync(DbContext db, Guid? attemptId)
+    {
+        var log = Assert.Single(await db.OrderActivityLog.ToListAsync(), x => x.Log.StartsWith("Open: ", StringComparison.Ordinal));
+        Assert.Equal("anna", log.UserName);
+        var attempt = await db.GetTable<CheckoutPaymentAttemptData>().SingleOrDefaultAsync();
+        if (!attemptId.HasValue)
+        {
+            Assert.Null(attempt);
+            return;
+        }
+
+        Assert.NotNull(attempt);
+        Assert.Equal(attemptId.Value, attempt.AttemptId);
+        Assert.Equal(CheckoutPaymentAttemptState.Completed, attempt.State);
+        Assert.NotNull(attempt.ClosedUtc);
+        Assert.Contains(attempt.AttemptId.ToString(), log.Log, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Owner")]
+    [InlineData("Preparation")]
+    [InlineData("Reconciliation")]
+    [InlineData("GiftcardRecovery")]
+    [InlineData("OtherCapture")]
+    [InlineData("Submitted")]
+    [InlineData("ReconciliationRequired")]
+    public async Task OpeningPaidDraftRefusesActiveOrUnverifiedAttempts(string blocker)
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(legacyStatus: "WaitingForPayment");
+        var attemptId = Guid.NewGuid();
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId) with
+        {
+            AttemptId = blocker == "OtherCapture" ? Guid.NewGuid() : attemptId,
+        });
+        await fixture.Payments.RecordAsync(new PaymentTransaction
+        {
+            PaymentId = payment.PaymentId,
+            Type = PaymentTransactionType.Captured,
+            SkipCheckoutCompletion = true,
+        });
+        using var db = fixture.Factory.GetDatabase();
+        db.Insert(new CheckoutPaymentOperationData
+        {
+            OrderId = orderId,
+            ActiveAttemptId = attemptId,
+            Owner = blocker == "Owner" ? "busy" : null,
+            ReconciliationRequired = blocker == "Reconciliation",
+        });
+        if (blocker == "Preparation")
+            db.Insert(new CheckoutPreparationData { OrderId = orderId, Owner = "busy" });
+        if (blocker == "GiftcardRecovery")
+            db.Insert(new GiftcardReservationRecoveryData
+            {
+                AttemptId = attemptId,
+                OrderId = orderId,
+                State = GiftcardReservationRecoveryState.Unresolved,
+            });
+        var state = Enum.TryParse<CheckoutPaymentAttemptState>(blocker, out var parsed)
+            ? parsed : CheckoutPaymentAttemptState.CompletionPending;
+        db.Insert(new CheckoutPaymentAttemptData { OrderId = orderId, AttemptId = attemptId, State = state });
+        var revision = (await db.OrderData.SingleAsync()).StatusRevision;
+
+        var error = await Assert.ThrowsAnyAsync<EkomHttpException>(() => fixture.States.ChangeAsync(orderId, new(revision, "Open")));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, error.StatusCode);
+        Assert.Equal(OrderStatus.Draft, (await db.OrderData.SingleAsync()).Status.OrderStatus);
+        Assert.Equal(state, (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
     }
 
     [Fact]
@@ -621,6 +731,7 @@ public sealed class OrderPaymentsTests
         public DatabaseFactory Factory { get; }
         public IOrderPayments Payments { get; }
         public OrderStateService States { get; }
+        private readonly CheckoutPaymentAttemptService _attempts;
         public Configuration Configuration { get; }
         public FakeCompletion Completion { get; } = new();
 
@@ -651,7 +762,7 @@ public sealed class OrderPaymentsTests
             var access = new Mock<IManagerAccessService>();
             access.Setup(x => x.CanAccessManager()).Returns(true);
             access.Setup(x => x.CanAccessStore(It.IsAny<string>())).Returns(true);
-            var attempts = new CheckoutPaymentAttemptService(Factory, Mock.Of<IStockReservationService>(),
+            _attempts = new CheckoutPaymentAttemptService(Factory, Mock.Of<IStockReservationService>(),
                 new ActivityLogRepository(NullLogger<ActivityLogRepository>.Instance, Factory), NullLogger<CheckoutPaymentAttemptService>.Instance, _cache);
             // Token-authenticated backoffices (Umbraco 17+) give the request identity no name.
             var http = new HttpContextAccessor
@@ -665,7 +776,26 @@ public sealed class OrderPaymentsTests
                 },
             };
             var security = securityUserName == null ? null : Mock.Of<ISecurityService>(x => x.GetAuthenticatedUserName() == securityUserName);
-            States = new OrderStateService(Factory, configuration, access.Object, _cache, attempts, http, handlers, security);
+            States = new OrderStateService(Factory, configuration, access.Object, _cache, _attempts, http, handlers, security);
+        }
+
+        public async Task FailCompletionAsync(Guid orderId, Guid attemptId)
+        {
+            using var db = Factory.GetDatabase();
+            var order = await db.OrderData.SingleAsync(x => x.UniqueId == orderId);
+            db.Insert(new CheckoutPaymentOperationData { OrderId = orderId, ActiveAttemptId = attemptId });
+            db.Insert(new CheckoutPaymentAttemptData
+            {
+                AttemptId = attemptId,
+                OrderId = orderId,
+                State = CheckoutPaymentAttemptState.Submitted,
+                SubmittedOrderInfo = order.OrderInfo,
+                SubmittedOrderData = System.Text.Json.JsonSerializer.Serialize(order),
+            });
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _attempts.CompleteAsync(orderId, attemptId,
+                () => throw new InvalidOperationException("Paid completion failed")));
+            Assert.Equal(CheckoutPaymentAttemptState.CompletionPending, (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
+            Assert.Null((await db.GetTable<CheckoutPaymentOperationData>().SingleAsync()).Owner);
         }
 
         public Guid AddOpenOrder(bool migrated = true, string legacyStatus = "Pending")
