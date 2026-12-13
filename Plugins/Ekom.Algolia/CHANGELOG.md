@@ -35,6 +35,13 @@
 * **algolia:** make index rebuild lifecycle logs identify exact indexes and completion state.
 * **algolia:** make collection transformation rebuilds resilient to transient transport failures.
 
+## [0.2.84](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.83...Ekom.Algolia-v0.2.84) (2026-12-13)
+
+
+### Bug Fixes
+
+* **core:** update Microsoft.Data.Sqlite to 8.0.34 for CVE-2025-6965 ([#1338](https://github.com/Vettvangur/Ekom/issues/1338)) ([d2fcf3c](https://github.com/Vettvangur/Ekom/commit/d2fcf3c83a33a24152d4b8b063184eff591058f8))
+
 ## [0.2.83](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.82...Ekom.Algolia-v0.2.83) (2026-12-10)
 
 

@@ -448,6 +448,13 @@
 * **tracking:** capture consent-aware, first-touch Mailchimp campaign attribution and persist it with orders.
 * **warehouse:** add cache-only balance reads, changed-only writes, explicit clearing, partial-success bulk updates, and SKU-level warehouse results.
 
+## [1.4.30](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.29...Ekom-v1.4.30) (2026-12-13)
+
+
+### Bug Fixes
+
+* **core:** update Microsoft.Data.Sqlite to 8.0.34 for CVE-2025-6965 ([#1338](https://github.com/Vettvangur/Ekom/issues/1338)) ([d2fcf3c](https://github.com/Vettvangur/Ekom/commit/d2fcf3c83a33a24152d4b8b063184eff591058f8))
+
 ## [1.4.29](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.28...Ekom-v1.4.29) (2026-12-13)
 
 

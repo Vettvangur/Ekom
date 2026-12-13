@@ -13,6 +13,13 @@
 
 - Keep the printer minimum Ekom.Core dependency at 0.2.352 independently of core releases and reject NuGet version substitution during publication.
 
+## [1.4.2](https://github.com/Vettvangur/Ekom/compare/Ekom.Printer-v1.4.1...Ekom.Printer-v1.4.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **core:** update Microsoft.Data.Sqlite to 8.0.34 for CVE-2025-6965 ([#1338](https://github.com/Vettvangur/Ekom/issues/1338)) ([d2fcf3c](https://github.com/Vettvangur/Ekom/commit/d2fcf3c83a33a24152d4b8b063184eff591058f8))
+
 ## [1.4.1](https://github.com/Vettvangur/Ekom/compare/Ekom.Printer-v1.4.0...Ekom.Printer-v1.4.1) (2026-11-18)
 
 
