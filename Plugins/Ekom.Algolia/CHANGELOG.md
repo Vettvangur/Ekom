@@ -36,6 +36,13 @@
 * **algolia:** make index rebuild lifecycle logs identify exact indexes and completion state.
 * **algolia:** make collection transformation rebuilds resilient to transient transport failures.
 
+## [0.2.85](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.84...Ekom.Algolia-v0.2.85) (2026-12-14)
+
+
+### Bug Fixes
+
+* **algolia:** keep Insights prices and discounts within 16 characters ([#1343](https://github.com/Vettvangur/Ekom/issues/1343)) ([d945b4f](https://github.com/Vettvangur/Ekom/commit/d945b4ff0047bee2f06a9b86e011dd26483adae9))
+
 ## [0.2.84](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.83...Ekom.Algolia-v0.2.84) (2026-12-13)
 
 
