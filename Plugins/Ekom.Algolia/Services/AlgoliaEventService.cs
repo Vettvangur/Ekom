@@ -1,6 +1,7 @@
 using Ekom.Algolia.Models.Events;
 using Ekom.Models;
 using Microsoft.Extensions.Options;
+using System.Globalization;
 
 namespace Ekom.Algolia.Services;
 
@@ -192,14 +193,36 @@ internal sealed class AlgoliaEventService : IAlgoliaEventService
         if (!string.IsNullOrWhiteSpace(queryId))
             objectData["queryID"] = queryId;
 
-        objectData["price"] = amount.Value / quantity;
-
-        var discount = amount.DiscountAmount.Value / quantity;
-        if (discount > 0)
-            objectData["discount"] = discount;
+        var currencyDigits = orderInfo.StoreInfo.Currency.CurrencyDecimalDigits;
+        if (UnitAmount(amount.Value, quantity, currencyDigits) is decimal price)
+        {
+            objectData["price"] = price;
+            var discount = UnitAmount(amount.DiscountAmount.Value, quantity, currencyDigits);
+            if (discount > 0)
+                objectData["discount"] = discount;
+        }
 
         objectData["quantity"] = quantity;
         return objectData;
     }
 
+    private static decimal? UnitAmount(decimal total, decimal quantity, int currencyDigits)
+    {
+        var unit = total / quantity;
+        // Insights counts the sign and decimal point in its 16-character limit.
+        // Always round from the original unit amount to avoid double rounding.
+        Span<char> buffer = stackalloc char[16];
+        for (var digits = currencyDigits; digits >= 0; digits--)
+        {
+            var rounded = Math.Round(unit, digits, MidpointRounding.AwayFromZero);
+            if (!rounded.TryFormat(buffer, out var length, provider: CultureInfo.InvariantCulture))
+                continue;
+
+            if (rounded.Scale == 0 || buffer[length - 1] != '0')
+                return rounded;
+        }
+
+        // An oversized integer cannot be represented. Keep the conversion without pricing.
+        return null;
+    }
 }
