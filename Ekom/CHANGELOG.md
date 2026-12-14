@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** keep focus, cursor position and selected text in the order search field while results refresh in Umbraco 17, 18 and 19.
+
 * **manager:** keep the order list at its scroll position while the order details drawer opens and closes.
 
 * **manager:** show Picking in orange, Picked in blue, Packed in purple and Partially Fulfilled in teal in the order table and order details. Unfulfilled stays gray.

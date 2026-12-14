@@ -496,9 +496,11 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     // While an order is opening, its loader is already on screen. Skip the renders the
     // individual requests trigger so the panel appears once, complete, instead of in pieces.
     if (this.orderOpening && this.querySelector<HTMLElement>('[data-order-opening]')?.dataset.orderOpening === this.returnFocusOrderId) return;
-    const reviewInput = this.querySelector<HTMLTextAreaElement>('[data-review-comment]');
-    const reviewFocus = reviewInput && this.ownerDocument?.activeElement === reviewInput
-      ? { start: reviewInput.selectionStart, end: reviewInput.selectionEnd } : undefined;
+    // Check focus inside the view on each render, including when hosted in a shadow root.
+    const focusSelector = this.overlay ? '[data-review-comment]' : '[data-field="query"]';
+    const focused = this.querySelector<HTMLInputElement | HTMLTextAreaElement>(`${focusSelector}:focus`);
+    const selection = focused?.selectionStart != null
+      ? { start: focused.selectionStart, end: focused.selectionEnd, direction: focused.selectionDirection } : undefined;
     const scrollPositions = Array.from(this.querySelectorAll<HTMLElement>('.ekmOverlay, .ekmOverlay__content, .ekmCustomerInformationModal .ekmOverlay__content')).map(node => node.scrollTop);
     renderManagerContent(this, `
       <style>${managerStyles}</style>
@@ -514,12 +516,12 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     `);
 
     this.bindEvents();
-    if (reviewFocus) {
-      const input = this.querySelector<HTMLTextAreaElement>('[data-review-comment]');
+    if (selection) {
+      const input = this.querySelector<HTMLInputElement | HTMLTextAreaElement>(focusSelector);
       input?.focus({ preventScroll: true });
-      input?.setSelectionRange(reviewFocus.start, reviewFocus.end);
+      input?.setSelectionRange(selection.start, selection.end, selection.direction ?? undefined);
     }
-    if (this.isConnected && this.overlay === 'order' && !this.contains(document.activeElement)) {
+    if (this.isConnected && this.overlay === 'order' && !this.querySelector(':focus')) {
       this.querySelector<HTMLElement>('[data-action="close-overlay"]')?.focus({ preventScroll: true });
     }
     this.querySelectorAll<HTMLElement>('.ekmOverlay, .ekmOverlay__content, .ekmCustomerInformationModal .ekmOverlay__content').forEach((node, index) => {
