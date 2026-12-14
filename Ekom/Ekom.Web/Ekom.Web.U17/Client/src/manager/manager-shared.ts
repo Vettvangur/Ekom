@@ -1262,8 +1262,10 @@ ${managerScope}:not([classic]) {
 /** Display evidence gaps without manufacturing an Unknown business enum value. */
 export function renderStatusBadge(value: string | null | undefined): string {
   const tone = ['Paid', 'Fulfilled', 'Closed'].includes(value || '') ? 'positive'
+    : value === 'Picking' || value === 'Picked' || value === 'Packed' ? value.toLowerCase()
+    : value === 'PartiallyFulfilled' ? 'partially-fulfilled'
     : ['Failed', 'Cancelled'].includes(value || '') ? 'negative'
-    : ['Pending', 'PartiallyPaid', 'PartiallyFulfilled', 'PartiallyRefunded'].includes(value || '') ? 'warning' : 'neutral';
+    : ['Pending', 'PartiallyPaid', 'PartiallyRefunded'].includes(value || '') ? 'warning' : 'neutral';
   const label = value ? value.replace(/([a-z])([A-Z])/g, '$1 $2') : 'Needs review';
   return `<span class="ekom-badge ekom-badge--${tone}">${escapeHtml(label)}</span>`;
 }

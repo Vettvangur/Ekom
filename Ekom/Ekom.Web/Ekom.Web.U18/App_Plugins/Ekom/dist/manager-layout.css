@@ -50,6 +50,14 @@
  .ekom-row-customer > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
  .ekom-row-open { background:transparent; border:0; font-size:22px; padding:2px; color:var(--ekom-muted); }
  .ekom-badge { border-radius:20px; padding:4px 10px; font-size:12px; line-height:1.3; font-weight:700; }
+ .ekom-badge--picking,.ekom-state-dot[data-state=Picking] { --ekom-stage-color:#e47012; }
+ .ekom-badge--picked,.ekom-state-dot[data-state=Picked] { --ekom-stage-color:#087dce; }
+ .ekom-badge--packed,.ekom-state-dot[data-state=Packed] { --ekom-stage-color:#8b63d6; }
+ .ekom-badge--partially-fulfilled,.ekom-state-dot[data-state=PartiallyFulfilled] { --ekom-stage-color:#15997f; }
+ .ekom-badge:is(.ekom-badge--picking,.ekom-badge--picked,.ekom-badge--packed,.ekom-badge--partially-fulfilled) {
+   color:color-mix(in srgb, var(--ekom-stage-color) 55%, var(--ekom-text));
+   background:color-mix(in srgb, currentColor 12%, var(--ekom-surface));
+ }
  .ekom-list-footer { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; font-size:12px; color:var(--ekom-muted); }
  .ekom-list-footer > div { display:flex; align-items:center; gap:14px; }
  .ekom-list-footer button { padding:4px 10px; }
@@ -387,14 +395,12 @@ ekom-orders-section-view:not([classic]) {
  .ekom-status-controls .ekom-lifecycle-menu > div button { display:flex; align-items:center; gap:8px; border:0; background:transparent; text-align:left; padding:8px 10px; }
  .ekom-status-controls .ekom-lifecycle-menu > div button:hover { background:var(--ekom-surface-alt); }
  .ekom-status-controls summary[aria-disabled=true] { opacity:.6; pointer-events:none; }
- .ekom-state-dot { display:inline-block; flex:0 0 7px; width:7px; height:7px; border-radius:50%; background:var(--ekom-muted); }
+ .ekom-state-dot { display:inline-block; flex:0 0 7px; width:7px; height:7px; border-radius:50%; background:var(--ekom-stage-color, var(--ekom-muted)); }
  .ekom-state-dot[data-state=Open],.ekom-state-dot[data-state=Closed] { background:var(--ekom-accent); }
  .ekom-state-dot[data-state=Paid] { background:#2f9e6b; }
- .ekom-state-dot[data-state=Picking],.ekom-state-dot[data-state=Pending] { background:#d9a800; }
- .ekom-state-dot[data-state=Picked] { background:#c98a14; }
- .ekom-state-dot[data-state=Packed] { background:#8b63d6; }
+ .ekom-state-dot[data-state=Pending] { background:#d9a800; }
  .ekom-state-dot[data-state=Fulfilled],.ekom-state-dot[data-state=Authorized] { background:#3b74d4; }
- .ekom-state-dot[data-state=PartiallyFulfilled],.ekom-state-dot[data-state=PartiallyPaid] { background:#15997f; }
+ .ekom-state-dot[data-state=PartiallyPaid] { background:#15997f; }
  .ekom-state-dot[data-state=Failed],.ekom-state-dot[data-state=Cancelled] { background:#d64f46; }
  .ekom-detail-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0 16px; }
  .ekom-detail-actions > span { margin:0 !important; }

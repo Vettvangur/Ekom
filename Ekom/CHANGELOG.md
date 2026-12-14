@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** show Picking in orange, Picked in blue, Packed in purple and Partially Fulfilled in teal in the order table and order details. Unfulfilled stays gray.
+
 * **manager:** add **Open order** for Draft / Paid orders in Umbraco 17, 18 and 19. After a failed checkout, staff can accept the matching captured payment and continue fulfillment without replaying checkout. Active checkout locks and separate reconciliation holds still block the change.
 
 * **backoffice:** restore required-field validation for language/store property wrappers on Umbraco 17/18/19. Publishing is blocked when every configured tab is empty, while a value in any tab satisfies the requirement.

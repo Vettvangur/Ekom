@@ -529,7 +529,7 @@ const K = `
     .umb-table { border-color: #bbb; overflow: visible; }
     .umb-table-cell { border-color: #ddd; color: #000; padding: 7px 8px; }
   }
-`, M = ":is(ekom-orders-section-view, ekom-analytics-section-view, ekom-customers-section-view, ekom-printing-section-view)", P = {
+`, P = ":is(ekom-orders-section-view, ekom-analytics-section-view, ekom-customers-section-view, ekom-printing-section-view)", M = {
   "#fff": "--ekom-surface",
   "#f6f4f4": "--ekom-bg",
   "#f6f6f8": "--ekom-surface-alt",
@@ -553,7 +553,7 @@ const K = `
   "#f0f0f0": "--ekom-border",
   "#247f45": "--ekom-positive",
   "#ad5f00": "--ekom-warning"
-}, Q = I.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (o) => P[o.toLowerCase()] ? `var(${P[o.toLowerCase()]})` : o), X = `
+}, Q = I.replaceAll(":host", "&").replace(/#[0-9a-f]{3,8}\b/gi, (o) => M[o.toLowerCase()] ? `var(${M[o.toLowerCase()]})` : o), X = `
   .ekom-skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ekom-border, #eceef1) 0%, var(--ekom-surface-alt, #f7f8fa) 40%, var(--ekom-border, #eceef1) 80%); background-size: 320px 100%; animation: ekom-shim 1.2s linear infinite; }
   .ekom-skeleton-block { flex: 1; height: auto; border-radius: 8px; background-image: linear-gradient(90deg, var(--ekom-surface-alt, #f7f8fa) 0%, var(--ekom-surface, #fff) 40%, var(--ekom-surface-alt, #f7f8fa) 80%); }
   .ekom-loading { display: flex; flex-direction: column; gap: 14px; margin: 14px 0; }
@@ -580,11 +580,11 @@ const K = `
   @media (prefers-reduced-motion: reduce) { .ekom-skeleton, .ekom-loading-spinner { animation: none; } }
 `, ee = `@keyframes ekom-shim { 0% { background-position: -320px 0; } 100% { background-position: 320px 0; } }
 @keyframes ekom-spin { to { transform: rotate(360deg); } }
-${M} {
+${P} {
   ${I.replaceAll(":host", "&")}
   ${X}
 }
-${M}:not([classic]) {
+${P}:not([classic]) {
   ${Q}
   --ekom-bg: var(--uui-color-background, #f0f1f4);
   --ekom-surface: var(--uui-color-surface, #fff);
@@ -663,7 +663,7 @@ ${M}:not([classic]) {
   @media print { --ekom-text: #000; --ekom-muted: #444; --ekom-surface: #fff; --ekom-surface-alt: #fff; --ekom-border: #bbb; .ekom-order-tabs, .ekom-legacy-status { display: none; } }
 }`;
 function E(o) {
-  const t = ["Paid", "Fulfilled", "Closed"].includes(o || "") ? "positive" : ["Failed", "Cancelled"].includes(o || "") ? "negative" : ["Pending", "PartiallyPaid", "PartiallyFulfilled", "PartiallyRefunded"].includes(o || "") ? "warning" : "neutral", r = o ? o.replace(/([a-z])([A-Z])/g, "$1 $2") : "Needs review";
+  const t = ["Paid", "Fulfilled", "Closed"].includes(o || "") ? "positive" : o === "Picking" || o === "Picked" || o === "Packed" ? o.toLowerCase() : o === "PartiallyFulfilled" ? "partially-fulfilled" : ["Failed", "Cancelled"].includes(o || "") ? "negative" : ["Pending", "PartiallyPaid", "PartiallyRefunded"].includes(o || "") ? "warning" : "neutral", r = o ? o.replace(/([a-z])([A-Z])/g, "$1 $2") : "Needs review";
   return `<span class="ekom-badge ekom-badge--${t}">${l(r)}</span>`;
 }
 const te = [

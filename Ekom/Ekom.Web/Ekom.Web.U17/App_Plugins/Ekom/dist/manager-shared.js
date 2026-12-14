@@ -11,10 +11,10 @@ function we(r, e) {
   const [a, t] = Math.abs(r).toFixed(Math.max(0, e.decimalDigits)).split("."), o = a.replace(/\B(?=(\d{3})+(?!\d))/g, e.groupSeparator) + (t ? e.decimalSeparator + t : ""), n = [`${e.symbol}${o}`, `${o}${e.symbol}`, `${e.symbol} ${o}`, `${o} ${e.symbol}`][e.positivePattern] ?? `${o} ${e.symbol}`;
   return (r < 0 && +(a + "." + (t || "0")) != 0 ? "-" : "") + n;
 }
-const pe = /* @__PURE__ */ new Date(), Se = new Date(pe.getFullYear(), 0, 1), h = {
+const ue = /* @__PURE__ */ new Date(), Se = new Date(ue.getFullYear(), 0, 1), h = {
   filters: {
     dateFrom: de(Se),
-    dateTo: de(pe),
+    dateTo: de(ue),
     orderStatus: "AllOrders",
     store: "",
     paymentProvider: "",
@@ -425,8 +425,8 @@ function Xe(r, e) {
   let n;
   r <= Math.floor(5 / 2) ? n = 1 : r + Math.floor(5 / 2) >= o ? n = Math.max(o - 5 + 1, 1) : n = r - Math.floor(5 / 2);
   for (let s = 0; s < 5; s += 1) {
-    const p = n + s;
-    p <= o && t.push(p);
+    const u = n + s;
+    u <= o && t.push(u);
   }
   return t.length && Number(t[t.length - 1]) < o && t.push(`...${o}`), t.length && Number(t[0]) > 1 && t.unshift("...1"), t;
 }
@@ -776,7 +776,7 @@ ${le}:not([classic]) {
   @media print { --ekom-text: #000; --ekom-muted: #444; --ekom-surface: #fff; --ekom-surface-alt: #fff; --ekom-border: #bbb; .ekom-order-tabs, .ekom-legacy-status { display: none; } }
 }`;
 function rt(r) {
-  const e = ["Paid", "Fulfilled", "Closed"].includes(r || "") ? "positive" : ["Failed", "Cancelled"].includes(r || "") ? "negative" : ["Pending", "PartiallyPaid", "PartiallyFulfilled", "PartiallyRefunded"].includes(r || "") ? "warning" : "neutral", a = r ? r.replace(/([a-z])([A-Z])/g, "$1 $2") : "Needs review";
+  const e = ["Paid", "Fulfilled", "Closed"].includes(r || "") ? "positive" : r === "Picking" || r === "Picked" || r === "Packed" ? r.toLowerCase() : r === "PartiallyFulfilled" ? "partially-fulfilled" : ["Failed", "Cancelled"].includes(r || "") ? "negative" : ["Pending", "PartiallyPaid", "PartiallyRefunded"].includes(r || "") ? "warning" : "neutral", a = r ? r.replace(/([a-z])([A-Z])/g, "$1 $2") : "Needs review";
   return `<span class="ekom-badge ekom-badge--${e}">${g(a)}</span>`;
 }
 function Ae(r, e) {
@@ -795,12 +795,12 @@ function Ae(r, e) {
 }
 function at(r, e, a, t = {}) {
   var oe;
-  const o = r.getBoundingClientRect(), n = window.devicePixelRatio || 1, s = o.width || 300, p = o.height || 320;
-  r.width = s * n, r.height = p * n;
+  const o = r.getBoundingClientRect(), n = window.devicePixelRatio || 1, s = o.width || 300, u = o.height || 320;
+  r.width = s * n, r.height = u * n;
   const i = r.getContext("2d");
   if (!i) return;
   i.scale(n, n), i.font = t.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
-  const y = e.points || [], O = y.map((m) => m.y == null ? null : Number(m.y)), w = ((oe = t.comparison) == null ? void 0 : oe.points) || [], c = [...O, ...w.map((m) => m.y)].filter((m) => m != null), b = Math.min(0, ...c), C = Math.max(1, ...c), j = 10 ** (Math.floor(Math.log10(C / 4)) - 1), q = t.integer ? Math.ceil(C / 4) * 4 : t.templateStyle ? Math.ceil(C / 4 / j) * j * 4 : C, W = (m) => t.formatValue ? t.formatValue(m) : t.currency ? Ae(m, t.currency) : m.toLocaleString(void 0, { maximumFractionDigits: t.integer ? 0 : 2 }), te = t.formatAxisValue ?? W, re = Array.from({ length: 5 }, (m, l) => q - (q - b) * l / 4), _ = t.templateStyle ? 1 : Math.max(48, ...re.map((m) => i.measureText(te(m)).width + 12)), E = s - (t.templateStyle ? 1 : 16), F = t.templateStyle ? 8 : 20, S = p - (t.templateStyle ? 26 : 52), f = y.map((m, l) => {
+  const y = e.points || [], O = y.map((m) => m.y == null ? null : Number(m.y)), w = ((oe = t.comparison) == null ? void 0 : oe.points) || [], c = [...O, ...w.map((m) => m.y)].filter((m) => m != null), b = Math.min(0, ...c), C = Math.max(1, ...c), j = 10 ** (Math.floor(Math.log10(C / 4)) - 1), q = t.integer ? Math.ceil(C / 4) * 4 : t.templateStyle ? Math.ceil(C / 4 / j) * j * 4 : C, W = (m) => t.formatValue ? t.formatValue(m) : t.currency ? Ae(m, t.currency) : m.toLocaleString(void 0, { maximumFractionDigits: t.integer ? 0 : 2 }), te = t.formatAxisValue ?? W, re = Array.from({ length: 5 }, (m, l) => q - (q - b) * l / 4), _ = t.templateStyle ? 1 : Math.max(48, ...re.map((m) => i.measureText(te(m)).width + 12)), E = s - (t.templateStyle ? 1 : 16), F = t.templateStyle ? 8 : 20, S = u - (t.templateStyle ? 26 : 52), f = y.map((m, l) => {
     var v, L, T;
     return {
       x: y.length > 1 ? _ + (E - _) * l / (y.length - 1) : (_ + E) / 2,
@@ -811,21 +811,21 @@ function at(r, e, a, t = {}) {
     };
   }), Z = (m = -1) => {
     var se;
-    i.clearRect(0, 0, s, p), i.font = t.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
-    const l = typeof getComputedStyle == "function" ? getComputedStyle(r) : void 0, v = (l == null ? void 0 : l.getPropertyValue("--ekom-muted").trim()) || (l == null ? void 0 : l.getPropertyValue("--uui-color-text-alt").trim()) || "#555", L = (l == null ? void 0 : l.getPropertyValue("--ekom-border").trim()) || "#e5e5e5", T = (l == null ? void 0 : l.getPropertyValue("--uui-color-text").trim()) || "", U = (se = /^#([0-9a-f]{6})$/i.exec(T)) == null ? void 0 : se[1], N = U ? [0, 2, 4].reduce((u, d) => u + parseInt(U.slice(d, d + 2), 16), 0) > 420 : !1, B = t.templateStyle && !N ? "#10694a" : a;
-    i.lineWidth = 1, i.textAlign = t.templateStyle ? "left" : "right", re.forEach((u, d) => {
+    i.clearRect(0, 0, s, u), i.font = t.templateStyle ? '10px "Ekom Mono", monospace' : "12px sans-serif";
+    const l = typeof getComputedStyle == "function" ? getComputedStyle(r) : void 0, v = (l == null ? void 0 : l.getPropertyValue("--ekom-muted").trim()) || (l == null ? void 0 : l.getPropertyValue("--uui-color-text-alt").trim()) || "#555", L = (l == null ? void 0 : l.getPropertyValue("--ekom-border").trim()) || "#e5e5e5", T = (l == null ? void 0 : l.getPropertyValue("--uui-color-text").trim()) || "", U = (se = /^#([0-9a-f]{6})$/i.exec(T)) == null ? void 0 : se[1], N = U ? [0, 2, 4].reduce((p, d) => p + parseInt(U.slice(d, d + 2), 16), 0) > 420 : !1, B = t.templateStyle && !N ? "#10694a" : a;
+    i.lineWidth = 1, i.textAlign = t.templateStyle ? "left" : "right", re.forEach((p, d) => {
       const k = F + (S - F) * d / 4;
-      i.fillStyle = v, i.fillText(te(u), t.templateStyle ? _ : _ - 8, t.templateStyle ? Math.min(S, k + 3) : k + 4), !(t.templateStyle && (d === 0 || d === 4)) && (i.globalAlpha = t.templateStyle ? 0.5 : 1, i.strokeStyle = L, i.beginPath(), i.moveTo(_, k), i.lineTo(E, k), i.stroke(), i.globalAlpha = 1);
+      i.fillStyle = v, i.fillText(te(p), t.templateStyle ? _ : _ - 8, t.templateStyle ? Math.min(S, k + 3) : k + 4), !(t.templateStyle && (d === 0 || d === 4)) && (i.globalAlpha = t.templateStyle ? 0.5 : 1, i.strokeStyle = L, i.beginPath(), i.moveTo(_, k), i.lineTo(E, k), i.stroke(), i.globalAlpha = 1);
     });
-    const G = Math.max(90, ...f.map((u) => i.measureText(u.axisLabel).width + 32)), ne = Math.max(2, Math.floor((E - _) / G)), ke = new Set(Array.from({ length: Math.min(ne, f.length) }, (u, d) => Math.round(d * (f.length - 1) / Math.max(1, Math.min(ne, f.length) - 1))));
-    i.fillStyle = v, f.forEach((u, d) => {
-      ke.has(d) && (i.textAlign = f.length === 1 ? "center" : d === 0 ? "left" : d === f.length - 1 ? "right" : "center", i.fillText(u.axisLabel, u.x, S + 24));
+    const G = Math.max(90, ...f.map((p) => i.measureText(p.axisLabel).width + 32)), ne = Math.max(2, Math.floor((E - _) / G)), ke = new Set(Array.from({ length: Math.min(ne, f.length) }, (p, d) => Math.round(d * (f.length - 1) / Math.max(1, Math.min(ne, f.length) - 1))));
+    i.fillStyle = v, f.forEach((p, d) => {
+      ke.has(d) && (i.textAlign = f.length === 1 ? "center" : d === 0 ? "left" : d === f.length - 1 ? "right" : "center", i.fillText(p.axisLabel, p.x, S + 24));
     });
-    const ie = (u, d) => {
+    const ie = (p, d) => {
       var x, I;
       i.strokeStyle = d ? "#9b9fad" : B, i.lineWidth = t.templateStyle ? d ? 1.5 : 2.5 : 2, i.lineJoin = "round", i.lineCap = "round", (x = i.setLineDash) == null || x.call(i, d ? [4, 5] : []), i.beginPath();
       let k = !1;
-      u.forEach((D) => {
+      p.forEach((D) => {
         if (D.y == null) {
           k = !1;
           return;
@@ -834,8 +834,8 @@ function at(r, e, a, t = {}) {
       }), i.stroke(), (I = i.setLineDash) == null || I.call(i, []);
     };
     if (t.templateStyle && f.length > 1) {
-      const u = i.createLinearGradient(0, F, 0, S);
-      u.addColorStop(0, "rgba(16,105,74,.22)"), u.addColorStop(1, "rgba(16,105,74,0)"), i.fillStyle = u;
+      const p = i.createLinearGradient(0, F, 0, S);
+      p.addColorStop(0, "rgba(16,105,74,.22)"), p.addColorStop(1, "rgba(16,105,74,0)"), i.fillStyle = p;
       let d = [];
       const k = () => {
         d.length > 1 && (i.beginPath(), i.moveTo(d[0].x, S), d.forEach((x) => i.lineTo(x.x, x.y)), i.lineTo(d[d.length - 1].x, S), i.closePath(), i.fill()), d = [];
@@ -844,27 +844,27 @@ function at(r, e, a, t = {}) {
         x.y == null ? k() : d.push({ x: x.x, y: x.y });
       }), k();
     }
-    w.length && ie(f.map((u, d) => {
+    w.length && ie(f.map((p, d) => {
       var k;
       return {
-        x: u.x,
+        x: p.x,
         y: ((k = w[d]) == null ? void 0 : k.y) == null ? null : S - (Number(w[d].y) - b) / (q - b) * (S - F)
       };
-    }), !0), ie(f, !1), i.fillStyle = B, f.forEach((u, d) => {
-      u.y == null || t.templateStyle && f.length > 1 && d !== m || (i.beginPath(), i.arc(u.x, u.y, d === m ? 5 : 3, 0, Math.PI * 2), i.fill());
-    }), f.length || (i.textAlign = "center", i.fillText("No data for this period", (_ + E) / 2, p / 2));
+    }), !0), ie(f, !1), i.fillStyle = B, f.forEach((p, d) => {
+      p.y == null || t.templateStyle && f.length > 1 && d !== m || (i.beginPath(), i.arc(p.x, p.y, d === m ? 5 : 3, 0, Math.PI * 2), i.fill());
+    }), f.length || (i.textAlign = "center", i.fillText("No data for this period", (_ + E) / 2, u / 2));
     const z = f[m];
     if (z) {
-      const u = [z.date, z.value == null ? "—" : W(z.value)];
+      const p = [z.date, z.value == null ? "—" : W(z.value)];
       if (w[m]) {
         const R = w[m];
-        u.push(`Previous: ${R.x || ""}`, R.y == null ? "—" : W(R.y));
+        p.push(`Previous: ${R.x || ""}`, R.y == null ? "—" : W(R.y));
       }
-      const d = Math.max(...u.map((R) => i.measureText(R).width)) + 20, k = Math.max(0, Math.min(s - d, z.x - d / 2)), x = u.length * 18 + 12, I = z.y ?? S, D = Math.max(0, Math.min(p - x, I > x + 20 ? I - x - 12 : I + 12));
-      i.fillStyle = "#222", i.fillRect(k, D, d, x), i.fillStyle = "#fff", i.textAlign = "left", u.forEach((R, ye) => i.fillText(R, k + 10, D + 19 + ye * 18));
+      const d = Math.max(...p.map((R) => i.measureText(R).width)) + 20, k = Math.max(0, Math.min(s - d, z.x - d / 2)), x = p.length * 18 + 12, I = z.y ?? S, D = Math.max(0, Math.min(u - x, I > x + 20 ? I - x - 12 : I + 12));
+      i.fillStyle = "#222", i.fillRect(k, D, d, x), i.fillStyle = "#fff", i.textAlign = "left", p.forEach((R, ye) => i.fillText(R, k + 10, D + 19 + ye * 18));
     }
   }, ae = (m) => {
-    const l = r.getBoundingClientRect(), v = (m.clientX - l.left) * s / l.width, L = (m.clientY - l.top) * p / l.height;
+    const l = r.getBoundingClientRect(), v = (m.clientX - l.left) * s / l.width, L = (m.clientY - l.top) * u / l.height;
     if (t.columnHover)
       return !f.length || v < _ || v > E || L < F || L > S ? -1 : f.length === 1 ? 0 : Math.round((v - _) / (E - _) * (f.length - 1));
     let T = -1, U = 16;
@@ -975,10 +975,10 @@ function mt(r, e, a) {
     <div aria-hidden="true" class="ekom-loading-panel" style="height:${a}px">${M("30%")}<span class="ekom-skeleton ekom-skeleton-block"></span></div>
     <div aria-hidden="true" class="ekom-loading-panel">${M("28%")}${M("100%").repeat(3)}</div></div>`;
 }
-function ut(r, e = 4) {
+function pt(r, e = 4) {
   return `<div class="ekom-loading-rows">${`<div aria-hidden="true"><span class="ekom-skeleton" style="flex:1"></span>${M("60px")}${M("110px")}</div>`.repeat(e)}<p role="status">${g(r)}</p></div>`;
 }
-function pt(r = 6) {
+function ut(r = 6) {
   return `<div class="ekom-list-row ekom-list-skeleton-row" aria-hidden="true">${["60%", "70%", "55%", "80%", "70%", "60%"].map((a) => M(a)).join("")}<span></span></div>`.repeat(r) + '<span class="ekom-sr-only" role="status">Loading orders…</span>';
 }
 function gt() {
@@ -1010,7 +1010,7 @@ function ht(r, e) {
     const n = r.querySelector('[data-field="store"], [data-filter="store"]');
     n && (h.filters.currency = o.dataset.headerCurrency || "", (s = o.closest("details")) == null || s.removeAttribute("open"), n.value = o.dataset.headerStore || "", n.dispatchEvent(new Event("change", { bubbles: !0 })));
   })), r.querySelectorAll("[data-shared-status]").forEach((o) => o.addEventListener("change", () => {
-    const n = [0, 1, 2].map((s) => Array.from(r.querySelectorAll(`[data-shared-status="${s}"]:checked`), (p) => p.value).join(","));
+    const n = [0, 1, 2].map((s) => Array.from(r.querySelectorAll(`[data-shared-status="${s}"]:checked`), (u) => u.value).join(","));
     h.filters.orderStatus = n.some(Boolean) ? "states:" + n.join(";") : "AllOrders", e();
   })), (t = r.querySelector("ekom-date-range")) == null || t.addEventListener("date-range-apply", (o) => {
     const n = o.detail;
@@ -1081,14 +1081,14 @@ function qe() {
     }
     calendar(t) {
       const o = new Date(Math.floor(t / 12), t % 12, 1), n = (o.getDay() + 6) % 7, s = new Date(o.getFullYear(), o.getMonth() + 1, 0).getDate();
-      return `<section class="month"><h3>${g(P() ? _e(o, "yearMonth", !1) : o.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(P() ? [1, 2, 3, 4, 5, 6, 0].map((p) => g(P().shortestDayNames[p] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((p) => `<span class="weekday">${p}</span>`).join("")}${"<span></span>".repeat(n)}${Array.from({ length: s }, (p, i) => {
+      return `<section class="month"><h3>${g(P() ? _e(o, "yearMonth", !1) : o.toLocaleDateString("en", { month: "long", year: "numeric" }))}</h3><div class="days">${(P() ? [1, 2, 3, 4, 5, 6, 0].map((u) => g(P().shortestDayNames[u] || "")) : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]).map((u) => `<span class="weekday">${u}</span>`).join("")}${"<span></span>".repeat(n)}${Array.from({ length: s }, (u, i) => {
         const y = `${o.getFullYear()}-${String(o.getMonth() + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`, O = y === this.from || y === this.to, w = this.from && this.to && y > this.from && y < this.to;
         return `<button type="button" data-day="${y}" aria-label="${y}" aria-pressed="${O || !!w}" class="day ${O ? "edge" : w ? "inside" : ""} ${y === this.from ? "start" : ""} ${y === this.to ? "end" : ""} ${!this.to || this.to === this.from ? "single" : ""}">${i + 1}</button>`;
       }).join("")}</div></section>`;
     }
     render() {
-      var p, i, y, O, w;
-      const t = this.getAttribute("from") || "", o = this.getAttribute("to") || "", n = fe(), s = ((p = n.find((c) => c.from === t && c.to === o)) == null ? void 0 : p.label) || "Custom";
+      var u, i, y, O, w;
+      const t = this.getAttribute("from") || "", o = this.getAttribute("to") || "", n = fe(), s = ((u = n.find((c) => c.from === t && c.to === o)) == null ? void 0 : u.label) || "Custom";
       Ve(this.root, `${Ue()}<div class="range"><span class="label">Date range</span><div class="anchor"><button type="button" class="trigger" data-toggle aria-haspopup="dialog" aria-expanded="${this.open}"><strong>${s}</strong><span class="dates">${this.date(t)} – ${this.date(o)}</span><span class="chevron">▾</span></button>${this.open ? `<div class="popover" role="dialog" aria-label="Choose date range"><nav aria-label="Date presets">${n.map((c, b) => `<button type="button" data-preset="${b}" aria-pressed="${c.from === this.from && c.to === this.to}">${c.label}<span>${c.from === this.from && c.to === this.to ? "✓" : ""}</span></button>`).join("")}</nav><div class="custom"><div class="draft"><div class="${this.from ? "" : "active"}"><span>From</span><strong>${this.date(this.from)}</strong></div><span>→</span><div class="${this.from && !this.to ? "active" : ""}"><span>To</span><strong>${this.date(this.to)}</strong></div></div><div class="calendars"><button type="button" class="previous" data-month="-1" aria-label="Previous month">‹</button><button type="button" class="next" data-month="1" aria-label="Next month">›</button>${this.calendar(this.month)}${this.calendar(this.month + 1)}</div><footer><span>${this.from && this.to ? `${this.date(this.from)} – ${this.date(this.to)}` : "Select an end date"}</span><button type="button" data-cancel>Cancel</button><button type="button" class="apply" data-apply ${!this.from || !this.to ? "disabled" : ""}>Apply</button></footer></div></div>` : ""}</div></div>`), Ne(this.root), (i = this.root.querySelector("link")) == null || i.addEventListener("load", this.reposition), this.reposition(), (y = this.root.querySelector("[data-toggle]")) == null || y.addEventListener("click", () => {
         var c;
         if (this.open) {
@@ -1129,11 +1129,11 @@ function ft() {
     return `<div class="ekom-status-filter"><span>${a.label}</span><details class="ekom-dropdown"><summary>${g(n)}<span>▾</span></summary><div class="ekom-dropdown-options">${a.values.map((s) => `<label><input type="checkbox" data-shared-status="${t}" value="${s}" ${o.includes(s) ? "checked" : ""}>${s.replace(/([a-z])([A-Z])/g, "$1 $2")}</label>`).join("")}</div></details></div>`;
   }).join("");
 }
-let ue;
+let pe;
 function Be(r) {
   const e = r.querySelector(".ekom-design-logo");
-  e && (ue ?? (ue = new A().config().then((a) => a.ekomVersion).catch(() => {
-  })), ue.then((a) => {
+  e && (pe ?? (pe = new A().config().then((a) => a.ekomVersion).catch(() => {
+  })), pe.then((a) => {
     a && (e.title = `Ekom ${a}`, e.alt = `Ekom ${a}`);
   }));
 }
@@ -1161,11 +1161,11 @@ function Ve(r, e) {
   a.innerHTML = e;
   const t = Array.from(r.children).filter((n) => n.matches('style, link[rel="stylesheet"]')), o = Array.from(a.content.children).filter((n) => n.matches('style, link[rel="stylesheet"]'));
   for (const n of o) {
-    const s = t.find((p) => p.outerHTML === n.outerHTML);
+    const s = t.find((u) => u.outerHTML === n.outerHTML);
     if (s) t.splice(t.indexOf(s), 1);
     else {
-      const p = r.appendChild(n.cloneNode(!0));
-      p.matches("link") && Je(r, p);
+      const u = r.appendChild(n.cloneNode(!0));
+      u.matches("link") && Je(r, u);
     }
     n.remove();
   }
@@ -1177,7 +1177,7 @@ function Ve(r, e) {
 export {
   rt as A,
   Pe as B,
-  pt as C,
+  ut as C,
   Ze as D,
   A as E,
   ot as F,
@@ -1193,7 +1193,7 @@ export {
   ft as g,
   gt as h,
   mt as i,
-  ut as j,
+  pt as j,
   P as k,
   K as l,
   h as m,
