@@ -54,6 +54,7 @@ class Fe extends xe(HTMLElement) {
     u(this, "orderListRequest", 0);
     u(this, "viewCounts", {});
     u(this, "returnFocusOrderId");
+    u(this, "orderListScroll");
     u(this, "selectedOrder");
     u(this, "orderLogs", []);
     u(this, "orderPayments", null);
@@ -347,6 +348,10 @@ class Fe extends xe(HTMLElement) {
     }), this.recoveryScrollTop !== void 0) {
       const d = this.querySelector(".ekmOverlay");
       d && (d.scrollTop = this.recoveryScrollTop);
+    }
+    if (this.orderListScroll) {
+      const { section: d, top: l } = this.orderListScroll;
+      d.scrollTop !== l && (d.scrollTop = l), this.overlay !== "order" && (this.orderListScroll = void 0);
     }
   }
   renderOrders() {
@@ -1136,22 +1141,26 @@ class Fe extends xe(HTMLElement) {
     }
   }
   async openOrder(e) {
-    var i;
+    var i, a, o;
     if (!e)
       return;
-    this.returnFocusOrderId = e, (i = this.hasAttribute) != null && i.call(this, "classic") || Y({ orderId: e }), this.orderTab = "order";
+    if (this.overlay !== "order") {
+      const d = (i = this.getRootNode) == null ? void 0 : i.call(this), l = d && "host" in d ? d.host : (a = this.closest) == null ? void 0 : a.call(this, "ekom-manager-section");
+      l && (this.orderListScroll = { section: l, top: l.scrollTop });
+    }
+    this.returnFocusOrderId = e, (o = this.hasAttribute) != null && o.call(this, "classic") || Y({ orderId: e }), this.orderTab = "order";
     const t = ++this.orderRequestId;
     ++this.lockRequestId, ++this.recoveryRequestId, this.recoveryAttempts = void 0, this.recoveryLoading = !1, this.recoveryError = !1, this.recoveryOperation = "", this.recoveryMessage = "", this.recoveryActionError = "", this.recoveryRefreshError = !1, this.recoveryScrollTop = void 0, this.notifyOrderStatusOverride = void 0, this.selectedOrder = void 0, this.orderActions = [], this.orderActionsError = !1, this.executingActionKey = "", this.orderLockStatus = void 0, this.releasingOrderLock = !1, this.orderLockWarning = "", this.orderLockReleaseError = "", this.orderLockError = !1, this.orderLockLoading = !1;
     const r = this.overlay;
     this.orderOpening = !0, this.overlay = "order", this.render();
     try {
-      const a = await this.api.orderDrawer(e);
+      const d = await this.api.orderDrawer(e);
       if (t !== this.orderRequestId) return;
-      const o = a.giftcardRecovery, d = Array.isArray(o) && o.every((l) => Array.isArray(l.claims));
-      this.selectedOrder = a.order, this.reviews = a.reviews || [], this.activeReview = void 0, this.reviewError = a.reviews ? "" : "Could not load order reviews.", this.orderLogs = a.logs || [], this.orderPayments = a.payments || null, this.orderShipments = a.shipments || null, this.orderLogsLoading = !1, this.orderLogsError = !a.logs, this.activityLogExpandedIndexes.clear(), this.orderActions = a.actions || [], this.orderActionsLoading = !1, this.orderActionsError = !a.actions, this.orderLockStatus = a.lockStatus || void 0, this.orderLockError = !a.lockStatus, this.recoveryAttempts = d ? o : void 0, this.recoveryError = !d;
-    } catch (a) {
+      const l = d.giftcardRecovery, p = Array.isArray(l) && l.every((c) => Array.isArray(c.claims));
+      this.selectedOrder = d.order, this.reviews = d.reviews || [], this.activeReview = void 0, this.reviewError = d.reviews ? "" : "Could not load order reviews.", this.orderLogs = d.logs || [], this.orderPayments = d.payments || null, this.orderShipments = d.shipments || null, this.orderLogsLoading = !1, this.orderLogsError = !d.logs, this.activityLogExpandedIndexes.clear(), this.orderActions = d.actions || [], this.orderActionsLoading = !1, this.orderActionsError = !d.actions, this.orderLockStatus = d.lockStatus || void 0, this.orderLockError = !d.lockStatus, this.recoveryAttempts = p ? l : void 0, this.recoveryError = !p;
+    } catch (d) {
       if (t !== this.orderRequestId) return;
-      this.selectedOrder || (this.overlay = r === "order" ? "" : r), this.showError(O(a, "Error on getting orderInfo."));
+      this.selectedOrder || (this.overlay = r === "order" ? "" : r), this.showError(O(d, "Error on getting orderInfo."));
     } finally {
       t === this.orderRequestId && (this.orderOpening = !1, this.render());
     }

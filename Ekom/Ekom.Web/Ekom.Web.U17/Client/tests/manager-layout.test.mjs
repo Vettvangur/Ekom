@@ -14,6 +14,21 @@ test('order list distinguishes paid checkout from fulfilled goods in the new des
   assert.ok(document.querySelector('[data-action="view-order"]')); 
 });
 
+test('order rows distinguish each fulfillment stage', () => {
+  const { element } = loadPrintFixture();
+  element.config = {};
+  const badge = fulfillmentStatus => {
+    const html = element.renderOrderRow({ uniqueId: 'id', referenceId: 42, status: { ...status, fulfillmentStatus } });
+    return new JSDOM(html).window.document.querySelector('[aria-label^="Set fulfillment"] .ekom-badge');
+  };
+  assert.ok(badge('Unfulfilled').classList.contains('ekom-badge--neutral'));
+  assert.ok(badge('Picking').classList.contains('ekom-badge--picking'));
+  assert.ok(badge('Picked').classList.contains('ekom-badge--picked'));
+  assert.ok(badge('Packed').classList.contains('ekom-badge--packed'));
+  assert.ok(badge('PartiallyFulfilled').classList.contains('ekom-badge--partially-fulfilled'));
+  assert.ok(badge('Fulfilled').classList.contains('ekom-badge--positive'));
+});
+
 test('missing historical evidence does not invent paid or fulfilled statuses', () => {
   const { element } = loadPrintFixture();
   const html = element.renderOrderRow({ uniqueId: 'id', status: { ...status, orderStatus: 'Cancelled', paymentStatus: null, fulfillmentStatus: null, requiresReview: true } });

@@ -105,6 +105,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   private orderListRequest = 0;
   private viewCounts: Record<string, number> = {};
   private returnFocusOrderId?: string;
+  private orderListScroll?: { section: Element; top: number };
   private selectedOrder?: OrderInfo;
   private orderLogs: OrderActivityLog[] = [];
   private orderPayments: OrderPaymentsView | null = null;
@@ -527,6 +528,11 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     if (this.recoveryScrollTop !== undefined) {
       const overlay = this.querySelector<HTMLElement>('.ekmOverlay');
       if (overlay) overlay.scrollTop = this.recoveryScrollTop;
+    }
+    if (this.orderListScroll) {
+      const { section, top } = this.orderListScroll;
+      if (section.scrollTop !== top) section.scrollTop = top;
+      if (this.overlay !== 'order') this.orderListScroll = undefined;
     }
   }
 
@@ -1640,6 +1646,13 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       return;
     }
 
+    // The manager section scrolls outside the routed view. Keep its position when
+    // switching orders in the drawer, even if a redraw temporarily removes all rows.
+    if (this.overlay !== 'order') {
+      const root = this.getRootNode?.() as Document | ShadowRoot | undefined;
+      const section = root && 'host' in root ? root.host : this.closest?.('ekom-manager-section');
+      if (section) this.orderListScroll = { section, top: section.scrollTop };
+    }
     this.returnFocusOrderId = orderId;
     if (!this.hasAttribute?.('classic')) setManagerLink({ orderId });
     this.orderTab = 'order';
