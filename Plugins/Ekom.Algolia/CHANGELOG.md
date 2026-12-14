@@ -25,6 +25,7 @@
 
 ### Bug Fixes
 
+* **algolia:** round per-unit prices and discounts to currency precision and keep them within the Insights 16-character limit so a long decimal cannot invalidate an entire batch.
 * **algolia:** limit a content index to the cultures of an Ekom store with `ContentIndexing:Indexes[*]:StoreAlias`, so culture-invariant content no longer creates an index for every Umbraco language.
 * **algolia:** fall back to the store locale when a search or Insights event names a locale the store does not have, instead of targeting an index that is never built.
 * **algolia:** send Insights events and stock availability updates from background workers so add-to-cart, checkout, and stock changes no longer wait on Algolia.
