@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** keep the order list at its scroll position while the order details drawer opens and closes.
+
 * **manager:** show Picking in orange, Picked in blue, Packed in purple and Partially Fulfilled in teal in the order table and order details. Unfulfilled stays gray.
 
 * **manager:** add **Open order** for Draft / Paid orders in Umbraco 17, 18 and 19. After a failed checkout, staff can accept the matching captured payment and continue fulfillment without replaying checkout. Active checkout locks and separate reconciliation holds still block the change.

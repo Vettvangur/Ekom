@@ -278,6 +278,30 @@ test('status-save refreshes activity and actions without intermediate drawer ren
 });
 
 
+test('the order list stays in place while the drawer loads, renders and closes', async () => {
+  const element = createElement();
+  delete element.render;
+  element.bindEvents = () => {};
+  element.renderOrders = () => '';
+  element.renderOverlay = () => '';
+  element.querySelector = () => null;
+  const section = { scrollTop: 2030 };
+  element.getRootNode = () => ({ host: section });
+  // A layout pass while the old rows are detached clamps the section's scroll offset.
+  Object.defineProperty(element, 'innerHTML', { set() { section.scrollTop = 0; } });
+
+  const opening = element.openOrder('order-A');
+  assert.equal(section.scrollTop, 2030);
+  await opening;
+  assert.equal(section.scrollTop, 2030);
+  element.closeOverlay();
+  assert.equal(section.scrollTop, 2030);
+
+  section.scrollTop = 420;
+  await element.openOrder('order-B');
+  assert.equal(section.scrollTop, 420);
+});
+
 test('polling preserves unchanged rows and pauses for editing, hidden pages and active requests', async () => {
   const page = { hidden: false, activeElement: null };
   const timers = [];
