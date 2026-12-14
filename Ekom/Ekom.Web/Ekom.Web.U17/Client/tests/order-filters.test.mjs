@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
 function loadModule(relativePath, modules = {}, globals = {}) {
@@ -11,7 +12,7 @@ function loadModule(relativePath, modules = {}, globals = {}) {
   }).outputText;
   const exports = {};
   runInNewContext(compiled, {
-    exports, URLSearchParams, location: { search: "" },
+    exports, URLSearchParams, location: { search: '', pathname: '/' },
     require: name => {
       assert.ok(modules[name], `Unexpected module: ${name}`);
       return modules[name];
@@ -23,13 +24,18 @@ function loadModule(relativePath, modules = {}, globals = {}) {
   return exports;
 }
 
-function createFixture(globals = {}) {
+function loadOrdersView(globals = {}) {
   const shared = loadModule('../src/manager/manager-shared.ts');
   const { EkomOrdersSectionViewElement } = loadModule('../src/manager/orders-section-view.element.ts', {
     './manager-shared': shared,
     '@umbraco-cms/backoffice/element-api': { UmbElementMixin: Base => Base },
     '@umbraco-cms/backoffice/notification': { UMB_NOTIFICATION_CONTEXT: Symbol('notification') },
   }, globals);
+  return { shared, EkomOrdersSectionViewElement };
+}
+
+function createFixture(globals = {}) {
+  const { shared, EkomOrdersSectionViewElement } = loadOrdersView(globals);
   const element = new EkomOrdersSectionViewElement();
   const notifications = [];
   element.render = () => {};
@@ -37,6 +43,48 @@ function createFixture(globals = {}) {
   element.showNotification = (...args) => notifications.push(args);
   return { shared, state: shared.managerState, element, notifications };
 }
+
+test('order search keeps focus and selection across loading and results unless focus moves away', async t => {
+  const { window } = new JSDOM('<main></main><button>Outside</button>');
+  t.after(() => window.close());
+  const { document, customElements, HTMLElement, HTMLSelectElement } = window;
+  const { shared, EkomOrdersSectionViewElement } = loadOrdersView({ window, document, HTMLElement, HTMLSelectElement });
+  EkomOrdersSectionViewElement.prototype.connectedCallback = () => {};
+  EkomOrdersSectionViewElement.prototype.disconnectedCallback = () => {};
+  customElements.define('ekom-orders-section-view', EkomOrdersSectionViewElement);
+  const root = document.querySelector('main').attachShadow({ mode: 'open' });
+  const view = document.createElement('ekom-orders-section-view');
+  shared.managerStyles = '';
+  shared.managerState.filters.store = 'main';
+  view.api.searchOrders = async () => ({ orders: [], count: 0, totalPages: 0 });
+  view.api.orderViewCounts = async () => [];
+  root.append(view);
+  view.render();
+
+  const search = () => view.querySelector('[data-field="query"]');
+  search().focus();
+  search().value = '12345';
+  search().dispatchEvent(new window.Event('input'));
+  search().setSelectionRange(2, 2);
+  const loading = view.loadOrders();
+  assert.equal(root.activeElement, search());
+  assert.equal(search().selectionStart, 2);
+
+  search().value = '123456';
+  search().dispatchEvent(new window.Event('input'));
+  search().setSelectionRange(1, 4, 'backward');
+  await loading;
+  assert.equal(root.activeElement, search());
+  assert.equal(search().value, '123456');
+  assert.equal(search().selectionStart, 1);
+  assert.equal(search().selectionEnd, 4);
+  assert.equal(search().selectionDirection, 'backward');
+
+  const next = view.loadOrders();
+  document.querySelector('button').focus();
+  await next;
+  assert.equal(document.activeElement, document.querySelector('button'));
+});
 
 test('the filter overlay includes shipping providers and escaped coupon and gift card inputs', () => {
   const { state, element } = createFixture();
