@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.0...Ekom-v1.5.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **payments:** compare captured and order totals at currency precision ([#1358](https://github.com/Vettvangur/Ekom/issues/1358)) ([1e4d972](https://github.com/Vettvangur/Ekom/commit/1e4d9727ea8cf58e81d9d98fa21bbb4c4b42ef14))
+
 ## [1.5.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.36...Ekom-v1.5.0) (2026-12-15)
 
 
