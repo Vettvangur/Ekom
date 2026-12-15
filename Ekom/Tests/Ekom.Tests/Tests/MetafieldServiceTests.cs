@@ -6,6 +6,7 @@ using EkomCore.Services;
 using Microsoft.Extensions.Caching.Memory;
 using Moq;
 using Newtonsoft.Json;
+using System.Globalization;
 using Xunit;
 
 namespace Ekom.Tests.Tests;
@@ -42,6 +43,35 @@ public class MetafieldServiceTests
 
         Assert.Empty(filters);
         product.VerifyGet(x => x.Metafields, Times.Once);
+    }
+
+    [Theory]
+    [InlineData("is-IS")]
+    [InlineData("en-US")]
+    public void Filters_SortNumericValuesByValueInEveryRequestCulture(string culture)
+    {
+        var size = Field(13, "size");
+        var products = new[]
+        {
+            Product(1, (size, ["10"])),
+            Product(2, (size, ["1.5"])),
+            Product(3, (size, ["2"])),
+            Product(4, (size, ["0,5"])),
+        };
+        var service = CreateService(new Mock<INodeService>().Object);
+        var previous = CultureInfo.CurrentCulture;
+        List<string> values;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            values = Assert.Single(service.Filters(products)).Values.Select(x => x["en-US"]).ToList();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+
+        Assert.Equal(["0,5", "1.5", "2", "10"], values);
     }
 
     [Theory]
