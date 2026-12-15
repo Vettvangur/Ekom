@@ -60,6 +60,8 @@ A transaction holds the provider's data in three layers:
 
 Each time a transaction is recorded, Ekom calculates the order's payment status from all its transactions and saves it on the order. Code that reads `OrderInfo.Status.PaymentStatus`, and the order list filters, read that saved value. They do not read the payment tables.
 
+When all captures use the same known currency, Ekom rounds their sum and the order total to that currency's precision before deciding between `Paid` and `PartiallyPaid`. For example, a capture of 42,268.80 ISK covers an order of 42,269 ISK. The transaction history keeps the original amount.
+
 | Transactions on the order | Payment status |
 | --- | --- |
 | Captures that add up to the order total or more | `Paid` |
