@@ -1,4 +1,5 @@
 using Ekom.Models.Orders;
+using Ekom.Utilities;
 
 namespace Ekom.Models.Payments;
 
@@ -37,7 +38,9 @@ public static class PaymentStatusCalculator
             var refundedAmount = rows.Where(x => x.Type == PaymentTransactionType.Refunded).Sum(x => x.Amount);
             if (refundedAmount > 0)
                 return refundedAmount >= capturedAmount ? PaymentStatus.Refunded : PaymentStatus.PartiallyRefunded;
-            return capturedAmount >= orderTotal ? PaymentStatus.Paid : PaymentStatus.PartiallyPaid;
+
+            if (capturedAmount >= orderTotal) return PaymentStatus.Paid;
+            return RoundsToOrderTotal(captured, capturedAmount, orderTotal) ? PaymentStatus.Paid : PaymentStatus.PartiallyPaid;
         }
 
         // An authorization holds until the same payment is voided.
@@ -53,6 +56,23 @@ public static class PaymentStatusCalculator
             // Requested, or cancelled by the customer: the order is still waiting for a payment.
             _ => PaymentStatus.Pending,
         };
+    }
+
+    // Gateways can record fractional amounts even when the order total is in whole units.
+    // Round the sum once, and only when the captures have a single known currency.
+    private static bool RoundsToOrderTotal(List<OrderPaymentTransaction> captures, decimal amount, decimal orderTotal)
+    {
+        var currency = captures[0].Currency;
+        if (string.IsNullOrWhiteSpace(currency) ||
+            !captures.All(x => string.Equals(x.Currency, currency, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var culture = CultureHelper.GetCultureInfo(currency.ToUpperInvariant());
+        if (culture == null) return false;
+
+        var digits = culture.NumberFormat.CurrencyDecimalDigits;
+        return Math.Round(amount, digits, MidpointRounding.AwayFromZero)
+            == Math.Round(orderTotal, digits, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>The state of one payment attempt, for display.</summary>

@@ -59,6 +59,53 @@ public sealed class OrderPaymentsTests
     public void CalculatorDerivesStatusFromTransactions(string history, PaymentStatus? expected)
         => Assert.Equal(expected, PaymentStatusCalculator.Calculate(Rows(history), 100m));
 
+    [Theory]
+    [InlineData("ISK", 42268.50, 42269, PaymentStatus.Paid)]
+    [InlineData("ISK", 42268.49, 42269, PaymentStatus.PartiallyPaid)]
+    [InlineData("ISK", 42268, 42268.40, PaymentStatus.Paid)]
+    [InlineData("USD", 99.99, 100, PaymentStatus.PartiallyPaid)]
+    [InlineData(null, 99.80, 100, PaymentStatus.PartiallyPaid)]
+    [InlineData("ZZZ", 99.80, 100, PaymentStatus.PartiallyPaid)]
+    public void CalculatorComparesTotalsAtCurrencyPrecision(string? currency, decimal amount, decimal total, PaymentStatus expected)
+    {
+        var capture = new OrderPaymentTransaction { Type = PaymentTransactionType.Captured, Amount = amount, Currency = currency };
+
+        Assert.Equal(expected, PaymentStatusCalculator.Calculate([capture], total));
+    }
+
+    [Fact]
+    public void CalculatorRoundsTheSumOfCapturesOnlyWhenTheyShareACurrency()
+    {
+        var captures = Rows("A:Captured=49.40,B:Captured=50.40");
+        foreach (var capture in captures) capture.Currency = "ISK";
+
+        Assert.Equal(PaymentStatus.Paid, PaymentStatusCalculator.Calculate(captures, 100m));
+
+        captures[1].Currency = "USD";
+        Assert.Equal(PaymentStatus.PartiallyPaid, PaymentStatusCalculator.Calculate(captures, 100m));
+    }
+
+    [Fact]
+    public async Task FractionalIskCaptureMarksWholeKronaOrderPaidAndPreservesRecordedAmount()
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(totalAmount: 42269m);
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId) with { Amount = 42268.80m });
+
+        var result = await fixture.Payments.RecordAsync(new PaymentTransaction
+        {
+            PaymentId = payment.PaymentId,
+            Type = PaymentTransactionType.Captured,
+            TransactionId = "TX-1",
+        });
+
+        Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
+        using var db = fixture.Factory.GetDatabase();
+        Assert.Equal(PaymentStatus.Paid, (await db.OrderData.SingleAsync()).Status.PaymentStatus);
+        var capture = await db.OrderPaymentTransactions.SingleAsync(x => x.TypeCol == nameof(PaymentTransactionType.Captured));
+        Assert.Equal(42268.80m, capture.Amount);
+    }
+
     [Fact]
     public async Task CaptureMarksOrderPaidLogsWithOrderNumberAndIsStoredOnce()
     {
@@ -879,7 +926,7 @@ public sealed class OrderPaymentsTests
             Assert.Null((await db.GetTable<CheckoutPaymentOperationData>().SingleAsync()).Owner);
         }
 
-        public Guid AddOpenOrder(bool migrated = true, string legacyStatus = "Pending")
+        public Guid AddOpenOrder(bool migrated = true, string legacyStatus = "Pending", decimal totalAmount = 100m)
         {
             var id = Guid.NewGuid();
             using var db = Factory.GetDatabase();
@@ -891,7 +938,7 @@ public sealed class OrderPaymentsTests
                 OrderStatusCol = legacyStatus,
                 CreateDate = DateTime.Now,
                 OrderInfo = "{}",
-                TotalAmount = 100m,
+                TotalAmount = totalAmount,
                 Currency = "is-IS",
                 // An order still waiting for its payment is a draft; it opens when checkout completes.
                 OrderStateCol = !migrated ? null : legacyStatus == "WaitingForPayment" ? nameof(OrderStatus.Draft) : nameof(OrderStatus.Open),
