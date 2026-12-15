@@ -4,14 +4,30 @@ namespace Ekom.Models.Comparers
 {
     internal class SemiNumericComparer : IComparer<string>
     {
+        // No thousands separators: "1,5" and "1.5" both mean one and a half.
+        private const NumberStyles DecimalStyles = NumberStyles.AllowDecimalPoint
+                                                   | NumberStyles.AllowLeadingSign
+                                                   | NumberStyles.AllowLeadingWhite
+                                                   | NumberStyles.AllowTrailingWhite;
+
         public static bool IsDecimal(string value)
         {
-            return decimal.TryParse(value, out _);
+            return TryParseDecimal(value, out _);
         }
 
-        public static string ReplaceComma(string value)
+        /// <summary>
+        /// Parses a value written with either '.' or ',' as the decimal separator,
+        /// independent of the current culture.
+        /// </summary>
+        public static bool TryParseDecimal(string? value, out decimal result)
         {
-            return value.Replace(".", ",", StringComparison.InvariantCulture);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                result = 0;
+                return false;
+            }
+
+            return decimal.TryParse(value.Replace(',', '.'), DecimalStyles, CultureInfo.InvariantCulture, out result);
         }
 
         /// <inheritdoc />
@@ -20,14 +36,11 @@ namespace Ekom.Models.Comparers
             const int S1GreaterThanS2 = 1;
             const int S2GreaterThanS1 = -1;
 
-            bool IsDecimal1 = IsDecimal(ReplaceComma(s1));
-            bool IsDecimal2 = IsDecimal(ReplaceComma(s2));
+            bool IsDecimal1 = TryParseDecimal(s1, out decimal i1);
+            bool IsDecimal2 = TryParseDecimal(s2, out decimal i2);
 
             if (IsDecimal1 && IsDecimal2)
             {
-                decimal i1 = Convert.ToDecimal(ReplaceComma(s1));
-                decimal i2 = Convert.ToDecimal(ReplaceComma(s2));
-
                 if (i1 > i2)
                 {
                     return S1GreaterThanS2;
