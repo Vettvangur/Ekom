@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **backoffice:** fix HTTP 500 errors when loading image pickers with configured crops in Umbraco 19.
+
 * **checkout:** show the failing handler, completion stage and exception type in the order activity log when a checkout handler fails. Full exception details stay in the application log.
 
 * **import:** load catalog descendants in pages of 500 instead of 2,000 to reduce the risk of SQL timeouts during large imports.
