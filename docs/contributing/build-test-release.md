@@ -100,6 +100,8 @@ Each package is a release-please component with its own path, version and tag. A
 
 The `U18` and `U19` components of a plugin share one version with the main plugin component.
 
+Release Please writes the versioned entries in [the Ekom changelog](https://github.com/Vettvangur/Ekom/blob/Ekom/Ekom/CHANGELOG.md) from Conventional Commits. Give the pull request a descriptive title and keep it as the squash commit subject. Include migration steps in the upgrade guides. Leave out handwritten Unreleased sections because Release Please keeps them in place after publishing.
+
 1. You merge a pull request into `Ekom`.
 2. The `release-please` workflow updates one combined release pull request. It lists every component with unreleased changes, bumps their versions in `.release-please-manifest.json` and in the project files, and updates their changelogs.
 3. When a maintainer merges the release pull request, release-please creates one tag per released component.

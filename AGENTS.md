@@ -111,7 +111,7 @@ This file orients coding agents working in this repository.
 
 ## Docs and Packaging
 - Plugin packs README, CHANGELOG, and Ekom_Logo.png; update as needed.
-- Keep `CHANGELOG.md` current for user-facing changes.
+- Release Please generates `Ekom/CHANGELOG.md` from Conventional Commits. Describe user-facing changes in the PR title and squash commit. Do not add an Unreleased section or duplicate release entries. Put migration instructions in the upgrade guides.
 - When changing public APIs, update README or docs references.
 
 ## Analyzers / Rules
