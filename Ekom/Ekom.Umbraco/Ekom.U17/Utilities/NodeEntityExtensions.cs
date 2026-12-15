@@ -34,6 +34,13 @@ public static class NodeEntityExtensions
             return ConvertRawValue<T>(node.GetValue(propertyAlias, alias));
         }
 
+        // Native pickers still use Umbraco's published converters. Ekom language/store
+        // editors wrap the picker payload, so those converters cannot see it.
+        if (PickerValues.Supports<T>() && PickerValues.TryReadWrapped(node, propertyAlias, alias, out T? picker))
+        {
+            return picker;
+        }
+
         if (string.IsNullOrWhiteSpace(alias))
         {
             var content = GetPublishedContent(node.Key);
@@ -63,14 +70,9 @@ public static class NodeEntityExtensions
             return (T)(object)GetPublishedContents(value);
         }
 
-        if (typeof(T) == typeof(Link))
+        if (PickerValues.Supports<T>())
         {
-            return (T?)(object?)GetLinks(value).FirstOrDefault();
-        }
-
-        if (typeof(T) == typeof(IEnumerable<Link>))
-        {
-            return (T)(object)GetLinks(value);
+            return PickerValues.ReadRaw<T>(value);
         }
 
         if (IsStringCollectionType<T>())
@@ -156,30 +158,5 @@ public static class NodeEntityExtensions
             .Select(GetPublishedContent)
             .OfType<IPublishedContent>()
             .ToList();
-    }
-
-    private static IEnumerable<Link> GetLinks(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return Array.Empty<Link>();
-        }
-
-        try
-        {
-            if (value.TrimStart().StartsWith("[", StringComparison.Ordinal))
-            {
-                return JsonConvert.DeserializeObject<List<Link>>(value) is { } links
-                    ? links
-                    : Array.Empty<Link>();
-            }
-
-            var link = JsonConvert.DeserializeObject<Link>(value);
-            return link == null ? Array.Empty<Link>() : [link];
-        }
-        catch (JsonException)
-        {
-            return Array.Empty<Link>();
-        }
     }
 }
