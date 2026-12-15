@@ -1,473 +1,11 @@
 # Changelog
 
-## Unreleased
-
-* **manager:** change order, payment and fulfillment statuses independently on drafts and on open, closed or cancelled orders. Manual changes no longer auto-close orders. Checkout locks and payment history are preserved.
-* 
-* **backoffice:** fix HTTP 500 errors when loading image pickers with configured crops in Umbraco 19.
-
-* **checkout:** show the failing handler, completion stage and exception type in the order activity log when a checkout handler fails. Full exception details stay in the application log.
-
-* **import:** load catalog descendants in pages of 500 instead of 2,000 to reduce the risk of SQL timeouts during large imports.
-
-* **manager:** keep focus, cursor position and selected text in the order search field while results refresh in Umbraco 17, 18 and 19.
-
-* **manager:** keep the order list at its scroll position while the order details drawer opens and closes.
-
-* **manager:** show Picking in orange, Picked in blue, Packed in purple and Partially Fulfilled in teal in the order table and order details. Unfulfilled stays gray.
-
-* **manager:** add **Open order** for Draft / Paid orders in Umbraco 17, 18 and 19. After a failed checkout, staff can accept the matching captured payment and continue fulfillment without replaying checkout. Active checkout locks and separate reconciliation holds still block the change.
-
-* **backoffice:** restore required-field validation for language/store property wrappers on Umbraco 17/18/19. Publishing is blocked when every configured tab is empty, while a value in any tab satisfies the requirement.
-
-* **umbraco 19:** index text from Ekom language/store property wrappers, including rich text. Clear cached U19 index documents and rebuild both content indexes after upgrading; see the U19 upgrade guide.
-
-* **umbraco 19:** type-check shared backoffice sources against U19 dependencies during asset builds, forward search cancellation, and align Mailchimp Microsoft.Extensions dependencies.
-
-* **orders:** reset a pending Draft checkout to Not Started when returning from the payment provider to an Incomplete basket. Persist the independent statuses during direct checkout cancellation writes while preserving payment history and financial statuses.
-
-* **orders:** distinguish Incomplete baskets (Draft / Not Started) from WaitingForPayment (Draft / Pending). Startup automatically repairs previously mapped incomplete orders without payment evidence once after importing legacy payments. A durable completion marker prevents repair scans on later startups; failed or interrupted runs retry. The status migration preview/apply remains available. Checkout attempts, payment records and active locks preserve Pending.
-
-* **manager:** make `SearchOrders` fast again on large stores on SQL Server. Its totals and view counts statement spent most of its time waiting on tempdb: it counted the distinct currencies beside the other totals and looked up an open review for every order of the period. The totals now tell one currency from several with a minimum and a maximum, and the count of orders that need review is its own statement, which starts from the open reviews. `OrderViewCounts` counts that view the same way. The counts and totals are unchanged.
-
-* **manager:** make the status filters of the Orders, Customers and Analytics queries cheap for orders that have not been migrated to the three statuses. Each filter mapped the legacy status to a state in SQL before comparing it, which cost hundreds of string comparisons per order and per filter, and `SearchOrders` applies eight of them to every order of the period. They now compare the stored columns directly and select the same orders.
-
-* **manager:** stop a slow customer insights query from failing the whole Analytics view in Umbraco 13/17/18/19. The buyer figures and the weekday and hour counts are now loaded by their own request, `GET /ekom/manager/customerInsights`, beside the charts: the sales figures show as soon as they are ready, and if the insights fail they show an error with a retry instead of taking the charts down. `GET /ekom/manager/charts` no longer returns `customerInsights`. The insights are no longer polled.
-
-* **manager:** stop Analytics ranking a store's whole order history to tell first purchases from repeat ones. It now reads the period's orders and looks up one earlier order per customer. On SQL Server the lookup uses a new index on the store and the customer's email or username, `IX_EkomOrders_StoreAlias_CustomerEmail` (or `...CustomerUsername`), created at startup, online where the edition allows it. Analytics falls back to copying the store's orders per request if it cannot be created. The lookup compares the saved email, so an order whose email was saved with a leading space, or in a different case on a case-sensitive database, is counted as a first purchase. See [Query cost](../docs/analytics.md#query-cost).
-
-* **manager:** speed up the Orders view and a customer's page on large stores. `SearchOrders` takes `views` and returns the view counts with its totals, so the Orders view reads the orders once for both instead of calling `OrderViewCounts` separately. A new SQL Server index on the store and the creation date, `IX_EkomOrders_StoreAlias_CreateDate`, serves the totals, the view counts, the charts and a text search. A customer's page in the Customers view seeks to that customer with the store and email index. A text search converts the reference ID and customer ID to text only when the query consists of digits. `store-currencies` keeps each store's recorded currencies for five minutes.
-
-* **manager:** send the order export as it is read, 500 orders at a time, instead of building the whole file in memory. The file is unchanged; the response no longer has a `Content-Length`.
-
-* **manager:** remove `GET /ekom/manager/AllOrders` and `ManagerRepository.GetOrdersAsync`, which returned every order of the user's stores with its full content in one response. Nothing in Ekom called them. Use `SearchOrders`, or `ExportOrders` for a whole period.
-
-* **backoffice:** resolve SKU product picker selections within the document's store in Umbraco 17/18/19, so the same SKU in separate IS/FI catalogs is retained. Preserve saved selections and display an error for missing or ambiguous products instead of silently removing them.
-
-* **backoffice:** restore the Update Slug save action for products and categories in Umbraco 17/18/19. Checking it fills missing slug values from titles, normalizes existing slugs and resets the checkbox to false in the same save.
-
-* **cache:** skip products with missing slugs during cache initialization instead of failing the rebuild; log the product ID, GUID and store alias.
-
-* **manager:** show the full order number, including its prefix, in the Orders column in Umbraco 13/17/18/19. Fall back to the reference ID for orders without an order number.
-
-* **manager:** stop the date range flickering in the Umbraco 17/18/19 manager. A view replaces its date range each time it renders, and since 1.4.18 a new date range stayed hidden until its stylesheet link had loaded, so it blinked on every refresh. Once the stylesheet has loaded, its rules are written inline in every later date range, so only the first one on a page waits for it.
-
-* **manager:** let a cancelled order be reopened. The Order menu of a Cancelled order offered **Close order** and **Cancel order**, which both failed, and nothing that made it Open again. It now offers **Reopen order**, as a Closed order does: the order becomes Open with its payment and fulfillment unchanged, and it is not closed automatically. The `Reopen` action of the order status API accepts Cancelled orders too. Reopening does not restore stock, payments or anything else that cancelling did not change.
-
-* **manager:** stop the flash of unstyled layout when a manager view opens. Orders, Analytics, Customers and Printing add their layout stylesheets with their own markup, so the content was painted for a few frames before the layout applied, also when the stylesheets came from cache. A view now stays hidden until the stylesheets it added have loaded or failed, for at most three seconds. Later renders, such as filter and status updates, are not hidden. Applies to Umbraco 17/18/19 and to the Printing view in Umbraco 13.
-
-* **manager:** leave cancelled orders out of **All orders** in the Orders list, and out of its order count, order amount and average. They are listed, and counted, only when the Cancelled order status is asked for: a new **Cancelled** view in the Umbraco 17/18/19 manager, **Cancelled** or **All** in the Order status filter, or the Cancelled status in the Umbraco 13 manager. The filter's default is now named **Open and closed** instead of **Open, closed and cancelled**. The view counts, the CSV export and Analytics follow the same default, as Customers already did, also when only a payment or fulfillment status is filtered. **Needs review** still lists orders in every status.
-
-* **analytics:** compare with the same calendar dates last year instead of shifting by the selected range length. Align chart, table and CSV comparisons by date, including leap years; February 29 falls back to February 28.
-
-* **backoffice:** prevent Tiptap block updates from replacing the Ekom language/store wrapper in Umbraco 17/18/19, which could leave rich-text tabs empty after upgrading.
-
-* **payments:** wait briefly for concurrent callbacks completing the same payment attempt, then reuse completed checkout state instead of reporting a transient ownership conflict. Reconciliation requirements, cancellation and bounded timeout remain enforced.
-
-* **import:** use a scoped `en-US` UI culture when background imports inherit an empty UI culture, preventing Umbraco localization warnings. Restore the caller's UI culture afterward; preserve existing UI cultures, product languages, numeric formatting, and process-wide defaults. Applies to Umbraco 13/17/18/19.
-
-* **backoffice:** redesign the Ekom Currency editor for Umbraco 13/17/18/19. Currencies are found by searching for a currency code, a country or a culture name instead of typing a culture and a format string, and each one is listed with its name, an example price, a decimals choice and controls to reorder or remove it. The first currency is marked as the default. The stored value is unchanged, and custom .NET format strings are kept and can still be edited.
-
-* **urls:** use the store's Cultures to limit category and product URL languages, with relative URL fallbacks for cultures without hostnames. Empty Cultures falls back to the root node's domain cultures, then the default Umbraco language. Cultures is now required on new and existing store document types.
-
-* **cache:** retry the startup cache build after any failure, not only after a content change. A database timeout while the caches were filled at startup left the store empty, with every request failing on `No store found in cache`, until the caches were rebuilt from the backoffice. A site with no Ekom root or store yet is not retried.
-
-* **orders:** BREAKING: each of an order's three statuses has its own change event: `OrderEvents.OrderStatusChangedAsync`, `PaymentStatusChangedAsync` and `FulfillmentStatusChangedAsync`. Each is raised every time its status changes, after the change is stored, whatever changed it (a manager action, a recorded payment, checkout completion, or the legacy status set in code), with the order and the status before and after. The manager's **Trigger status events** switch and `ChangeOrderSettings.FireEvents = false` keep a change quiet, as before. They replace `OrderStatusChanging`, `OrderStatusChanged` and their async variants, which reported the legacy order status; `OrderStatusEventArgs` and `ChangeOrderSettings.FireOnOrderStatusChangingEvent` are removed. A handler can no longer change the requested status or keep the customer's order reference. Move handlers to the new events and the statuses in `Ekom.Models.Orders`.
-
-* **shipping:** Ekom now owns shipments. Every shipment of an order and what happened to it (booked, failed, retried, deleted, carrier progress, manual change) is recorded in the new `EkomOrderShipments` and `EkomOrderShipmentEvents` tables, created at startup. Tracking number, tracking link, carrier, service, pickup point, carrier status and dates are columns of their own instead of keys in the order's shipping custom data. `IOrderShipments` reads and records shipments, and `OrderEvents.ShipmentRecordedAsync` is raised for each event. See `docs/guides/shipping.md`.
-
-* **shipping:** the shipping framework is part of Ekom. The carrier contracts (`IShippingCarrier`, `IShippingFulfillmentCarrier`), checkout selection, the pickup-locations endpoint, shipment booking and the order's shipment actions were the `Ekom.Shipping`, `Ekom.Shipping.Core` and `Ekom.Shipping.U10`/`U17`/`U18` packages. Remove those packages; carrier packages (`Ekom.Shipping.Dropp`, `Ekom.Shipping.IcelandicPost`, `Ekom.Shipping.DhlExpress`, `Ekom.Shipping.DhlLocationFinder`) 1.0 reference Ekom. BREAKING for sites on the framework packages: types from the `Ekom.Shipping.Ekom` namespace are in `Ekom.Shipping`, `ShippingFulfillmentState` is `Ekom.Models.Shipments.ShipmentState`, and the site no longer calls `AddEkomShipping()`.
-
-* **shipping:** a shipment no longer rewrites the order's stored information on every step, and new shipments no longer write `customshippingShipment*` keys. A failed booking keeps its history when retried, and an order whose shipment was deleted at the carrier can be given a new one; the deleted shipment stays in the history.
-
-* **shipping:** an order whose shipment is still on its shipping custom data has it copied to a shipment record the first time the order is opened in the manager or its shipment is read. The custom data is left as it is.
-
-* **manager:** show the order's shipment in the Umbraco 17/18/19 order drawer from its shipment record: state, tracking number with a "Track at" link to the carrier, carrier, service, pickup point, carrier status, attempts and the reason a booking failed, the carrier's own details, and an expandable history of every event and every earlier shipment. Orders without a shipment record keep showing their shipping custom data.
-
-* **manager:** set or correct a shipment's tracking number and tracking link from the Umbraco 17/18/19 order drawer. An order shipped with a courier Ekom does not book gets a shipment entered by hand. The change is recorded in the shipment history and the activity log with the user who made it.
-
-* **manager:** find an order in the Orders search by a shipment's tracking number or the carrier's shipment ID.
-
-* **payments:** Ekom now owns payments. Every payment attempt and what happened to it (requested, authorized, captured, failed, cancelled, voided, refunded, manual change, note) is recorded on its order in the new `EkomOrderPayments` and `EkomOrderPaymentTransactions` tables through `IOrderPayments`. The order's payment status is calculated from those records, so a provider's failure, authorization or refund now sets it. A late failure from an abandoned attempt does not downgrade a paid order, and a manual change is kept in the history and not undone by one. See `docs/guides/payments.md`.
-
-* **payments:** a recorded capture or authorization completes the checkout of an order that is waiting for its payment. A repeated gateway callback is stored once and finishes a completion that did not run. An order completed by an authorization stays Authorized until the capture is recorded.
-
-* **payments:** BREAKING: Ekom no longer references the Ekom.Payments packages. `IPaymentProvider`, `PaymentSettings`, the provider registry and the Umbraco settings reader live in Ekom under the same `Ekom.Payments` namespace, and `IPaymentModule` lets an installed provider package register its services. Offline payments need Ekom alone; each online gateway is one `Ekom.Payments.<Provider>` package that the site references itself. Ekom.Payments 1.0 packages are not compatible. `Ekom.Payments.Events.SuccessAsync` no longer completes orders; follow payments with `OrderEvents.PaymentRecordedAsync`. See `docs/upgrading/payments.md`.
-
-* **payments:** `CompleteCheckoutEventArgs.Payment` gives completion handlers the payment the order was paid with: provider, transaction ID, authorization code, card brand and masked number, payment method, the provider's own details and its response. The same payment is available from `Order.Instance.GetPaymentAsync(orderId)` and `IOrderPayments.GetCurrentPaymentAsync(orderId)`, so integrations such as ERP exports no longer read payment tables themselves.
-
-* **payments:** flag a payment that does not match its order for review. A captured or authorized amount that differs from the order total, and a payment that arrives for a checkout that was changed before it arrived, each open an order review. The manager's **Needs review** view now also lists draft orders that have an open review, so a paid order whose checkout did not complete is seen.
-
-* **manager:** make it clear where draft orders are in the Umbraco 17/18/19 Orders list. A **Drafts** view lists unfinished checkouts, and the Order status filter now starts on **Open, closed and cancelled** instead of **Any**, with **All** (drafts included) as a choice. The **All** view is renamed **All orders**. What each view lists is unchanged.
-
-* **manager:** save the order's status from the Umbraco 17/18/19 order drawer as soon as an option is chosen in the Order, Payment or Fulfillment menu. The separate Save button is removed, and the **Trigger status events** switch moves into each menu, as in the Orders table.
-
-* **manager:** record the signed-in backoffice user on status changes made from the Umbraco 17/18/19 order drawer. The activity entry had an empty user name, because the request identity of a token-authenticated backoffice carries none.
-
-* **manager:** find an order in the Orders search by a payment gateway's transaction ID or by the payment id of one of its payment attempts.
-
-* **manager:** add payment columns to the Orders CSV export, after the existing columns: payment status, provider, provider type, transaction ID, authorization code, card type, masked card number, payment method and captured date. They are loaded for all exported orders together.
-
-* **payments:** payments made with Ekom.Payments 1.0 and earlier are copied onto their orders as payment history by a background job after startup. Only history is added, the old tables are left as they are, and payments without an order in the database are logged and left in place.
-
-* **manager:** show the order's payment in the Umbraco 17/18/19 order drawer: provider, status, transaction ID, authorized and captured times, amount, authorization code, card and the provider's own details, with an expandable list of every payment attempt and of manual status changes. Loaded with the order drawer; also available from `GET /ekom/manager/orderPayments/{orderId}`.
-
-* **logging:** payment log lines and activity entries lead with the order number and order id; the payment attempt's id is named `PaymentId`. `PaymentLog.BeginScope` gives providers the same fields.
-
-* **catalog:** redesign the Umbraco 17/18/19 Catalog collection view: light and dark tokens that follow the backoffice theme, status filter chips with counts, subcategory health, variant counts, stock levels, discounted prices and Umbraco's standard actions menu on each card. A category also lists products connected to it through their categories picker, marked **Linked**. Counts, filters and sorting are answered from narrow database rows, and content is loaded only for the visible page. New installs give the Category document type a collection with Catalog as its first layout and Umbraco's table as the second; existing installs are not changed.
-
-* **install:** fix first-time installs that stopped before creating the Ekom root, Catalog and store nodes. The price save handler read Ekom's configuration while the installer was saving its first nodes, before Ekom had started, and the error ended the install on every startup.
-
-* **upgrade:** repair Ekom data types on sites upgraded from Umbraco 13. Every data type that uses an Ekom property editor now gets its editor UI on startup, matched on the editor instead of a fixed list of names, so Coupon, Range, Metafield, Metavalue, SKU Product Picker and renamed or site-created data types are covered. The Ekom Catalog, Product, Category and Variant Group pickers that still carry an XPath start node or an alias filter are moved to a dynamic root and a key-based filter.
-
-* **orders:** exclude linked-group parents from order-line merging by checking child-to-parent references, keeping standalone additions separate even when the parent link is empty.
-
-* **orders:** match the parent link when adding order lines, so standalone products do not merge into linked child lines with the same product or variant.
-
-* **manager:** remove the Items column from the Umbraco 17/18 Orders table. The list query no longer parses `OrderInfo` to total line quantities, and `OrderData.ItemQuantity` is removed.
-
-* **manager:** page the Umbraco 17/18 Orders table with the Left and Right arrow keys. The keys are ignored while typing, loading, using a menu or viewing an overlay; in the order drawer they still move between orders.
-
-* **manager:** open the order drawer with one request instead of six. A new `OrderDrawer` endpoint returns the order with its activity, actions, checkout lock, gift-card recovery and reviews after a single access check and order load; a section that fails to load is reported on its own and no longer hides the order.
-
-* **manager:** look up the signed-in backoffice user once per request instead of on every permission check. Each Manager request made two to four identical user queries before doing any work.
-
-* **database:** add indexes for lookups that scanned their table: coupons by code, by discount and code, and by key, and payment attempts and stock reservations by order. A migration adds them to existing databases; a table that cannot take one is logged and skipped.
-
-* **manager:** show an "Esc close" hint beside the close button of the order and customer drawers.
-
-* **manager:** link the customer on an order to their record: the name and an "Open customer" link in the order drawer open that customer in Customers.
-
-* **manager:** format dates in Orders, Analytics, Customers, Printing and the date range picker as the culture configured on the selected store writes them, instead of the browser's locale. The patterns and month and day names come from the server because browsers lack some cultures.
-
-* **manager:** restore details from the previous order view in the order drawer: shipping custom fields, VAT per order line, the variant SKU and the gift-card eligible total. Remove the copy button next to Paid date.
-
-* **manager:** make the Customers list fast on large stores: the matching customers are worked out once per search, and names, contact details and spend are looked up only for the customers on the page instead of for every customer in the store.
-
-* **manager:** open the customer drawer on a loader, like the order drawer.
-
-* **manager:** show a dash in the order Payment summary when there is no discount code, and no minus sign on a zero discount.
-
-* **manager:** open the order drawer on a loader and show the order once everything in it has loaded, instead of flashing gift-card recovery, checkout lock and action states as each request returns.
-
-* **manager:** fix the Orders view counts failing on SQL Server ("Cannot perform an aggregate function on an expression containing an aggregate or a subquery"), which left the view tabs without counts in 1.0.2.
-
-* **manager:** show the design's loading states in Orders, Analytics and Customers: shimmering placeholder rows and cards with a "Loading ... for ..." status line, in place of the plain loading text and spinners.
-
-* **manager:** keep the page background behind the Customers list on wide screens after scrolling past the first screen.
-
-* **manager:** read a store's order history once per Customers search instead of rescanning the orders table for every query, fixing slow or timed-out customer lists.
-
-* **manager:** format Analytics amounts as the culture configured on the store defines each currency, matching Orders (for example `24.774.950 kr.` instead of `ISK 24,774,950`). The format comes from the server because browsers lack number formats for some cultures, Icelandic among them.
-
-* **manager:** load the Orders view counts in one request and one database scan instead of running a full order search for every view, on each load and each polling refresh. Fixes slow or timed-out order lists on stores with many orders.
-
-* **release:** prepare 1.0.1 for the new manager and status migration because NuGet 1.0.0 is occupied by older unlisted packages. Validate package source commits before publishing and reject conflicting versions.
-
-* **manager:** show the installed Ekom version when hovering over the Ekom logo.
-
-* **manager:** preserve review drafts and cursor position during background refreshes; report a conflict when a note targets an alert that another user has already resolved.
-
-* **manager:** display order-review badges, filtered orders and review dialogs with activity notes and resolution in Umbraco 17 and 18.
-
-* **orders:** add order reviews and checkout failure alerts, including exhausted-coupon alerts without decrementing coupons below zero.
-
-* **orders:** migrate legacy Cancelled orders with Pending / Unfulfilled defaults, preserve recorded status evidence, and flag conflicts for review while skipping active payments.
-
-* **manager:** add Orders-style polling to Analytics with interval selection, a green spinning icon and refresh pulse; keep existing data visible during background updates.
-
-* **orders:** migrate inactive WaitingForPayment orders to Draft / Pending / Unfulfilled while retaining checkout locks and active payment-attempt safeguards.
-
-* **orders:** map legacy Closed orders to Closed / Paid / Fulfilled in projections, filters and migration. ReadyForPickup remains Packed and WaitingForPayment remains Draft / Pending / Unfulfilled.
-
-* **orders:** map legacy OfflinePayment orders to Open / Paid / Unfulfilled, including status filters and migration; preserve explicit new statuses and payment records.
-
-* **manager:** align the payment card with the reference design using descriptive total rows, payment status and gift-card details.
-
-* **manager:** match the shipment design with shipment and method cards, a compact delivery address and collapsible provider data with copy controls.
-
-* **manager:** fix order printing with text-only product rows, compact side-by-side addresses and the new order, payment and fulfillment statuses.
-
-* **manager:** show the order ID in the order detail heading with a copy-to-clipboard button.
-
-* **manager:** manually update non-refund payment statuses from the table and order detail menus, retaining revision checks, checkout locks, activity logging and Paid/Fulfilled auto-close. These changes do not execute provider operations or alter payment amounts.
-
-* **manager:** use new order states for customers, including Open and Closed orders with Pending payment; keep draft orders opt-in and customer counts, spend, exports, history and analytics consistent.
-
-* **manager:** align customer search, segment, sort and export controls along the bottom of the toolbar fields.
-
-* **manager:** save fulfillment from order details without a second native browser confirmation, matching inline fulfillment updates.
-
-* **manager:** dismiss table and order-detail fulfillment menus with Escape or an outside click; Escape returns focus to the control without closing the order.
-
-* **manager:** allow manual correction to any fulfillment status on Open orders, including Unfulfilled; replacing a fulfillment summary clears previous fulfilled quantities. Closed orders still require reopening.
-
-* **manager:** refresh cached Orders layout styles and position fulfillment menus above the row when space below is limited.
-
-* **manager:** update fulfillment directly from the order table using colored options and a per-update status-events checkbox; refresh counts after saves and conflicts.
-
-* **manager:** style order numbers as green links without filled hover backgrounds or redundant status tooltips.
-
-* **manager:** add reference-style hover and keyboard help for Trigger status events.
-
-* **manager:** support arrow-key previous/next order navigation without interrupting editors, status selection, or unsaved fulfillment changes.
-
-* **manager:** align order detail controls with the design: previous/next navigation within the current result page, colored status menus, lifecycle header badge, and a print icon beside provider actions.
-
-* **manager:** briefly pulse the polling control border after a successful refresh, including when order data is unchanged.
-
-* **manager:** indicate active order polling with a green spinning reload icon, respecting reduced-motion preferences.
-
-* **manager:** exclude drafts from All orders and unspecified order-status filters; include drafts only when explicitly selected, with consistent counts, totals, charts, and exports, including legacy incomplete orders.
-
-* **manager:** improve Analytics card spacing, chart legend separation, product-table spacing, and weekday/hour chart proportions in light and dark themes.
-
-* **manager:** restore Orders polling intervals and reference toolbar icons; refresh quietly without disrupting editing or redrawing unchanged results.
-
-* **manager:** add the shared store/currency picker to Printing, scope jobs and stations to the selection, and align the full-width order search with the print-job filters.
-
-* **manager:** remove the redundant Printing heading above the page description.
-
-* **manager:** simplify the new/returning purchases card and highlight weekday/hour bars with exact-count tooltips on hover or keyboard focus.
-
-* **manager:** remove the VAT text beneath product SKU and variant details in the modern order-line table.
-
-* **manager:** show Tracking and Consent details directly in their dedicated order tab without extra expand/collapse controls.
-
-* **manager:** use text-color hover feedback on order detail tabs, preserving the active underline without a filled box.
-
-* **manager:** match editor field sizing to the HTML, add subtle hover/focus feedback, preserve drawer scroll, and avoid intermediate activity/action redraws during status saves.
-
-* **manager:** prevent stylesheet flashes during filter and status updates, retain results while loading, align customer-history checkboxes, and keep printing confirmations compact.
-
-* **manager:** keep status-filter checkboxes inline with their labels instead of inheriting stacked toolbar styles.
-
-* **manager:** use the HTML's darker page, surface, border and accent palette when Umbraco Dark is selected; keep Light and High Contrast themes independent.
-
-* **manager:** match the Analytics comparison toggle and icon-only refresh control to the HTML, aligned below the filters above the summary cards.
-
-* **manager:** align Analytics, Customers and Printing typography and spacing with the HTML reference, use the bundled font in Printing, and inset native select arrows across the modern manager.
-
-* **manager:** correct store/currency picker scale and order-row font sizes, weights and line heights to match the HTML typography in Umbraco 17/18.
-
-* **manager:** add the grouped store/currency selector for Umbraco 17/18; scope orders, exports, analytics, products and customer history by recorded currency, including legacy culture-name currency values.
-
-* **manager:** match order-line headings, thumbnails, item counts and discount columns to the HTML; contain wide tables and correct Printing action contrast in Umbraco 17 dark mode.
-
-* **manager:** align grouped filters and compact CSV export dialogs with the HTML design; keep the two-month datepicker within the viewport and reset its position on mobile resize.
-
-* **manager:** match order activity tables, tracking/consent cards and editing dialogs to the HTML design; keep dialog actions visible while long forms scroll, with Umbraco light/dark styling.
-
-* **manager:** align Customers cards, avatars and detail sidebar, Orders drawer spacing, and Printing typography and controls with the supplied HTML; improve themed product-link contrast.
-
-* **orders:** verify status backfill against isolated sample copies; align preview with configured auto-close, skip unknown and unsettled payment records, and fix .NET 10 store filtering.
-
-* **manager:** match analytics area and hourly graphs to the supplied HTML, with compact date labels and live Umbraco theme redraw.
-
-* **orders:** add independent order/payment/fulfillment statuses, evidence-aware legacy mappings, additive persistence, guarded transitions, configurable automatic closing, explicit reopening and a paginated migration API. Refund execution remains deferred.
-
-* **manager:** use the supplied HTML design for the Umbraco 17/18 Orders list and three-tab detail drawer, with extracted assets and scoped light/dark theme styles. Retain editing, printing, plugin actions and checkout recovery. Extend the shared HTML-based layout to Analytics, Customers and Printing, with themed charts, customer segments and permission-aware queue controls.
-
-* **printing:** use themed confirmation dialogs instead of native prompts and improve dark-theme status contrast. Enable explicit-capture printing in the U17/U18 samples with a placeholder station credential.
-
-* **manager:** remove duplicate Umbraco navigation from the U17/U18 manager, populate item totals from saved line quantities, and display canonical order/payment/fulfillment badges in customer history.
-
-* **manager:** match the exported date-range calendar and dropdown controls, package its fonts locally, improve host-theme contrast, correct initial section links and mixed-currency totals, and avoid exposing HTML error pages. Make SQLite status schema initialization repeatable.
-
-### Features
-
-* **orders:** add persistent order reviews, optional resolution comments, store-authorized manager endpoints, and indexed needs-review order filtering without UI changes. Automatically flag checkout completion failures and exhausted coupons for review.
-
-* **prices:** add repeatable node-to-table migration for published prices without an ERP, preserving existing overrides and supporting legacy price formats.
-
-* **imports:** write imported product and variant prices to `EkomPrice` before content change detection when database prices are enabled; exclude prices from default content hashes so price-only changes do not save or publish nodes.
-
-* **prices:** add opt-in `Ekom:UseDatabasePrices` storage in `EkomPrice`, direct ERP price updates, and database-aware price editors for Umbraco 13, 17, and 18. Node storage remains the default.
-
-* **manager:** add unique buyers, first/repeat purchase breakdowns, returning customer rate and weekday/hour charts to Analytics using ordinary EkomOrders columns.
-
-* **manager:** add Analytics summary cards, period comparisons, calendar grouping, table/CSV views and order drill-through; align plotted dates with Orders, include empty days, prevent stale responses and load product details on demand.
-
-* **manager:** add Customers between Orders and Analytics in Umbraco 13/17/18, with shared store/date filters, configurable email/username grouping, lifetime and retention metrics, missing-identifier counts, CSV export, and customer order details. List queries avoid OrderInfo; customer details expose a labelled order snapshot.
-
-### Bug Fixes
-
-* **properties:** normalize unwrapped store rich text in the Umbraco 17/18 content save handler, preserving HTML and blocks without marking the editor changed on opening.
-
-* **properties:** use unwrapped rich text as the default for store-based properties; preserve defaults for other stores when saving an override.
-
-* **properties:** read serialized rich-text values as HTML and load legacy HTML/serialized rich text in the Umbraco 17/18 Ekom property editor, preserving block data.
-
-* **cache:** build replacement caches and indexes in isolation, retaining the live cache on failure; reject empty stores and concurrent-update conflicts, and report manual rebuild failures to the backoffice.
-
-* **prices:** enlist document price edits in the content-save transaction to avoid SQLite lock waits; refresh the cache and notify subscribers only after commit.
-
-* **prices:** use scoped security services during content saving and log price-save failures as well as showing the editor notification.
-
-* **prices:** save datatype edits with the document, like stock, instead of writing live prices from individual fields.
-
-* **prices:** read all cache-refresh chunks in one serializable transaction to prevent mixed versions during concurrent writes.
-
-* **prices:** keep concurrent price calculations consistent, refresh caches asynchronously, and drain Algolia price backlogs without per-batch delays.
-
-* **prices:** use a startup-filled shared cache for all price reads and refresh committed changes without per-request SQL queries.
-
-* **prices:** block saves after document identity is cleared, batch catalog price reads, add scoped background snapshots, and defer/coalesce Algolia price refreshes.
-
-* **prices:** reset editor state across documents, restore draft variant access without publish permission, validate forms before live price writes, and filter variant price baselines by store access.
-
-* **prices:** enforce node/store permissions, commit validated import prices before publication, prevent stale variant edits from overwriting ERP changes, bound price caches, notify subscribers and Algolia after commit, and support removing/exporting overrides.
-
-* **customers:** show a loading indicator while fetching customers instead of briefly showing an empty result.
-
-* **analytics:** retain the selected date preset across redraws and recognize preset ranges shared from Orders and Customers.
-
-* **web:** version Umbraco 17/18 asset URLs by package release, including manifests and shared chunks, to prevent stale CDN registrations.
-
-* **manager:** use explicit case-insensitive customer substring searches and allow Escape/backdrop dismissal of customer details and printer previews.
-
-* **manager:** fix customer search inside backoffice forms and align Analytics with the Customers gray background, white cards, spacing and table styling.
-
-* **manager:** export the Customers view constructor required by the Umbraco 17/18 extension loader so the Customers tab opens correctly.
-
-* **manager:** format order custom-data keys as readable labels and render lazy-loaded product pictures with 56px/112px image widths and WebP output with white padding, while preserving other image query parameters.
-
-* **manager:** serialize order details under the saved store culture so product URLs do not depend on the backoffice user culture; restore the request culture afterwards.
-
-* **manager:** preserve historical order product links when storefront visibility filters exclude a product; normal catalog filtering is unchanged.
-
-* **manager:** show variant or product thumbnails beside linked order-line titles, with a placeholder for missing or unavailable images, in Umbraco 13/17/18.
-
-* **order:** validate customer emails and the 200-character customer name/email storage limits before changing the order; return HTTP 400 without error logs or submitted values, including names composed from first and last name.
-
-- Improve Printing manager layout, status contrast, attention filtering, station health cards and responsive controls.
-
-- Rename the Printing status to "Submitted to printer" while retaining the print-queue explanation.
-
-- Route rejected checkout return URLs to the configured local provider error page when available, before starting payment.
-
-- Fix the Printing tab context host in Umbraco 17/18 while retaining a standalone Umbraco 13 view.
-
-* **checkout:** validate MVC checkout return URLs before payment and on error redirects; accept only local or same-origin destinations, reject unsafe markup and duplicate inputs, and replace checkout result parameters instead of appending duplicate values.
-
-* **manager:** add space above order custom-data badges to separate them from order action buttons.
-
-* **checkout:** consolidate payment reservation release into one activity entry updated to its confirmed outcome; keep request and per-reservation details in diagnostic logs, suppress repeated no-op release entries, and retain audit-before-release safeguards and failure alerts.
-
-* **manager:** hide SKU parentheses on order lines when the product or variant SKU is missing, empty, or whitespace-only.
-
-* **manager:** print U17/U18 orders in an isolated, paginated document so backoffice navigation and overlay scrolling cannot clip order data. Include saved status, addresses, provider data, gift cards, all order lines and totals; omit editing/recovery controls, consent, tracking and activity logs.
-
-* **catalog:** exclude the custom catalog collection view from content pickers by default in U17/U18. Optional picker use delegates to Umbraco's native document table, preserving picker navigation and selection settings while retaining the normal workspace catalog. Keep a native view enabled in the collection layouts for the default picker fallback.
-
-* **manager:** restore analytics product quantities, add saved order-line totals, and show currency-aware chart date/value axes and point tooltips in U17/U18, with integer order counts and responsive redraws. Product totals use saved discounted line amounts including VAT, excluding shipping and payment fees.
-
-* **manager:** prevent the backoffice router from intercepting CSV order downloads and attempting to navigate to a blob URL.
-* **order:** release the basket lock when an order save fails or is cancelled before its commit. Only a failed commit keeps the order locked.
-
-### Features
-
-* **printer:** publish installer candidates from printer-agent version tags as draft GitHub pre-releases after Windows checks, with optional Authenticode signing, SHA-256 checksums, build provenance and protected published assets.
-
-* **printer:** package the Windows agent with an NSIS installer EXE, replacing WiX. Include staged upgrades with failure recovery, a setup shortcut, silent deployment, retained station data, and Windows reinstall/uninstall smoke checks.
-
-* **printer:** add a Windows agent and administrator setup prototype with encrypted station configuration, service-account printer selection/test printing, restricted HTML rendering, and journal-backed GDI spool submission. Add installer build/acceptance scripts; Windows installation and hardware validation remain pending.
-
-* **printer:** add an optional Printing tab alongside Manager Analytics for Umbraco 13/17/18, with store-scoped jobs, protected HTML previews, station health, and authorized, audited retry/cancel/reprint actions. The printing package owns the audit migration and retention.
-
-* **orders:** add an optional transactional status-persistence hook; Ekom.Printer uses package-owned capture records to recover eligible picking slips after restarts, including payment release/reset transitions.
-
-* **printer:** add the optional Ekom.Printer foundation with configurable HTML picking slips, package-owned migrations, authenticated station delivery, heartbeat health and an agent submission journal. Windows printing remains under development.
-
-* **manager:** display order custom data as neutral, wrapping key/value badges below order actions and above billing, including printed orders, in Umbraco 13, 17, and 18.
-
-* **order:** persist case-insensitive order custom data, accept bracketed checkout form fields and nested JSON in customer/shipping/payment updates, and add C# merge/removal operations.
-
-* **checkout:** persist gift-card reservation intent and structured failed-preparation evidence independently of payment contributions; provide guarded, audited U17/U18 Manager recovery actions through an optional integration capability. Unknown effects remain blocked, including the generic Release Lock override. Integrations must adopt the recovery contract and authoritative provider correlation; existing historical holds are not automatically repaired.
-* **manager:** filter orders and exports by full gift-card number and add confirmed, audited actions to release unpaid gift-card and checkout/stock reservations using normal payment ownership safeguards.
-
-### Breaking Changes
-
-* **order:** `GrandTotal` and `GrandTotalWithOutVat` now retain the discounted order value including shipping and payment fees before gift-card payment. Use `ChargedAmount` for the remaining amount payable. Default payment requests and SQL `TotalAmount` retain their existing payable semantics. Historical JSON can contain the previous grand-total values; preserve frozen payment snapshots and deploy consistently across instances.
-
-### Performance Improvements
-
-* **imports:** target product/variant media-only sync lookups by identifier and load only incoming identity/comparer matches and existing field references; preserve media reuse, replacement, ordering, and publication behavior without scanning the full catalog or media tree.
-* **order:** hydrate ordinary store, shipping, and payment snapshots from isolated parsed JSON fragments instead of stringifying and reparsing them; retain legacy string payloads and configured serializer fallbacks, without changing customer/tracking/consent deserialization, product lines, or the saved order format.
-
-### Bug Fixes
-
-* **checkout:** release basket ownership when acquisition connection disposal fails, retry owner-conditional cleanup on fresh connections, and allow failed disposal cleanup to be retried without repeating completed payment compensation. Uncertain payment outcomes remain blocked.
-
-* **manager:** hide the failed gift-card preparation section after successfully loading empty recovery history, while retaining actual history, recovery results, and error warnings in U17/U18 order views.
-* **order:** retain the better product/customer discount in payable gross and net totals when a weaker non-stackable order discount is present; keep exclusive discount-candidate comparisons separate from payment totals and reuse quantity allocations across each calculation.
-* **cache:** serialize typed custom Umbraco Date/Time properties as invariant round-trip values to prevent culture-dependent day/month swaps in consumers such as Algolia; retain timezone information and leave date-like text unchanged. Rebuild the catalog cache and reindex dependent search indexes after upgrading; raw date property strings are now ISO-formatted.
-* **manager:** return a safe conflict response for checkout-blocked status updates, show editors recovery guidance in the list and detail views, and restore the saved status without automatically releasing checkout locks.
-* **order:** include the order number, UniqueId, and previous/requested status in warning logs when a checkout conflict blocks a status update, preserving the original exception and checkout safeguards.
-* **manager:** allow `Ekom:Manager:OrderStatusFireEventsByDefault` to configure list status-change events and the initial detail checkbox, preserving existing defaults when omitted and allowing per-update detail overrides.
-* **manager:** improve gift-card summaries with per-card actions and expandable details, and flag missing reservation references instead of presenting unconfirmed availability.
-* **manager:** add an editor-confirmed Release Lock checkout reset with recovery history and external-release warnings, and replace technical lock-status text with plain-language guidance and collapsed details.
-* **checkout:** make local ownership cleanup independent of HTTP request cancellation and retain confirmed gift-card claim metadata for safe pre-submission compensation, while keeping uncertain provider and persistence outcomes fenced.
-* **manager:** place gift-card release controls on individual gift-card items without releasing other cards or stock, and display retained checkout ownership and reconciliation status above order actions.
-* **checkout:** allow gift-card integrations to explicitly report a confirmed no-effects reservation rejection so checkout can close the rejected attempt and release ownership safely; unknown outcomes remain fenced for reconciliation.
-* **catalog:** pass explicit store context to product filters independently of the mutable query, preserving existing filter implementations and overrides.
-* **imports:** refresh affected loaded descendants after parent moves before reusing them, evict successfully deleted subtrees from import snapshots, and check canceled move/delete operations; use bounded ID batches without full-catalog reloads or added refresh reads for unchanged products.
-* **order:** remove full-order snapshot tracking and JSON/date SQL write predicates to support legacy `datetime` columns without migrations or extra reads; retain payment ownership fencing, but full-order saves no longer reject stale or untracked snapshots. Targeted JSON updates retain expected-value checks using their existing transaction, with atomic SQL comparisons when that transaction is unavailable.
-* **order:** allow line metadata and customer information updates in every order/payment state without releasing holds or resetting payment attempts; retain ownership/concurrency protection and frozen payment snapshots, and permit completion retries after fulfillment-only line metadata changes.
-* **checkout:** let a basket be paid again after its holds expire; saving and completing the new attempt no longer fail on the earlier expired holds, in standard checkout and in legacy line overrides.
-* **checkout:** end payment attempts without holds after `Reservations:Timeout`, so an abandoned payment no longer keeps the basket busy until it is edited.
-* **database:** add upgrade/fresh-install indexes for customer order history and per-order activity logs on SQL Server/SQLite; prefilter customer history by store in SQL while preserving exact store-alias matching. Defer manager date indexes after synthetic SQLite testing showed broad-range list regressions.
-* **database:** ensure a unique index on `EkomOrders.UniqueId` for existing and new SQL Server/SQLite databases, avoid duplicate primary-key creation on SQL Server, and advance the order-index migration only after successful validation without rewriting orders or existing key layouts.
-* **manager:** link order-line product titles to available safe product URLs in a new tab, retaining plain titles when no URL is available.
-* **checkout:** allow cancel/edit retries to reserve fresh requirements without recovering historical expired holds, and track newly inserted carts so order-number assignment does not fail the stale-write guard.
-* **checkout:** return customer-safe conflict codes/messages for preparation, busy, completed, and payment-review states instead of exposing diagnostic exception text; prevent automatic payment resubmission on those responses.
-* **checkout:** release stock holds on matching payment cancel/error returns and before basket edits, retain giftcard selections for lifecycle-aware retries, track payment attempts to isolate stale returns and late successes, and audit reservation release/timeout attempts and outcomes in order activity.
-* **manager:** add order-level coupon-code and shipping-provider filters to Umbraco 17 and 18 order searches, summary totals, and CSV exports.
-* **manager:** show the saved order-level coupon code beside the Discount total in Umbraco 17 and 18 order details, retaining the existing amount and plain label for orders without a code.
-* **backoffice:** show percentage labels on the Discount amount field in Umbraco 17 and 18 when Type is Percentage, without changing values or labels on other range fields.
-* **backoffice:** clarify order discount field descriptions on new and existing installations, preserving custom help text and saving document types only when descriptions or missing quantity fields change.
-* **order:** handle missing HTTP and Ekom request contexts when clearing customer order references and reading baskets or current-customer orders; preserve stored customer IP addresses during requestless updates.
-* **order:** refresh basket prices through current catalog data and pricing events without stock validation, preserving line IDs, quantities, metadata, and linked-line settings; stage changes before saving to avoid partial basket rebuilds.
-* **checkout:** persist payment-success activity entries directly before order completion and emit Information logs with amount, currency, provider, order number, and Ekom order ID; include offline payment acceptance and continue completion if activity logging fails.
-* **imports:** save products, variant groups, and variants without publishing when the owning product is directly under the configured processing or recycle category.
-* **checkout:** retain shipping selections when cart changes invalidate their constraints, reject them before payment with provider-specific errors, and track removed unavailable providers until shipping is explicitly reselected or cleared. Orders intentionally without shipping remain supported.
-* **discounts:** skip coupon-backed global discounts without preventing other eligible global discounts from applying to the order's store.
-* **checkout:** include the exception message, order number, and unique ID in API and MVC payment failure logs while preserving the exception details.
-* **backoffice:** load the U10 range editor and filter discount/provider store selectors by the item and its matching parent folders, without hiding disabled product stores.
-* **order:** record an informational activity entry after provider validation removes a shipping provider from a saved order.
-* **manager:** show gift card codes, values, and statuses in order details across supported Umbraco versions; close the modern order view by clicking its backdrop.
-* **order:** preserve selected shipping and payment providers when updating orders that are no longer incomplete.
-* **backoffice:** keep stores available when products are disabled so their values can still be edited; store selectors, node languages, warehouse editors, and the variant manager now respect only category disable settings on the current node and its ancestors.
-* **discounts:** treat missing constraints on legacy and custom discounts as unrestricted when creating ordered discounts.
-
-### Features
-
-* **imports:** add opt-in `replaceExisting` overloads for product/variant media-only sync while retaining merge defaults and original signatures; replace only after all incoming media succeeds, keep original references on input/import failures, and allow an empty replacement to clear the selected field without deleting media files.
-* **imports:** add `ProductImportEvaluating` for content-based product exclusion before reconciliation and saving, reusing loaded nodes across supported Umbraco versions; full/category imports treat excluded products as missing, while single-product imports and updates skip saving without removal.
-* **coupons:** add a cancellable async event before whole-order coupon checks, with custom rejection reasons exposed through the coupon API.
-* **manager:** edit and add shipping provider custom data on orders, retain it when changing providers, and show provider node names in the picker.
-* **manager:** allow adding or replacing an order's shipping provider from providers configured for its store, with the normal order total recalculation.
-* **imports:** add per-product primary-category preservation for editor-managed product placement.
-* **checkout:** validate uncovered line discount availability with existing/recovered holds even when automatic reservation creation is disabled, including final prepayment checks; enforce configured product/variant stock buffers in legacy reservation wrappers.
-* **checkout:** add injectable `ICheckoutStockPolicy` for shared preparation/completion eligibility, with documented wholesale-only backorder integration.
-* **checkout:** support no-base legacy line overrides that immediately attach `ReserveStockAsync` holds, using SQL-validated scope-bound association, compensation of newly persisted holds, and retry preservation of prior associations.
-* **checkout:** verify directly saved and recovered holds before payment even when automatic reservations are disabled; recover completion holds with inventory validation disabled and block completion during active preparation.
-* **checkout:** coordinate preparation ownership and protected reservation IDs in SQL across nodes; preserve ownership on uncertain persistence and log reservation-save post-commit notification failures without compensating committed holds.
-* **stock:** replace Hangfire reservations with durable SQL Server/SQLite reservations and an automatically registered expiry worker; retain compatibility APIs and JSON, add neutral order reservation APIs and creation idempotency. Default checkout remains non-reserving.
-* **checkout:** add opt-in `Reservations.Enabled` checkout holds, nested numeric `Reservations.Timeout` with legacy fallback, preparation compensation and retry reuse. Verify reservation ownership/stock coverage and atomically consume holds, deduct uncovered inventory/line discounts, and record a durable stock-completion receipt to prevent repeated deductions.
-* **stock:** perform increments using conditional SQL arithmetic and publish cache/events after commit to avoid cache-based lost updates and mutation retries after notification failures.
-* **discounts:** add native product and variant `ekmDiscountPrice` support using the Ekom Price datatype, competing with content and event-added discounts while preserving original prices.
-* **discounts:** add threshold and repeating quantity-based order discounts with whole-unit, cheapest-first reward allocation.
-* **discounts:** add a global product setting that disables product, coupon, and order discounts for the product and its variants, excluding protected lines from quantity and minimum-spend qualification.
-* **tracking:** capture consent-aware, first-touch Mailchimp campaign attribution and persist it with orders.
-* **warehouse:** add cache-only balance reads, changed-only writes, explicit clearing, partial-success bulk updates, and SKU-level warehouse results.
-
 ## [1.5.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.36...Ekom-v1.5.0) (2026-12-15)
 
 
 ### Features
 
-* **manager:** edit order, payment and fulfillment statuses independently ([#1355](https://github.com/Vettvangur/Ekom/issues/1355)) ([490a3cd](https://github.com/Vettvangur/Ekom/commit/490a3cdcd89982a9995c47508b863c02c8ccf4b0))
+* **manager:** change order, payment and fulfillment statuses independently on drafts and on open, closed or cancelled orders. Manual changes no longer auto-close orders. Checkout locks and payment history are preserved. ([#1355](https://github.com/Vettvangur/Ekom/issues/1355)) ([490a3cd](https://github.com/Vettvangur/Ekom/commit/490a3cdcd89982a9995c47508b863c02c8ccf4b0))
 
 ## [1.4.36](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.35...Ekom-v1.4.36) (2026-12-15)
 
@@ -476,12 +14,19 @@
 
 * **backoffice:** preserve Umbraco JSON values in data type responses ([#1353](https://github.com/Vettvangur/Ekom/issues/1353)) ([646486a](https://github.com/Vettvangur/Ekom/commit/646486abd3ccd1dd7e837bd8b437c75802c3e3fc))
 
+<details>
+<summary>Details</summary>
+
+* **backoffice:** fix HTTP 500 errors when loading image pickers with configured crops in Umbraco 19.
+
+</details>
+
 ## [1.4.35](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.34...Ekom-v1.4.35) (2026-12-15)
 
 
 ### Bug Fixes
 
-* **checkout:** record completion handler failures in the order activity log ([#1351](https://github.com/Vettvangur/Ekom/issues/1351)) ([c52671c](https://github.com/Vettvangur/Ekom/commit/c52671c9a94ed247286dc5f7d23b9e44bca554b3))
+* **checkout:** show the failing handler, completion stage and exception type in the order activity log when a checkout handler fails. Full exception details stay in the application log. ([#1351](https://github.com/Vettvangur/Ekom/issues/1351)) ([c52671c](https://github.com/Vettvangur/Ekom/commit/c52671c9a94ed247286dc5f7d23b9e44bca554b3))
 
 ## [1.4.34](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.33...Ekom-v1.4.34) (2026-12-15)
 
@@ -495,14 +40,14 @@
 
 ### Bug Fixes
 
-* **import:** load catalog descendants in pages of 500 ([#1348](https://github.com/Vettvangur/Ekom/issues/1348)) ([8074f15](https://github.com/Vettvangur/Ekom/commit/8074f15383440e9caf477060fc62e3d0adad90f5))
+* **import:** load catalog descendants in pages of 500 instead of 2,000 to reduce the risk of SQL timeouts during large imports. ([#1348](https://github.com/Vettvangur/Ekom/issues/1348)) ([8074f15](https://github.com/Vettvangur/Ekom/commit/8074f15383440e9caf477060fc62e3d0adad90f5))
 
 ## [1.4.32](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.31...Ekom-v1.4.32) (2026-12-14)
 
 
 ### Bug Fixes
 
-* **manager:** keep focus in order search while results refresh ([#1345](https://github.com/Vettvangur/Ekom/issues/1345)) ([22653a2](https://github.com/Vettvangur/Ekom/commit/22653a2046d510a2f62479de688494f14ab26119))
+* **manager:** keep focus, cursor position and selected text in the order search field while results refresh in Umbraco 17, 18 and 19. ([#1345](https://github.com/Vettvangur/Ekom/issues/1345)) ([22653a2](https://github.com/Vettvangur/Ekom/commit/22653a2046d510a2f62479de688494f14ab26119))
 
 ## [1.4.31](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.30...Ekom-v1.4.31) (2026-12-14)
 
@@ -510,6 +55,14 @@
 ### Bug Fixes
 
 * **manager:** distinguish fulfillment stages and preserve order list scroll ([#1341](https://github.com/Vettvangur/Ekom/issues/1341)) ([0eee9b9](https://github.com/Vettvangur/Ekom/commit/0eee9b9013ab8280de6cef38c92ce562355c1184))
+
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** keep the order list at its scroll position while the order details drawer opens and closes.
+* **manager:** show Picking in orange, Picked in blue, Packed in purple and Partially Fulfilled in teal in the order table and order details. Unfulfilled stays gray.
+
+</details>
 
 ## [1.4.30](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.29...Ekom-v1.4.30) (2026-12-13)
 
@@ -523,7 +76,7 @@
 
 ### Bug Fixes
 
-* **orders:** allow managers to open paid drafts after checkout fails ([#1336](https://github.com/Vettvangur/Ekom/issues/1336)) ([101e011](https://github.com/Vettvangur/Ekom/commit/101e01164d8d359e4afbd0dcd4b89b5bd060e07a))
+* **manager:** add **Open order** for Draft / Paid orders in Umbraco 17, 18 and 19. After a failed checkout, staff can accept the matching captured payment and continue fulfillment without replaying checkout. Active checkout locks and separate reconciliation holds still block the change. ([#1336](https://github.com/Vettvangur/Ekom/issues/1336)) ([101e011](https://github.com/Vettvangur/Ekom/commit/101e01164d8d359e4afbd0dcd4b89b5bd060e07a))
 
 ## [1.4.28](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.27...Ekom-v1.4.28) (2026-12-11)
 
@@ -532,12 +85,21 @@
 
 * **umbraco:** ensure Umbraco 19 search and backoffice compatibility ([#1334](https://github.com/Vettvangur/Ekom/issues/1334)) ([f992d7f](https://github.com/Vettvangur/Ekom/commit/f992d7f1ddb97e5aac9fd3c195cf4849bee27519))
 
+<details>
+<summary>3 changes in detail</summary>
+
+* **backoffice:** restore required-field validation for language/store property wrappers on Umbraco 17/18/19. Publishing is blocked when every configured tab is empty, while a value in any tab satisfies the requirement.
+* **umbraco 19:** index text from Ekom language/store property wrappers, including rich text. Clear cached U19 index documents and rebuild both content indexes after upgrading; see the U19 upgrade guide.
+* **umbraco 19:** type-check shared backoffice sources against U19 dependencies during asset builds, forward search cancellation, and align Mailchimp Microsoft.Extensions dependencies.
+
+</details>
+
 ## [1.4.27](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.26...Ekom-v1.4.27) (2026-12-10)
 
 
 ### Bug Fixes
 
-* **orders:** reset pending payment when checkout returns to basket ([#1331](https://github.com/Vettvangur/Ekom/issues/1331)) ([b4296ee](https://github.com/Vettvangur/Ekom/commit/b4296eeb12091d6c69e70151f6f7a6c80f4ce5ce))
+* **orders:** reset a pending Draft checkout to Not Started when returning from the payment provider to an Incomplete basket. Persist the independent statuses during direct checkout cancellation writes while preserving payment history and financial statuses. ([#1331](https://github.com/Vettvangur/Ekom/issues/1331)) ([b4296ee](https://github.com/Vettvangur/Ekom/commit/b4296eeb12091d6c69e70151f6f7a6c80f4ce5ce))
 
 ## [1.4.26](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.25...Ekom-v1.4.26) (2026-12-10)
 
@@ -545,6 +107,13 @@
 ### Bug Fixes
 
 * **orders:** run startup payment status repair only once ([#1329](https://github.com/Vettvangur/Ekom/issues/1329)) ([b45842a](https://github.com/Vettvangur/Ekom/commit/b45842aa903982cdc273b8d8808d0f82236ea640))
+
+<details>
+<summary>Details</summary>
+
+* **orders:** distinguish Incomplete baskets (Draft / Not Started) from WaitingForPayment (Draft / Pending). Startup automatically repairs previously mapped incomplete orders without payment evidence once after importing legacy payments. A durable completion marker prevents repair scans on later startups; failed or interrupted runs retry. The status migration preview/apply remains available. Checkout attempts, payment records and active locks preserve Pending.
+
+</details>
 
 ## [1.4.25](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.24...Ekom-v1.4.25) (2026-12-10)
 
@@ -567,6 +136,14 @@
 
 * **manager:** make SearchOrders totals and view counts fast on large stores ([#1318](https://github.com/Vettvangur/Ekom/issues/1318)) ([7eae26d](https://github.com/Vettvangur/Ekom/commit/7eae26daa2380283065e0289a988eac16c8c7c62))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** make `SearchOrders` fast again on large stores on SQL Server. Its totals and view counts statement spent most of its time waiting on tempdb: it counted the distinct currencies beside the other totals and looked up an open review for every order of the period. The totals now tell one currency from several with a minimum and a maximum, and the count of orders that need review is its own statement, which starts from the open reviews. `OrderViewCounts` counts that view the same way. The counts and totals are unchanged.
+* **manager:** make the status filters of the Orders, Customers and Analytics queries cheap for orders that have not been migrated to the three statuses. Each filter mapped the legacy status to a state in SQL before comparing it, which cost hundreds of string comparisons per order and per filter, and `SearchOrders` applies eight of them to every order of the period. They now compare the stored columns directly and select the same orders.
+
+</details>
+
 ## [1.4.22](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.21...Ekom-v1.4.22) (2026-12-08)
 
 
@@ -574,12 +151,23 @@
 
 * **manager:** load customer insights separately and speed up Analytics and Orders queries ([#1314](https://github.com/Vettvangur/Ekom/issues/1314)) ([514cb1e](https://github.com/Vettvangur/Ekom/commit/514cb1e17c09bcf506148acf4e9fe686075ef62f))
 
+<details>
+<summary>5 changes in detail</summary>
+
+* **manager:** stop a slow customer insights query from failing the whole Analytics view in Umbraco 13/17/18/19. The buyer figures and the weekday and hour counts are now loaded by their own request, `GET /ekom/manager/customerInsights`, beside the charts: the sales figures show as soon as they are ready, and if the insights fail they show an error with a retry instead of taking the charts down. `GET /ekom/manager/charts` no longer returns `customerInsights`. The insights are no longer polled.
+* **manager:** stop Analytics ranking a store's whole order history to tell first purchases from repeat ones. It now reads the period's orders and looks up one earlier order per customer. On SQL Server the lookup uses a new index on the store and the customer's email or username, `IX_EkomOrders_StoreAlias_CustomerEmail` (or `...CustomerUsername`), created at startup, online where the edition allows it. Analytics falls back to copying the store's orders per request if it cannot be created. The lookup compares the saved email, so an order whose email was saved with a leading space, or in a different case on a case-sensitive database, is counted as a first purchase. See [Query cost](../docs/analytics.md#query-cost).
+* **manager:** speed up the Orders view and a customer's page on large stores. `SearchOrders` takes `views` and returns the view counts with its totals, so the Orders view reads the orders once for both instead of calling `OrderViewCounts` separately. A new SQL Server index on the store and the creation date, `IX_EkomOrders_StoreAlias_CreateDate`, serves the totals, the view counts, the charts and a text search. A customer's page in the Customers view seeks to that customer with the store and email index. A text search converts the reference ID and customer ID to text only when the query consists of digits. `store-currencies` keeps each store's recorded currencies for five minutes.
+* **manager:** send the order export as it is read, 500 orders at a time, instead of building the whole file in memory. The file is unchanged; the response no longer has a `Content-Length`.
+* **manager:** remove `GET /ekom/manager/AllOrders` and `ManagerRepository.GetOrdersAsync`, which returned every order of the user's stores with its full content in one response. Nothing in Ekom called them. Use `SearchOrders`, or `ExportOrders` for a whole period.
+
+</details>
+
 ## [1.4.21](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.20...Ekom-v1.4.21) (2026-12-08)
 
 
 ### Bug Fixes
 
-* **backoffice:** resolve SKU picker products within their store ([#1312](https://github.com/Vettvangur/Ekom/issues/1312)) ([34feeed](https://github.com/Vettvangur/Ekom/commit/34feeed39936644746500c571998389f89a73a44))
+* **backoffice:** resolve SKU product picker selections within the document's store in Umbraco 17/18/19, so the same SKU in separate IS/FI catalogs is retained. Preserve saved selections and display an error for missing or ambiguous products instead of silently removing them. ([#1312](https://github.com/Vettvangur/Ekom/issues/1312)) ([34feeed](https://github.com/Vettvangur/Ekom/commit/34feeed39936644746500c571998389f89a73a44))
 
 ## [1.4.20](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.19...Ekom-v1.4.20) (2026-12-08)
 
@@ -588,12 +176,28 @@
 
 * show full order numbers and restore slug generation and cache initialization ([#1310](https://github.com/Vettvangur/Ekom/issues/1310)) ([693c998](https://github.com/Vettvangur/Ekom/commit/693c99820eecfe79a0b0194a474c4072901574aa))
 
+<details>
+<summary>3 changes in detail</summary>
+
+* **backoffice:** restore the Update Slug save action for products and categories in Umbraco 17/18/19. Checking it fills missing slug values from titles, normalizes existing slugs and resets the checkbox to false in the same save.
+* **cache:** skip products with missing slugs during cache initialization instead of failing the rebuild; log the product ID, GUID and store alias.
+* **manager:** show the full order number, including its prefix, in the Orders column in Umbraco 13/17/18/19. Fall back to the reference ID for orders without an order number.
+
+</details>
+
 ## [1.4.19](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.18...Ekom-v1.4.19) (2026-12-08)
 
 
 ### Bug Fixes
 
 * **manager:** stop the date range flickering on every render ([#1308](https://github.com/Vettvangur/Ekom/issues/1308)) ([94e8341](https://github.com/Vettvangur/Ekom/commit/94e8341eb018dc0da78b3061ee86c41ecfe853d9))
+
+<details>
+<summary>Details</summary>
+
+* **manager:** stop the date range flickering in the Umbraco 17/18/19 manager. A view replaces its date range each time it renders, and since 1.4.18 a new date range stayed hidden until its stylesheet link had loaded, so it blinked on every refresh. Once the stylesheet has loaded, its rules are written inline in every later date range, so only the first one on a page waits for it.
+
+</details>
 
 ## [1.4.18](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.17...Ekom-v1.4.18) (2026-12-07)
 
@@ -604,33 +208,42 @@
 * **manager:** leave cancelled orders out of All orders ([6270c8a](https://github.com/Vettvangur/Ekom/commit/6270c8a03cfdcd26aa81ef4709bd3370b0c458b9))
 * **manager:** let a cancelled order be reopened ([6270c8a](https://github.com/Vettvangur/Ekom/commit/6270c8a03cfdcd26aa81ef4709bd3370b0c458b9))
 
+<details>
+<summary>3 changes in detail</summary>
+
+* **manager:** let a cancelled order be reopened. The Order menu of a Cancelled order offered **Close order** and **Cancel order**, which both failed, and nothing that made it Open again. It now offers **Reopen order**, as a Closed order does: the order becomes Open with its payment and fulfillment unchanged, and it is not closed automatically. The `Reopen` action of the order status API accepts Cancelled orders too. Reopening does not restore stock, payments or anything else that cancelling did not change.
+* **manager:** stop the flash of unstyled layout when a manager view opens. Orders, Analytics, Customers and Printing add their layout stylesheets with their own markup, so the content was painted for a few frames before the layout applied, also when the stylesheets came from cache. A view now stays hidden until the stylesheets it added have loaded or failed, for at most three seconds. Later renders, such as filter and status updates, are not hidden. Applies to Umbraco 17/18/19 and to the Printing view in Umbraco 13.
+* **manager:** leave cancelled orders out of **All orders** in the Orders list, and out of its order count, order amount and average. They are listed, and counted, only when the Cancelled order status is asked for: a new **Cancelled** view in the Umbraco 17/18/19 manager, **Cancelled** or **All** in the Order status filter, or the Cancelled status in the Umbraco 13 manager. The filter's default is now named **Open and closed** instead of **Open, closed and cancelled**. The view counts, the CSV export and Analytics follow the same default, as Customers already did, also when only a payment or fulfillment status is filtered. **Needs review** still lists orders in every status.
+
+</details>
+
 ## [1.4.17](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.16...Ekom-v1.4.17) (2026-12-04)
 
 
 ### Bug Fixes
 
-* **analytics:** compare the same dates last year ([#1300](https://github.com/Vettvangur/Ekom/issues/1300)) ([4edea96](https://github.com/Vettvangur/Ekom/commit/4edea9609d43e4fe13ca2f5f6e804202ba896a8d))
+* **analytics:** compare with the same calendar dates last year instead of shifting by the selected range length. Align chart, table and CSV comparisons by date, including leap years; February 29 falls back to February 28. ([#1300](https://github.com/Vettvangur/Ekom/issues/1300)) ([4edea96](https://github.com/Vettvangur/Ekom/commit/4edea9609d43e4fe13ca2f5f6e804202ba896a8d))
 
 ## [1.4.16](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.15...Ekom-v1.4.16) (2026-12-03)
 
 
 ### Bug Fixes
 
-* **backoffice:** preserve wrapped Tiptap rich-text values ([#1298](https://github.com/Vettvangur/Ekom/issues/1298)) ([5f0fd9c](https://github.com/Vettvangur/Ekom/commit/5f0fd9c7b63c3a64a4f4ded37d482b06d873fad2))
+* **backoffice:** prevent Tiptap block updates from replacing the Ekom language/store wrapper in Umbraco 17/18/19, which could leave rich-text tabs empty after upgrading. ([#1298](https://github.com/Vettvangur/Ekom/issues/1298)) ([5f0fd9c](https://github.com/Vettvangur/Ekom/commit/5f0fd9c7b63c3a64a4f4ded37d482b06d873fad2))
 
 ## [1.4.15](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.14...Ekom-v1.4.15) (2026-12-02)
 
 
 ### Bug Fixes
 
-* **payments:** wait for concurrent checkout completion ([#1296](https://github.com/Vettvangur/Ekom/issues/1296)) ([fb2ef83](https://github.com/Vettvangur/Ekom/commit/fb2ef83ab2f4d8d5b0ece38098b8f9900f36488a))
+* **payments:** wait briefly for concurrent callbacks completing the same payment attempt, then reuse completed checkout state instead of reporting a transient ownership conflict. Reconciliation requirements, cancellation and bounded timeout remain enforced. ([#1296](https://github.com/Vettvangur/Ekom/issues/1296)) ([fb2ef83](https://github.com/Vettvangur/Ekom/commit/fb2ef83ab2f4d8d5b0ece38098b8f9900f36488a))
 
 ## [1.4.14](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.13...Ekom-v1.4.14) (2026-12-01)
 
 
 ### Bug Fixes
 
-* **import:** scope fallback UI culture to import operations ([#1292](https://github.com/Vettvangur/Ekom/issues/1292)) ([d83d3b7](https://github.com/Vettvangur/Ekom/commit/d83d3b73c4c898b77be81bb5bb0c84655763e183))
+* **import:** use a scoped `en-US` UI culture when background imports inherit an empty UI culture, preventing Umbraco localization warnings. Restore the caller's UI culture afterward; preserve existing UI cultures, product languages, numeric formatting, and process-wide defaults. Applies to Umbraco 13/17/18/19. ([#1292](https://github.com/Vettvangur/Ekom/issues/1292)) ([d83d3b7](https://github.com/Vettvangur/Ekom/commit/d83d3b73c4c898b77be81bb5bb0c84655763e183))
 
 ## [1.4.13](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.12...Ekom-v1.4.13) (2026-11-30)
 
@@ -639,12 +252,19 @@
 
 * **currency:** redesign the Ekom Currency editor ([#1287](https://github.com/Vettvangur/Ekom/issues/1287)) ([ecb0a66](https://github.com/Vettvangur/Ekom/commit/ecb0a667630fdb88074f5db8f22f0621d3985b75))
 
+<details>
+<summary>Details</summary>
+
+* **backoffice:** redesign the Ekom Currency editor for Umbraco 13/17/18/19. Currencies are found by searching for a currency code, a country or a culture name instead of typing a culture and a format string, and each one is listed with its name, an example price, a decimals choice and controls to reorder or remove it. The first currency is marked as the default. The stored value is unchanged, and custom .NET format strings are kept and can still be edited.
+
+</details>
+
 ## [1.4.12](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.11...Ekom-v1.4.12) (2026-11-30)
 
 
 ### Bug Fixes
 
-* **urls:** respect store cultures when generating catalog URLs ([#1283](https://github.com/Vettvangur/Ekom/issues/1283)) ([ab51072](https://github.com/Vettvangur/Ekom/commit/ab51072928de88b328c5a8532f5bbc87906d329f))
+* **urls:** use the store's Cultures to limit category and product URL languages, with relative URL fallbacks for cultures without hostnames. Empty Cultures falls back to the root node's domain cultures, then the default Umbraco language. Cultures is now required on new and existing store document types. ([#1283](https://github.com/Vettvangur/Ekom/issues/1283)) ([ab51072](https://github.com/Vettvangur/Ekom/commit/ab51072928de88b328c5a8532f5bbc87906d329f))
 
 ## [1.4.11](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.10...Ekom-v1.4.11) (2026-11-26)
 
@@ -686,7 +306,7 @@
 
 ### Bug Fixes
 
-* **cache:** retry the startup cache build after any failure ([#1245](https://github.com/Vettvangur/Ekom/issues/1245)) ([9289aeb](https://github.com/Vettvangur/Ekom/commit/9289aebd05555e21bc410abfff5c7f5c01adf412))
+* **cache:** retry the startup cache build after any failure, not only after a content change. A database timeout while the caches were filled at startup left the store empty, with every request failing on `No store found in cache`, until the caches were rebuilt from the backoffice. A site with no Ekom root or store yet is not retried. ([#1245](https://github.com/Vettvangur/Ekom/issues/1245)) ([9289aeb](https://github.com/Vettvangur/Ekom/commit/9289aebd05555e21bc410abfff5c7f5c01adf412))
 
 ## [1.4.5](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.4.4...Ekom-v1.4.5) (2026-11-18)
 
@@ -725,6 +345,10 @@
 
 ## [1.4.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.3.5...Ekom-v1.4.0) (2026-11-17)
 
+
+### ⚠ BREAKING CHANGES
+
+* **orders:** BREAKING: each of an order's three statuses has its own change event: `OrderEvents.OrderStatusChangedAsync`, `PaymentStatusChangedAsync` and `FulfillmentStatusChangedAsync`. Each is raised every time its status changes, after the change is stored, whatever changed it (a manager action, a recorded payment, checkout completion, or the legacy status set in code), with the order and the status before and after. The manager's **Trigger status events** switch and `ChangeOrderSettings.FireEvents = false` keep a change quiet, as before. They replace `OrderStatusChanging`, `OrderStatusChanged` and their async variants, which reported the legacy order status; `OrderStatusEventArgs` and `ChangeOrderSettings.FireOnOrderStatusChangingEvent` are removed. A handler can no longer change the requested status or keep the customer's order reference. Move handlers to the new events and the statuses in `Ekom.Models.Orders`.
 
 ### Features
 
@@ -773,16 +397,54 @@
 ## [1.3.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.2.0...Ekom-v1.3.0) (2026-11-16)
 
 
+### ⚠ BREAKING CHANGES
+
+* **shipping:** the shipping framework is part of Ekom. The carrier contracts (`IShippingCarrier`, `IShippingFulfillmentCarrier`), checkout selection, the pickup-locations endpoint, shipment booking and the order's shipment actions were the `Ekom.Shipping`, `Ekom.Shipping.Core` and `Ekom.Shipping.U10`/`U17`/`U18` packages. Remove those packages; carrier packages (`Ekom.Shipping.Dropp`, `Ekom.Shipping.IcelandicPost`, `Ekom.Shipping.DhlExpress`, `Ekom.Shipping.DhlLocationFinder`) 1.0 reference Ekom. BREAKING for sites on the framework packages: types from the `Ekom.Shipping.Ekom` namespace are in `Ekom.Shipping`, `ShippingFulfillmentState` is `Ekom.Models.Shipments.ShipmentState`, and the site no longer calls `AddEkomShipping()`.
+
 ### Features
 
 * **shipping:** record shipments on the order and own the shipping framework ([#1203](https://github.com/Vettvangur/Ekom/issues/1203)) ([157f2a6](https://github.com/Vettvangur/Ekom/commit/157f2a65e6abe3f0fa5d43c396b926238e6df8c9))
 
+<details>
+<summary>6 changes in detail</summary>
+
+* **shipping:** Ekom now owns shipments. Every shipment of an order and what happened to it (booked, failed, retried, deleted, carrier progress, manual change) is recorded in the new `EkomOrderShipments` and `EkomOrderShipmentEvents` tables, created at startup. Tracking number, tracking link, carrier, service, pickup point, carrier status and dates are columns of their own instead of keys in the order's shipping custom data. `IOrderShipments` reads and records shipments, and `OrderEvents.ShipmentRecordedAsync` is raised for each event. See `docs/guides/shipping.md`.
+* **shipping:** a shipment no longer rewrites the order's stored information on every step, and new shipments no longer write `customshippingShipment*` keys. A failed booking keeps its history when retried, and an order whose shipment was deleted at the carrier can be given a new one; the deleted shipment stays in the history.
+* **shipping:** an order whose shipment is still on its shipping custom data has it copied to a shipment record the first time the order is opened in the manager or its shipment is read. The custom data is left as it is.
+* **manager:** show the order's shipment in the Umbraco 17/18/19 order drawer from its shipment record: state, tracking number with a "Track at" link to the carrier, carrier, service, pickup point, carrier status, attempts and the reason a booking failed, the carrier's own details, and an expandable history of every event and every earlier shipment. Orders without a shipment record keep showing their shipping custom data.
+* **manager:** set or correct a shipment's tracking number and tracking link from the Umbraco 17/18/19 order drawer. An order shipped with a courier Ekom does not book gets a shipment entered by hand. The change is recorded in the shipment history and the activity log with the user who made it.
+* **manager:** find an order in the Orders search by a shipment's tracking number or the carrier's shipment ID.
+
+</details>
+
 ## [1.2.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.1.6...Ekom-v1.2.0) (2026-11-16)
 
+
+### ⚠ BREAKING CHANGES
+
+* **payments:** BREAKING: Ekom no longer references the Ekom.Payments packages. `IPaymentProvider`, `PaymentSettings`, the provider registry and the Umbraco settings reader live in Ekom under the same `Ekom.Payments` namespace, and `IPaymentModule` lets an installed provider package register its services. Offline payments need Ekom alone; each online gateway is one `Ekom.Payments.<Provider>` package that the site references itself. Ekom.Payments 1.0 packages are not compatible. `Ekom.Payments.Events.SuccessAsync` no longer completes orders; follow payments with `OrderEvents.PaymentRecordedAsync`. See `docs/upgrading/payments.md`.
 
 ### Features
 
 * **payments:** record payments on the order and own the provider contracts ([#1198](https://github.com/Vettvangur/Ekom/issues/1198)) ([963c8c0](https://github.com/Vettvangur/Ekom/commit/963c8c02be45d8ed2009ab0420fe3870e7068b4a))
+
+<details>
+<summary>12 changes in detail</summary>
+
+* **payments:** Ekom now owns payments. Every payment attempt and what happened to it (requested, authorized, captured, failed, cancelled, voided, refunded, manual change, note) is recorded on its order in the new `EkomOrderPayments` and `EkomOrderPaymentTransactions` tables through `IOrderPayments`. The order's payment status is calculated from those records, so a provider's failure, authorization or refund now sets it. A late failure from an abandoned attempt does not downgrade a paid order, and a manual change is kept in the history and not undone by one. See `docs/guides/payments.md`.
+* **payments:** a recorded capture or authorization completes the checkout of an order that is waiting for its payment. A repeated gateway callback is stored once and finishes a completion that did not run. An order completed by an authorization stays Authorized until the capture is recorded.
+* **payments:** `CompleteCheckoutEventArgs.Payment` gives completion handlers the payment the order was paid with: provider, transaction ID, authorization code, card brand and masked number, payment method, the provider's own details and its response. The same payment is available from `Order.Instance.GetPaymentAsync(orderId)` and `IOrderPayments.GetCurrentPaymentAsync(orderId)`, so integrations such as ERP exports no longer read payment tables themselves.
+* **payments:** flag a payment that does not match its order for review. A captured or authorized amount that differs from the order total, and a payment that arrives for a checkout that was changed before it arrived, each open an order review. The manager's **Needs review** view now also lists draft orders that have an open review, so a paid order whose checkout did not complete is seen.
+* **manager:** make it clear where draft orders are in the Umbraco 17/18/19 Orders list. A **Drafts** view lists unfinished checkouts, and the Order status filter now starts on **Open, closed and cancelled** instead of **Any**, with **All** (drafts included) as a choice. The **All** view is renamed **All orders**. What each view lists is unchanged.
+* **manager:** save the order's status from the Umbraco 17/18/19 order drawer as soon as an option is chosen in the Order, Payment or Fulfillment menu. The separate Save button is removed, and the **Trigger status events** switch moves into each menu, as in the Orders table.
+* **manager:** record the signed-in backoffice user on status changes made from the Umbraco 17/18/19 order drawer. The activity entry had an empty user name, because the request identity of a token-authenticated backoffice carries none.
+* **manager:** find an order in the Orders search by a payment gateway's transaction ID or by the payment id of one of its payment attempts.
+* **manager:** add payment columns to the Orders CSV export, after the existing columns: payment status, provider, provider type, transaction ID, authorization code, card type, masked card number, payment method and captured date. They are loaded for all exported orders together.
+* **payments:** payments made with Ekom.Payments 1.0 and earlier are copied onto their orders as payment history by a background job after startup. Only history is added, the old tables are left as they are, and payments without an order in the database are logged and left in place.
+* **manager:** show the order's payment in the Umbraco 17/18/19 order drawer: provider, status, transaction ID, authorized and captured times, amount, authorization code, card and the provider's own details, with an expandable list of every payment attempt and of manual status changes. Loaded with the order drawer; also available from `GET /ekom/manager/orderPayments/{orderId}`.
+* **logging:** payment log lines and activity entries lead with the order number and order id; the payment attempt's id is named `PaymentId`. `PaymentLog.BeginScope` gives providers the same fields.
+
+</details>
 
 ## [1.1.6](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.1.5...Ekom-v1.1.6) (2026-11-12)
 
@@ -798,12 +460,19 @@
 
 * **catalog:** redesign the catalog collection view and list linked products ([#1185](https://github.com/Vettvangur/Ekom/issues/1185)) ([5f0fcfe](https://github.com/Vettvangur/Ekom/commit/5f0fcfeaf64b2c4491c40d5473510b4234b01bfc))
 
+<details>
+<summary>Details</summary>
+
+* **catalog:** redesign the Umbraco 17/18/19 Catalog collection view: light and dark tokens that follow the backoffice theme, status filter chips with counts, subcategory health, variant counts, stock levels, discounted prices and Umbraco's standard actions menu on each card. A category also lists products connected to it through their categories picker, marked **Linked**. Counts, filters and sorting are answered from narrow database rows, and content is loaded only for the visible page. New installs give the Category document type a collection with Catalog as its first layout and Umbraco's table as the second; existing installs are not changed.
+
+</details>
+
 ## [1.1.4](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.1.3...Ekom-v1.1.4) (2026-11-12)
 
 
 ### Bug Fixes
 
-* **install:** let first-time installs finish when the price save handler runs early ([#1192](https://github.com/Vettvangur/Ekom/issues/1192)) ([eb55804](https://github.com/Vettvangur/Ekom/commit/eb5580476952d00a1cfe4856e0dc3496b6a24a27))
+* **install:** fix first-time installs that stopped before creating the Ekom root, Catalog and store nodes. The price save handler read Ekom's configuration while the installer was saving its first nodes, before Ekom had started, and the error ended the install on every startup. ([#1192](https://github.com/Vettvangur/Ekom/issues/1192)) ([eb55804](https://github.com/Vettvangur/Ekom/commit/eb5580476952d00a1cfe4856e0dc3496b6a24a27))
 
 ## [1.1.3](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.1.2...Ekom-v1.1.3) (2026-11-12)
 
@@ -812,19 +481,26 @@
 
 * **upgrade:** repair Ekom data types on sites upgraded from Umbraco 13 ([#1190](https://github.com/Vettvangur/Ekom/issues/1190)) ([4009750](https://github.com/Vettvangur/Ekom/commit/400975058472cb36219b4211fb3336c7e0298016))
 
+<details>
+<summary>Details</summary>
+
+* **upgrade:** repair Ekom data types on sites upgraded from Umbraco 13. Every data type that uses an Ekom property editor now gets its editor UI on startup, matched on the editor instead of a fixed list of names, so Coupon, Range, Metafield, Metavalue, SKU Product Picker and renamed or site-created data types are covered. The Ekom Catalog, Product, Category and Variant Group pickers that still carry an XPath start node or an alias filter are moved to a dynamic root and a key-based filter.
+
+</details>
+
 ## [1.1.2](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.1.1...Ekom-v1.1.2) (2026-11-12)
 
 
 ### Bug Fixes
 
-* **orders:** exclude linked parents from line merging ([#1187](https://github.com/Vettvangur/Ekom/issues/1187)) ([caeb097](https://github.com/Vettvangur/Ekom/commit/caeb09799f1e2a2f5b7828d42b837c2ed3f58014))
+* **orders:** exclude linked-group parents from order-line merging by checking child-to-parent references, keeping standalone additions separate even when the parent link is empty. ([#1187](https://github.com/Vettvangur/Ekom/issues/1187)) ([caeb097](https://github.com/Vettvangur/Ekom/commit/caeb09799f1e2a2f5b7828d42b837c2ed3f58014))
 
 ## [1.1.1](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.1.0...Ekom-v1.1.1) (2026-11-12)
 
 
 ### Bug Fixes
 
-* **orders:** respect parent links when matching order lines ([#1181](https://github.com/Vettvangur/Ekom/issues/1181)) ([def6e50](https://github.com/Vettvangur/Ekom/commit/def6e50f3eee392e965a5d18873645446c32c2d0))
+* **orders:** match the parent link when adding order lines, so standalone products do not merge into linked child lines with the same product or variant. ([#1181](https://github.com/Vettvangur/Ekom/issues/1181)) ([def6e50](https://github.com/Vettvangur/Ekom/commit/def6e50f3eee392e965a5d18873645446c32c2d0))
 
 ## [1.1.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.9...Ekom-v1.1.0) (2026-11-12)
 
@@ -848,6 +524,14 @@
 * **manager:** page the Orders table with the Left and Right arrow keys ([edd5234](https://github.com/Vettvangur/Ekom/commit/edd5234f551465d89c3a1be3aa7d92eeb26d0429))
 * **manager:** remove the Items column from the Orders table ([edd5234](https://github.com/Vettvangur/Ekom/commit/edd5234f551465d89c3a1be3aa7d92eeb26d0429))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** remove the Items column from the Umbraco 17/18 Orders table. The list query no longer parses `OrderInfo` to total line quantities, and `OrderData.ItemQuantity` is removed.
+* **manager:** page the Umbraco 17/18 Orders table with the Left and Right arrow keys. The keys are ignored while typing, loading, using a menu or viewing an overlay; in the order drawer they still move between orders.
+
+</details>
+
 ## [1.0.7](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.6...Ekom-v1.0.7) (2026-11-11)
 
 
@@ -855,12 +539,20 @@
 
 * **manager:** open the order drawer with one request and look up the user once per request ([#1163](https://github.com/Vettvangur/Ekom/issues/1163)) ([954cf6e](https://github.com/Vettvangur/Ekom/commit/954cf6e379b22edc96c2ab0fb156db7eb04335f0))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** open the order drawer with one request instead of six. A new `OrderDrawer` endpoint returns the order with its activity, actions, checkout lock, gift-card recovery and reviews after a single access check and order load; a section that fails to load is reported on its own and no longer hides the order.
+* **manager:** look up the signed-in backoffice user once per request instead of on every permission check. Each Manager request made two to four identical user queries before doing any work.
+
+</details>
+
 ## [1.0.6](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.5...Ekom-v1.0.6) (2026-11-11)
 
 
 ### Performance Improvements
 
-* **database:** index coupon, payment attempt and stock reservation lookups ([#1161](https://github.com/Vettvangur/Ekom/issues/1161)) ([a73bbec](https://github.com/Vettvangur/Ekom/commit/a73bbec57f02ce5ccebb8958cb8c9f9ec1be6060))
+* **database:** add indexes for lookups that scanned their table: coupons by code, by discount and code, and by key, and payment attempts and stock reservations by order. A migration adds them to existing databases; a table that cannot take one is logged and skipped. ([#1161](https://github.com/Vettvangur/Ekom/issues/1161)) ([a73bbec](https://github.com/Vettvangur/Ekom/commit/a73bbec57f02ce5ccebb8958cb8c9f9ec1be6060))
 
 ## [1.0.5](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.4...Ekom-v1.0.5) (2026-11-11)
 
@@ -869,12 +561,25 @@
 
 * **manager:** faster Customers list, store-culture dates and order drawer details ([#1159](https://github.com/Vettvangur/Ekom/issues/1159)) ([705b273](https://github.com/Vettvangur/Ekom/commit/705b273f5d99ca48d999014ef34d8e4b98e44e97))
 
+<details>
+<summary>7 changes in detail</summary>
+
+* **manager:** show an "Esc close" hint beside the close button of the order and customer drawers.
+* **manager:** link the customer on an order to their record: the name and an "Open customer" link in the order drawer open that customer in Customers.
+* **manager:** format dates in Orders, Analytics, Customers, Printing and the date range picker as the culture configured on the selected store writes them, instead of the browser's locale. The patterns and month and day names come from the server because browsers lack some cultures.
+* **manager:** restore details from the previous order view in the order drawer: shipping custom fields, VAT per order line, the variant SKU and the gift-card eligible total. Remove the copy button next to Paid date.
+* **manager:** make the Customers list fast on large stores: the matching customers are worked out once per search, and names, contact details and spend are looked up only for the customers on the page instead of for every customer in the store.
+* **manager:** open the customer drawer on a loader, like the order drawer.
+* **manager:** show a dash in the order Payment summary when there is no discount code, and no minus sign on a zero discount.
+
+</details>
+
 ## [1.0.4](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.3...Ekom-v1.0.4) (2026-11-11)
 
 
 ### Bug Fixes
 
-* **manager:** hold the order drawer on a loader until the order has fully loaded ([#1157](https://github.com/Vettvangur/Ekom/issues/1157)) ([0608a95](https://github.com/Vettvangur/Ekom/commit/0608a95dbb12533b4cd875667849b3ac3bca143c))
+* **manager:** open the order drawer on a loader and show the order once everything in it has loaded, instead of flashing gift-card recovery, checkout lock and action states as each request returns. ([#1157](https://github.com/Vettvangur/Ekom/issues/1157)) ([0608a95](https://github.com/Vettvangur/Ekom/commit/0608a95dbb12533b4cd875667849b3ac3bca143c))
 
 ## [1.0.3](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.2...Ekom-v1.0.3) (2026-11-11)
 
@@ -883,6 +588,16 @@
 
 * **manager:** SQL Server view counts, Analytics currency format and loading states ([#1155](https://github.com/Vettvangur/Ekom/issues/1155)) ([59b295a](https://github.com/Vettvangur/Ekom/commit/59b295a40bc4dccc85931b98836c33457b97fd93))
 
+<details>
+<summary>4 changes in detail</summary>
+
+* **manager:** fix the Orders view counts failing on SQL Server ("Cannot perform an aggregate function on an expression containing an aggregate or a subquery"), which left the view tabs without counts in 1.0.2.
+* **manager:** show the design's loading states in Orders, Analytics and Customers: shimmering placeholder rows and cards with a "Loading ... for ..." status line, in place of the plain loading text and spinners.
+* **manager:** keep the page background behind the Customers list on wide screens after scrolling past the first screen.
+* **manager:** format Analytics amounts as the culture configured on the store defines each currency, matching Orders (for example `24.774.950 kr.` instead of `ISK 24,774,950`). The format comes from the server because browsers lack number formats for some cultures, Icelandic among them.
+
+</details>
+
 ## [1.0.2](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.1...Ekom-v1.0.2) (2026-11-11)
 
 
@@ -890,12 +605,20 @@
 
 * **manager:** stop Orders and Customers timing out on large stores ([#1153](https://github.com/Vettvangur/Ekom/issues/1153)) ([294fae4](https://github.com/Vettvangur/Ekom/commit/294fae45051a43aae808b888e8b73c0c7fc156c4))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** read a store's order history once per Customers search instead of rescanning the orders table for every query, fixing slow or timed-out customer lists.
+* **manager:** load the Orders view counts in one request and one database scan instead of running a full order search for every view, on each load and each polling refresh. Fixes slow or timed-out order lists on stores with many orders.
+
+</details>
+
 ## [1.0.1](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.0.0...Ekom-v1.0.1) (2026-11-11)
 
 
 ### Bug Fixes
 
-* guard Ekom package provenance and prepare 1.0.1 ([#1151](https://github.com/Vettvangur/Ekom/issues/1151)) ([85bec85](https://github.com/Vettvangur/Ekom/commit/85bec8543e66acc82aa427efa9e2a49f1153e788))
+* **release:** prepare 1.0.1 for the new manager and status migration because NuGet 1.0.0 is occupied by older unlisted packages. Validate package source commits before publishing and reject conflicting versions. ([#1151](https://github.com/Vettvangur/Ekom/issues/1151)) ([85bec85](https://github.com/Vettvangur/Ekom/commit/85bec8543e66acc82aa427efa9e2a49f1153e788))
 
 ## [1.0.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.378...Ekom-v1.0.0) (2026-11-11)
 
@@ -904,12 +627,82 @@
 
 * prepare Ekom 1.0.0 with new manager and status migration ([#1148](https://github.com/Vettvangur/Ekom/issues/1148)) ([fef3419](https://github.com/Vettvangur/Ekom/commit/fef34190fce84f274666654478b5fa5688ad1c4c))
 
+<details>
+<summary>55 changes in detail</summary>
+
+* **manager:** show the installed Ekom version when hovering over the Ekom logo.
+* **manager:** preserve review drafts and cursor position during background refreshes; report a conflict when a note targets an alert that another user has already resolved.
+* **manager:** display order-review badges, filtered orders and review dialogs with activity notes and resolution in Umbraco 17 and 18.
+* **orders:** add order reviews and checkout failure alerts, including exhausted-coupon alerts without decrementing coupons below zero.
+* **orders:** migrate legacy Cancelled orders with Pending / Unfulfilled defaults, preserve recorded status evidence, and flag conflicts for review while skipping active payments.
+* **manager:** add Orders-style polling to Analytics with interval selection, a green spinning icon and refresh pulse; keep existing data visible during background updates.
+* **orders:** migrate inactive WaitingForPayment orders to Draft / Pending / Unfulfilled while retaining checkout locks and active payment-attempt safeguards.
+* **orders:** map legacy Closed orders to Closed / Paid / Fulfilled in projections, filters and migration. ReadyForPickup remains Packed and WaitingForPayment remains Draft / Pending / Unfulfilled.
+* **orders:** map legacy OfflinePayment orders to Open / Paid / Unfulfilled, including status filters and migration; preserve explicit new statuses and payment records.
+* **manager:** align the payment card with the reference design using descriptive total rows, payment status and gift-card details.
+* **manager:** match the shipment design with shipment and method cards, a compact delivery address and collapsible provider data with copy controls.
+* **manager:** fix order printing with text-only product rows, compact side-by-side addresses and the new order, payment and fulfillment statuses.
+* **manager:** show the order ID in the order detail heading with a copy-to-clipboard button.
+* **manager:** manually update non-refund payment statuses from the table and order detail menus, retaining revision checks, checkout locks, activity logging and Paid/Fulfilled auto-close. These changes do not execute provider operations or alter payment amounts.
+* **manager:** use new order states for customers, including Open and Closed orders with Pending payment; keep draft orders opt-in and customer counts, spend, exports, history and analytics consistent.
+* **manager:** align customer search, segment, sort and export controls along the bottom of the toolbar fields.
+* **manager:** save fulfillment from order details without a second native browser confirmation, matching inline fulfillment updates.
+* **manager:** dismiss table and order-detail fulfillment menus with Escape or an outside click; Escape returns focus to the control without closing the order.
+* **manager:** allow manual correction to any fulfillment status on Open orders, including Unfulfilled; replacing a fulfillment summary clears previous fulfilled quantities. Closed orders still require reopening.
+* **manager:** refresh cached Orders layout styles and position fulfillment menus above the row when space below is limited.
+* **manager:** update fulfillment directly from the order table using colored options and a per-update status-events checkbox; refresh counts after saves and conflicts.
+* **manager:** style order numbers as green links without filled hover backgrounds or redundant status tooltips.
+* **manager:** add reference-style hover and keyboard help for Trigger status events.
+* **manager:** support arrow-key previous/next order navigation without interrupting editors, status selection, or unsaved fulfillment changes.
+* **manager:** align order detail controls with the design: previous/next navigation within the current result page, colored status menus, lifecycle header badge, and a print icon beside provider actions.
+* **manager:** briefly pulse the polling control border after a successful refresh, including when order data is unchanged.
+* **manager:** indicate active order polling with a green spinning reload icon, respecting reduced-motion preferences.
+* **manager:** exclude drafts from All orders and unspecified order-status filters; include drafts only when explicitly selected, with consistent counts, totals, charts, and exports, including legacy incomplete orders.
+* **manager:** improve Analytics card spacing, chart legend separation, product-table spacing, and weekday/hour chart proportions in light and dark themes.
+* **manager:** restore Orders polling intervals and reference toolbar icons; refresh quietly without disrupting editing or redrawing unchanged results.
+* **manager:** add the shared store/currency picker to Printing, scope jobs and stations to the selection, and align the full-width order search with the print-job filters.
+* **manager:** remove the redundant Printing heading above the page description.
+* **manager:** simplify the new/returning purchases card and highlight weekday/hour bars with exact-count tooltips on hover or keyboard focus.
+* **manager:** remove the VAT text beneath product SKU and variant details in the modern order-line table.
+* **manager:** show Tracking and Consent details directly in their dedicated order tab without extra expand/collapse controls.
+* **manager:** use text-color hover feedback on order detail tabs, preserving the active underline without a filled box.
+* **manager:** match editor field sizing to the HTML, add subtle hover/focus feedback, preserve drawer scroll, and avoid intermediate activity/action redraws during status saves.
+* **manager:** prevent stylesheet flashes during filter and status updates, retain results while loading, align customer-history checkboxes, and keep printing confirmations compact.
+* **manager:** keep status-filter checkboxes inline with their labels instead of inheriting stacked toolbar styles.
+* **manager:** use the HTML's darker page, surface, border and accent palette when Umbraco Dark is selected; keep Light and High Contrast themes independent.
+* **manager:** match the Analytics comparison toggle and icon-only refresh control to the HTML, aligned below the filters above the summary cards.
+* **manager:** align Analytics, Customers and Printing typography and spacing with the HTML reference, use the bundled font in Printing, and inset native select arrows across the modern manager.
+* **manager:** correct store/currency picker scale and order-row font sizes, weights and line heights to match the HTML typography in Umbraco 17/18.
+* **manager:** add the grouped store/currency selector for Umbraco 17/18; scope orders, exports, analytics, products and customer history by recorded currency, including legacy culture-name currency values.
+* **manager:** match order-line headings, thumbnails, item counts and discount columns to the HTML; contain wide tables and correct Printing action contrast in Umbraco 17 dark mode.
+* **manager:** align grouped filters and compact CSV export dialogs with the HTML design; keep the two-month datepicker within the viewport and reset its position on mobile resize.
+* **manager:** match order activity tables, tracking/consent cards and editing dialogs to the HTML design; keep dialog actions visible while long forms scroll, with Umbraco light/dark styling.
+* **manager:** align Customers cards, avatars and detail sidebar, Orders drawer spacing, and Printing typography and controls with the supplied HTML; improve themed product-link contrast.
+* **orders:** verify status backfill against isolated sample copies; align preview with configured auto-close, skip unknown and unsettled payment records, and fix .NET 10 store filtering.
+* **manager:** match analytics area and hourly graphs to the supplied HTML, with compact date labels and live Umbraco theme redraw.
+* **orders:** add independent order/payment/fulfillment statuses, evidence-aware legacy mappings, additive persistence, guarded transitions, configurable automatic closing, explicit reopening and a paginated migration API. Refund execution remains deferred.
+* **manager:** use the supplied HTML design for the Umbraco 17/18 Orders list and three-tab detail drawer, with extracted assets and scoped light/dark theme styles. Retain editing, printing, plugin actions and checkout recovery. Extend the shared HTML-based layout to Analytics, Customers and Printing, with themed charts, customer segments and permission-aware queue controls.
+* **printing:** use themed confirmation dialogs instead of native prompts and improve dark-theme status contrast. Enable explicit-capture printing in the U17/U18 samples with a placeholder station credential.
+* **manager:** remove duplicate Umbraco navigation from the U17/U18 manager, populate item totals from saved line quantities, and display canonical order/payment/fulfillment badges in customer history.
+* **manager:** match the exported date-range calendar and dropdown controls, package its fonts locally, improve host-theme contrast, correct initial section links and mixed-currency totals, and avoid exposing HTML error pages. Make SQLite status schema initialization repeatable.
+
+</details>
+
 ## [0.2.378](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.377...Ekom-v0.2.378) (2026-11-11)
 
 
 ### Bug Fixes
 
 * **properties:** normalize legacy rich text on content save ([#1146](https://github.com/Vettvangur/Ekom/issues/1146)) ([ad8e5e5](https://github.com/Vettvangur/Ekom/commit/ad8e5e570ff91825d200ab712271a0e2b232b717))
+
+<details>
+<summary>3 changes in detail</summary>
+
+* **properties:** normalize unwrapped store rich text in the Umbraco 17/18 content save handler, preserving HTML and blocks without marking the editor changed on opening.
+* **properties:** use unwrapped rich text as the default for store-based properties; preserve defaults for other stores when saving an override.
+* **properties:** read serialized rich-text values as HTML and load legacy HTML/serialized rich text in the Umbraco 17/18 Ekom property editor, preserving block data.
+
+</details>
 
 ## [0.2.377](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.376...Ekom-v0.2.377) (2026-11-11)
 
@@ -930,7 +723,7 @@
 
 ### Features
 
-* **orders:** add order reviews and checkout failure alerts ([#1139](https://github.com/Vettvangur/Ekom/issues/1139)) ([81d8537](https://github.com/Vettvangur/Ekom/commit/81d85371d8526e8ecde11b88d174b0a96e11926a))
+* **orders:** add persistent order reviews, optional resolution comments, store-authorized manager endpoints, and indexed needs-review order filtering without UI changes. Automatically flag checkout completion failures and exhausted coupons for review. ([#1139](https://github.com/Vettvangur/Ekom/issues/1139)) ([81d8537](https://github.com/Vettvangur/Ekom/commit/81d85371d8526e8ecde11b88d174b0a96e11926a))
 
 ## [0.2.374](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.373...Ekom-v0.2.374) (2026-11-10)
 
@@ -958,7 +751,7 @@
 
 ### Bug Fixes
 
-* **cache:** preserve live caches during rebuilds ([#1131](https://github.com/Vettvangur/Ekom/issues/1131)) ([5999d14](https://github.com/Vettvangur/Ekom/commit/5999d14131801047adfe6113ef56400ad7a74222))
+* **cache:** build replacement caches and indexes in isolation, retaining the live cache on failure; reject empty stores and concurrent-update conflicts, and report manual rebuild failures to the backoffice. ([#1131](https://github.com/Vettvangur/Ekom/issues/1131)) ([5999d14](https://github.com/Vettvangur/Ekom/commit/5999d14131801047adfe6113ef56400ad7a74222))
 
 ## [0.2.370](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.369...Ekom-v0.2.370) (2026-11-09)
 
@@ -967,12 +760,30 @@
 
 * add optional database price storage ([#1128](https://github.com/Vettvangur/Ekom/issues/1128)) ([98525c8](https://github.com/Vettvangur/Ekom/commit/98525c8e922bc949d4b158230a729c9439733930))
 
+<details>
+<summary>12 changes in detail</summary>
+
+* **prices:** add repeatable node-to-table migration for published prices without an ERP, preserving existing overrides and supporting legacy price formats.
+* **imports:** write imported product and variant prices to `EkomPrice` before content change detection when database prices are enabled; exclude prices from default content hashes so price-only changes do not save or publish nodes.
+* **prices:** add opt-in `Ekom:UseDatabasePrices` storage in `EkomPrice`, direct ERP price updates, and database-aware price editors for Umbraco 13, 17, and 18. Node storage remains the default.
+* **prices:** enlist document price edits in the content-save transaction to avoid SQLite lock waits; refresh the cache and notify subscribers only after commit.
+* **prices:** use scoped security services during content saving and log price-save failures as well as showing the editor notification.
+* **prices:** save datatype edits with the document, like stock, instead of writing live prices from individual fields.
+* **prices:** read all cache-refresh chunks in one serializable transaction to prevent mixed versions during concurrent writes.
+* **prices:** keep concurrent price calculations consistent, refresh caches asynchronously, and drain Algolia price backlogs without per-batch delays.
+* **prices:** use a startup-filled shared cache for all price reads and refresh committed changes without per-request SQL queries.
+* **prices:** block saves after document identity is cleared, batch catalog price reads, add scoped background snapshots, and defer/coalesce Algolia price refreshes.
+* **prices:** reset editor state across documents, restore draft variant access without publish permission, validate forms before live price writes, and filter variant price baselines by store access.
+* **prices:** enforce node/store permissions, commit validated import prices before publication, prevent stale variant edits from overwriting ERP changes, bound price caches, notify subscribers and Algolia after commit, and support removing/exporting overrides.
+
+</details>
+
 ## [0.2.369](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.368...Ekom-v0.2.369) (2026-11-09)
 
 
 ### Bug Fixes
 
-* show customer loader while fetching results ([#1126](https://github.com/Vettvangur/Ekom/issues/1126)) ([62268d2](https://github.com/Vettvangur/Ekom/commit/62268d2a79a4d8b9804ad65544309d26d3bbffd1))
+* **customers:** show a loading indicator while fetching customers instead of briefly showing an empty result. ([#1126](https://github.com/Vettvangur/Ekom/issues/1126)) ([62268d2](https://github.com/Vettvangur/Ekom/commit/62268d2a79a4d8b9804ad65544309d26d3bbffd1))
 
 ## [0.2.368](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.367...Ekom-v0.2.368) (2026-11-09)
 
@@ -981,6 +792,14 @@
 
 * version backoffice assets and preserve analytics date presets ([#1124](https://github.com/Vettvangur/Ekom/issues/1124)) ([2591793](https://github.com/Vettvangur/Ekom/commit/2591793e1a3cfa02f82164fd8454d4b2030f4e46))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **analytics:** retain the selected date preset across redraws and recognize preset ranges shared from Orders and Customers.
+* **web:** version Umbraco 17/18 asset URLs by package release, including manifests and shared chunks, to prevent stale CDN registrations.
+
+</details>
+
 ## [0.2.367](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.366...Ekom-v0.2.367) (2026-11-09)
 
 
@@ -988,12 +807,20 @@
 
 * add customer analytics and improve modal dismissal ([#1122](https://github.com/Vettvangur/Ekom/issues/1122)) ([f5df594](https://github.com/Vettvangur/Ekom/commit/f5df5946d07b88c164b6ba211b59c43b558fd517))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** add unique buyers, first/repeat purchase breakdowns, returning customer rate and weekday/hour charts to Analytics using ordinary EkomOrders columns.
+* **manager:** use explicit case-insensitive customer substring searches and allow Escape/backdrop dismissal of customer details and printer previews.
+
+</details>
+
 ## [0.2.366](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.365...Ekom-v0.2.366) (2026-11-09)
 
 
 ### Bug Fixes
 
-* restore customer search and align Analytics layout ([#1117](https://github.com/Vettvangur/Ekom/issues/1117)) ([d396771](https://github.com/Vettvangur/Ekom/commit/d396771691c66679c020ad6c53d1c9836230657b))
+* **manager:** fix customer search inside backoffice forms and align Analytics with the Customers gray background, white cards, spacing and table styling. ([#1117](https://github.com/Vettvangur/Ekom/issues/1117)) ([d396771](https://github.com/Vettvangur/Ekom/commit/d396771691c66679c020ad6c53d1c9836230657b))
 
 ## [0.2.365](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.364...Ekom-v0.2.365) (2026-11-08)
 
@@ -1002,19 +829,27 @@
 
 * improve Analytics and fix Customers view loading ([#1115](https://github.com/Vettvangur/Ekom/issues/1115)) ([9b9d028](https://github.com/Vettvangur/Ekom/commit/9b9d02852fec522afad61758e6d6d1f3e02e4ef1))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** add Analytics summary cards, period comparisons, calendar grouping, table/CSV views and order drill-through; align plotted dates with Orders, include empty days, prevent stale responses and load product details on demand.
+* **manager:** export the Customers view constructor required by the Umbraco 17/18 extension loader so the Customers tab opens correctly.
+
+</details>
+
 ## [0.2.364](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.363...Ekom-v0.2.364) (2026-11-08)
 
 
 ### Features
 
-* release Customers manager section ([#1113](https://github.com/Vettvangur/Ekom/issues/1113)) ([8ebd5db](https://github.com/Vettvangur/Ekom/commit/8ebd5db3c39962e935927780abf83202d9d1ed8b))
+* **manager:** add Customers between Orders and Analytics in Umbraco 13/17/18, with shared store/date filters, configurable email/username grouping, lifetime and retention metrics, missing-identifier counts, CSV export, and customer order details. List queries avoid OrderInfo; customer details expose a labelled order snapshot. ([#1113](https://github.com/Vettvangur/Ekom/issues/1113)) ([8ebd5db](https://github.com/Vettvangur/Ekom/commit/8ebd5db3c39962e935927780abf83202d9d1ed8b))
 
 ## [0.2.363](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.362...Ekom-v0.2.363) (2026-11-08)
 
 
 ### Bug Fixes
 
-* format manager custom data labels and resize order thumbnails ([#1110](https://github.com/Vettvangur/Ekom/issues/1110)) ([17877a9](https://github.com/Vettvangur/Ekom/commit/17877a9f514d47591e0b52b3076510f8c4051a99))
+* **manager:** format order custom-data keys as readable labels and render lazy-loaded product pictures with 56px/112px image widths and WebP output with white padding, while preserving other image query parameters. ([#1110](https://github.com/Vettvangur/Ekom/issues/1110)) ([17877a9](https://github.com/Vettvangur/Ekom/commit/17877a9f514d47591e0b52b3076510f8c4051a99))
 
 ## [0.2.362](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.361...Ekom-v0.2.362) (2026-11-08)
 
@@ -1023,12 +858,20 @@
 
 * preserve manager product links across visibility filters and cultures ([#1108](https://github.com/Vettvangur/Ekom/issues/1108)) ([3252573](https://github.com/Vettvangur/Ekom/commit/325257359b547d6a30931165f500be70a99ced40))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** serialize order details under the saved store culture so product URLs do not depend on the backoffice user culture; restore the request culture afterwards.
+* **manager:** preserve historical order product links when storefront visibility filters exclude a product; normal catalog filtering is unchanged.
+
+</details>
+
 ## [0.2.361](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.360...Ekom-v0.2.361) (2026-11-08)
 
 
 ### Bug Fixes
 
-* show order line product thumbnails in manager ([#1106](https://github.com/Vettvangur/Ekom/issues/1106)) ([46c437e](https://github.com/Vettvangur/Ekom/commit/46c437e54e241c7edfecf3d10bd55a765d94a46b))
+* **manager:** show variant or product thumbnails beside linked order-line titles, with a placeholder for missing or unavailable images, in Umbraco 13/17/18. ([#1106](https://github.com/Vettvangur/Ekom/issues/1106)) ([46c437e](https://github.com/Vettvangur/Ekom/commit/46c437e54e241c7edfecf3d10bd55a765d94a46b))
 
 ## [0.2.360](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.359...Ekom-v0.2.360) (2026-11-06)
 
@@ -1042,7 +885,7 @@
 
 ### Bug Fixes
 
-* **order:** handle invalid customer information as validation failures ([#1099](https://github.com/Vettvangur/Ekom/issues/1099)) ([2e7cbdc](https://github.com/Vettvangur/Ekom/commit/2e7cbdc80a5fedb5a653fb95f79bf6ee98434d14))
+* **order:** validate customer emails and the 200-character customer name/email storage limits before changing the order; return HTTP 400 without error logs or submitted values, including names composed from first and last name. ([#1099](https://github.com/Vettvangur/Ekom/issues/1099)) ([2e7cbdc](https://github.com/Vettvangur/Ekom/commit/2e7cbdc80a5fedb5a653fb95f79bf6ee98434d14))
 
 ## [0.2.358](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.357...Ekom-v0.2.358) (2026-11-06)
 
@@ -1058,26 +901,34 @@
 
 * **printer:** label queued submissions as submitted to printer ([#1093](https://github.com/Vettvangur/Ekom/issues/1093)) ([1633a07](https://github.com/Vettvangur/Ekom/commit/1633a07f05719c36e74715b04e9f65506a74a3ca))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* Improve Printing manager layout, status contrast, attention filtering, station health cards and responsive controls.
+* Rename the Printing status to "Submitted to printer" while retaining the print-queue explanation.
+
+</details>
+
 ## [0.2.356](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.355...Ekom-v0.2.356) (2026-11-06)
 
 
 ### Bug Fixes
 
-* **checkout:** rejected return URLs use the configured provider error page ([59ec96b](https://github.com/Vettvangur/Ekom/commit/59ec96b49c228a2451c40a6c94af0e156141ccbe))
+* **checkout:** Route rejected checkout return URLs to the configured local provider error page when available, before starting payment. ([59ec96b](https://github.com/Vettvangur/Ekom/commit/59ec96b49c228a2451c40a6c94af0e156141ccbe))
 
 ## [0.2.355](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.354...Ekom-v0.2.355) (2026-11-06)
 
 
 ### Bug Fixes
 
-* **printer:** provide Umbraco context for manager printing view ([#1088](https://github.com/Vettvangur/Ekom/issues/1088)) ([8871aa2](https://github.com/Vettvangur/Ekom/commit/8871aa2f869f9af35a9a4bd30f6e68e893535d9c))
+* **printer:** Fix the Printing tab context host in Umbraco 17/18 while retaining a standalone Umbraco 13 view. ([#1088](https://github.com/Vettvangur/Ekom/issues/1088)) ([8871aa2](https://github.com/Vettvangur/Ekom/commit/8871aa2f869f9af35a9a4bd30f6e68e893535d9c))
 
 ## [0.2.354](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.353...Ekom-v0.2.354) (2026-11-06)
 
 
 ### Bug Fixes
 
-* **checkout:** validate return URLs and replace result parameters ([#1086](https://github.com/Vettvangur/Ekom/issues/1086)) ([953fa8e](https://github.com/Vettvangur/Ekom/commit/953fa8ed271b898bdfd53a34ff2dcf4bea5ea9ce))
+* **checkout:** validate MVC checkout return URLs before payment and on error redirects; accept only local or same-origin destinations, reject unsafe markup and duplicate inputs, and replace checkout result parameters instead of appending duplicate values. ([#1086](https://github.com/Vettvangur/Ekom/issues/1086)) ([953fa8e](https://github.com/Vettvangur/Ekom/commit/953fa8ed271b898bdfd53a34ff2dcf4bea5ea9ce))
 
 ## [0.2.353](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.352...Ekom-v0.2.353) (2026-11-06)
 
@@ -1093,19 +944,31 @@
 
 * **printer:** add picking-slip printing and Windows agent ([#1075](https://github.com/Vettvangur/Ekom/issues/1075)) ([c8b723f](https://github.com/Vettvangur/Ekom/commit/c8b723f2a626269cd4930f109107c45d9cb841d2))
 
+<details>
+<summary>6 changes in detail</summary>
+
+* **printer:** publish installer candidates from printer-agent version tags as draft GitHub pre-releases after Windows checks, with optional Authenticode signing, SHA-256 checksums, build provenance and protected published assets.
+* **printer:** package the Windows agent with an NSIS installer EXE, replacing WiX. Include staged upgrades with failure recovery, a setup shortcut, silent deployment, retained station data, and Windows reinstall/uninstall smoke checks.
+* **printer:** add a Windows agent and administrator setup prototype with encrypted station configuration, service-account printer selection/test printing, restricted HTML rendering, and journal-backed GDI spool submission. Add installer build/acceptance scripts; Windows installation and hardware validation remain pending.
+* **printer:** add an optional Printing tab alongside Manager Analytics for Umbraco 13/17/18, with store-scoped jobs, protected HTML previews, station health, and authorized, audited retry/cancel/reprint actions. The printing package owns the audit migration and retention.
+* **orders:** add an optional transactional status-persistence hook; Ekom.Printer uses package-owned capture records to recover eligible picking slips after restarts, including payment release/reset transitions.
+* **printer:** add the optional Ekom.Printer foundation with configurable HTML picking slips, package-owned migrations, authenticated station delivery, heartbeat health and an agent submission journal. Windows printing remains under development.
+
+</details>
+
 ## [0.2.351](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.350...Ekom-v0.2.351) (2026-11-03)
 
 
 ### Bug Fixes
 
-* **manager:** add spacing above order custom data ([#1071](https://github.com/Vettvangur/Ekom/issues/1071)) ([21d4bb9](https://github.com/Vettvangur/Ekom/commit/21d4bb9a88dbf86011212bfb3dac67ce9871ed2b))
+* **manager:** add space above order custom-data badges to separate them from order action buttons. ([#1071](https://github.com/Vettvangur/Ekom/issues/1071)) ([21d4bb9](https://github.com/Vettvangur/Ekom/commit/21d4bb9a88dbf86011212bfb3dac67ce9871ed2b))
 
 ## [0.2.350](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.349...Ekom-v0.2.350) (2026-11-03)
 
 
 ### Bug Fixes
 
-* **checkout:** consolidate payment release activity logs ([#1069](https://github.com/Vettvangur/Ekom/issues/1069)) ([35eab13](https://github.com/Vettvangur/Ekom/commit/35eab13002c7ef0c02191c1bcf4a497ff93e94d7))
+* **checkout:** consolidate payment reservation release into one activity entry updated to its confirmed outcome; keep request and per-reservation details in diagnostic logs, suppress repeated no-op release entries, and retain audit-before-release safeguards and failure alerts. ([#1069](https://github.com/Vettvangur/Ekom/issues/1069)) ([35eab13](https://github.com/Vettvangur/Ekom/commit/35eab13002c7ef0c02191c1bcf4a497ff93e94d7))
 
 ## [0.2.349](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.348...Ekom-v0.2.349) (2026-11-03)
 
@@ -1114,26 +977,34 @@
 
 * **manager:** display custom order data and hide empty SKUs ([#1067](https://github.com/Vettvangur/Ekom/issues/1067)) ([17666cf](https://github.com/Vettvangur/Ekom/commit/17666cf572dbb2d8d31bcccca7bf40d3eaeb3506))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** hide SKU parentheses on order lines when the product or variant SKU is missing, empty, or whitespace-only.
+* **manager:** display order custom data as neutral, wrapping key/value badges below order actions and above billing, including printed orders, in Umbraco 13, 17, and 18.
+
+</details>
+
 ## [0.2.348](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.347...Ekom-v0.2.348) (2026-11-02)
 
 
 ### Features
 
-* **order:** add persistent custom order data ([#1065](https://github.com/Vettvangur/Ekom/issues/1065)) ([12dbff2](https://github.com/Vettvangur/Ekom/commit/12dbff2883a2a4ab025dd9b3a66350ded71cf66a))
+* **order:** persist case-insensitive order custom data, accept bracketed checkout form fields and nested JSON in customer/shipping/payment updates, and add C# merge/removal operations. ([#1065](https://github.com/Vettvangur/Ekom/issues/1065)) ([12dbff2](https://github.com/Vettvangur/Ekom/commit/12dbff2883a2a4ab025dd9b3a66350ded71cf66a))
 
 ## [0.2.347](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.346...Ekom-v0.2.347) (2026-11-02)
 
 
 ### Bug Fixes
 
-* **manager:** print complete orders without backoffice controls ([#1063](https://github.com/Vettvangur/Ekom/issues/1063)) ([4c03020](https://github.com/Vettvangur/Ekom/commit/4c0302058114fd12150b8e61a58fb5bf96bbcd02))
+* **manager:** print U17/U18 orders in an isolated, paginated document so backoffice navigation and overlay scrolling cannot clip order data. Include saved status, addresses, provider data, gift cards, all order lines and totals; omit editing/recovery controls, consent, tracking and activity logs. ([#1063](https://github.com/Vettvangur/Ekom/issues/1063)) ([4c03020](https://github.com/Vettvangur/Ekom/commit/4c0302058114fd12150b8e61a58fb5bf96bbcd02))
 
 ## [0.2.346](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.345...Ekom-v0.2.346) (2026-11-02)
 
 
 ### Bug Fixes
 
-* **catalog:** isolate collection view from content pickers ([#1061](https://github.com/Vettvangur/Ekom/issues/1061)) ([52de2c1](https://github.com/Vettvangur/Ekom/commit/52de2c18e0bfd903da70367d125ad90188b9eea4))
+* **catalog:** exclude the custom catalog collection view from content pickers by default in U17/U18. Optional picker use delegates to Umbraco's native document table, preserving picker navigation and selection settings while retaining the normal workspace catalog. Keep a native view enabled in the collection layouts for the default picker fallback. ([#1061](https://github.com/Vettvangur/Ekom/issues/1061)) ([52de2c1](https://github.com/Vettvangur/Ekom/commit/52de2c18e0bfd903da70367d125ad90188b9eea4))
 
 ## [0.2.345](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.344...Ekom-v0.2.345) (2026-10-30)
 
@@ -1147,28 +1018,28 @@
 
 ### Bug Fixes
 
-* **order:** release the basket lock when a save fails before commit ([#1055](https://github.com/Vettvangur/Ekom/issues/1055)) ([9e97d29](https://github.com/Vettvangur/Ekom/commit/9e97d29b9e6e6b34868f618c7172ac56385d7b00))
+* **order:** release the basket lock when an order save fails or is cancelled before its commit. Only a failed commit keeps the order locked. ([#1055](https://github.com/Vettvangur/Ekom/issues/1055)) ([9e97d29](https://github.com/Vettvangur/Ekom/commit/9e97d29b9e6e6b34868f618c7172ac56385d7b00))
 
 ## [0.2.343](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.342...Ekom-v0.2.343) (2026-10-30)
 
 
 ### Bug Fixes
 
-* **manager:** restore analytics totals and chart details ([#1056](https://github.com/Vettvangur/Ekom/issues/1056)) ([7cc3a5f](https://github.com/Vettvangur/Ekom/commit/7cc3a5fd2fc56e44c0d8a36027fa3ddd1da0ed96))
+* **manager:** restore analytics product quantities, add saved order-line totals, and show currency-aware chart date/value axes and point tooltips in U17/U18, with integer order counts and responsive redraws. Product totals use saved discounted line amounts including VAT, excluding shipping and payment fees. ([#1056](https://github.com/Vettvangur/Ekom/issues/1056)) ([7cc3a5f](https://github.com/Vettvangur/Ekom/commit/7cc3a5fd2fc56e44c0d8a36027fa3ddd1da0ed96))
 
 ## [0.2.342](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.341...Ekom-v0.2.342) (2026-10-28)
 
 
 ### Bug Fixes
 
-* **manager:** prevent router interception of order exports ([#1053](https://github.com/Vettvangur/Ekom/issues/1053)) ([e9430fe](https://github.com/Vettvangur/Ekom/commit/e9430fe3954e1b155a4a14b69f293ab0d529f5a5))
+* **manager:** prevent the backoffice router from intercepting CSV order downloads and attempting to navigate to a blob URL. ([#1053](https://github.com/Vettvangur/Ekom/issues/1053)) ([e9430fe](https://github.com/Vettvangur/Ekom/commit/e9430fe3954e1b155a4a14b69f293ab0d529f5a5))
 
 ## [0.2.341](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.340...Ekom-v0.2.341) (2026-10-27)
 
 
 ### Bug Fixes
 
-* **checkout:** recover basket ownership after cleanup failures ([#1049](https://github.com/Vettvangur/Ekom/issues/1049)) ([dc34c8c](https://github.com/Vettvangur/Ekom/commit/dc34c8c3e9bf4810e4a4b877d9be91f74f267b1c))
+* **checkout:** release basket ownership when acquisition connection disposal fails, retry owner-conditional cleanup on fresh connections, and allow failed disposal cleanup to be retried without repeating completed payment compensation. Uncertain payment outcomes remain blocked. ([#1049](https://github.com/Vettvangur/Ekom/issues/1049)) ([dc34c8c](https://github.com/Vettvangur/Ekom/commit/dc34c8c3e9bf4810e4a4b877d9be91f74f267b1c))
 
 ## [0.2.340](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.339...Ekom-v0.2.340) (2026-10-26)
 
@@ -1177,6 +1048,14 @@
 
 * **order:** preserve discounts and hide empty recovery history ([#1046](https://github.com/Vettvangur/Ekom/issues/1046)) ([7dd9f24](https://github.com/Vettvangur/Ekom/commit/7dd9f2417ac037fd112d642e4abeff198f032544))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** hide the failed gift-card preparation section after successfully loading empty recovery history, while retaining actual history, recovery results, and error warnings in U17/U18 order views.
+* **order:** retain the better product/customer discount in payable gross and net totals when a weaker non-stackable order discount is present; keep exclusive discount-candidate comparisons separate from payment totals and reuse quantity allocations across each calculation.
+
+</details>
+
 ## [0.2.339](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.338...Ekom-v0.2.339) (2026-10-16)
 
 
@@ -1184,33 +1063,40 @@
 
 * **checkout:** recover failed giftcard preparation safely ([#1040](https://github.com/Vettvangur/Ekom/issues/1040)) ([398d8b2](https://github.com/Vettvangur/Ekom/commit/398d8b212751b3c57a3571682aa15cc23fe9ef81))
 
+<details>
+<summary>Details</summary>
+
+* **checkout:** persist gift-card reservation intent and structured failed-preparation evidence independently of payment contributions; provide guarded, audited U17/U18 Manager recovery actions through an optional integration capability. Unknown effects remain blocked, including the generic Release Lock override. Integrations must adopt the recovery contract and authoritative provider correlation; existing historical holds are not automatically repaired.
+
+</details>
+
 ## [0.2.338](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.337...Ekom-v0.2.338) (2026-10-16)
 
 
 ### Bug Fixes
 
-* **cache:** serialize Umbraco dates in invariant round-trip format ([#1038](https://github.com/Vettvangur/Ekom/issues/1038)) ([c658a2f](https://github.com/Vettvangur/Ekom/commit/c658a2f2c849714b28ac9b1d3520e185aba47060))
+* **cache:** serialize typed custom Umbraco Date/Time properties as invariant round-trip values to prevent culture-dependent day/month swaps in consumers such as Algolia; retain timezone information and leave date-like text unchanged. Rebuild the catalog cache and reindex dependent search indexes after upgrading; raw date property strings are now ISO-formatted. ([#1038](https://github.com/Vettvangur/Ekom/issues/1038)) ([c658a2f](https://github.com/Vettvangur/Ekom/commit/c658a2f2c849714b28ac9b1d3520e185aba47060))
 
 ## [0.2.337](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.336...Ekom-v0.2.337) (2026-10-16)
 
 
 ### Bug Fixes
 
-* **manager:** explain checkout-blocked order status changes ([#1036](https://github.com/Vettvangur/Ekom/issues/1036)) ([64406fc](https://github.com/Vettvangur/Ekom/commit/64406fcdb805b4fc0ed3d627e2270c741bbc7cf4))
+* **manager:** return a safe conflict response for checkout-blocked status updates, show editors recovery guidance in the list and detail views, and restore the saved status without automatically releasing checkout locks. ([#1036](https://github.com/Vettvangur/Ekom/issues/1036)) ([64406fc](https://github.com/Vettvangur/Ekom/commit/64406fcdb805b4fc0ed3d627e2270c741bbc7cf4))
 
 ## [0.2.336](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.335...Ekom-v0.2.336) (2026-10-16)
 
 
 ### Bug Fixes
 
-* **order:** log order identifiers on status checkout conflicts ([#1034](https://github.com/Vettvangur/Ekom/issues/1034)) ([11d199b](https://github.com/Vettvangur/Ekom/commit/11d199b590547fa56527d646a83a57331719f80a))
+* **order:** include the order number, UniqueId, and previous/requested status in warning logs when a checkout conflict blocks a status update, preserving the original exception and checkout safeguards. ([#1034](https://github.com/Vettvangur/Ekom/issues/1034)) ([11d199b](https://github.com/Vettvangur/Ekom/commit/11d199b590547fa56527d646a83a57331719f80a))
 
 ## [0.2.335](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.334...Ekom-v0.2.335) (2026-10-16)
 
 
 ### Bug Fixes
 
-* **manager:** make order status event defaults configurable ([#1032](https://github.com/Vettvangur/Ekom/issues/1032)) ([5e656b6](https://github.com/Vettvangur/Ekom/commit/5e656b6732329cbd6e972095d078cc9ebdabfa99))
+* **manager:** allow `Ekom:Manager:OrderStatusFireEventsByDefault` to configure list status-change events and the initial detail checkbox, preserving existing defaults when omitted and allowing per-update detail overrides. ([#1032](https://github.com/Vettvangur/Ekom/issues/1032)) ([5e656b6](https://github.com/Vettvangur/Ekom/commit/5e656b6732329cbd6e972095d078cc9ebdabfa99))
 
 ## [0.2.334](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.333...Ekom-v0.2.334) (2026-10-15)
 
@@ -1219,6 +1105,14 @@
 
 * **manager:** recover checkout locks and clarify gift card details ([#1030](https://github.com/Vettvangur/Ekom/issues/1030)) ([da4c3fd](https://github.com/Vettvangur/Ekom/commit/da4c3fddf41140284b7053dadad09359a54d47cb))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **manager:** improve gift-card summaries with per-card actions and expandable details, and flag missing reservation references instead of presenting unconfirmed availability.
+* **manager:** add an editor-confirmed Release Lock checkout reset with recovery history and external-release warnings, and replace technical lock-status text with plain-language guidance and collapsed details.
+
+</details>
+
 ## [0.2.333](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.332...Ekom-v0.2.333) (2026-10-15)
 
 
@@ -1226,19 +1120,28 @@
 
 * **checkout:** clean up cancellation and expose per-card releases ([#1028](https://github.com/Vettvangur/Ekom/issues/1028)) ([21681a2](https://github.com/Vettvangur/Ekom/commit/21681a2de791d9bca2855aef7f7c15484a036b93))
 
+<details>
+<summary>3 changes in detail</summary>
+
+* **checkout:** make local ownership cleanup independent of HTTP request cancellation and retain confirmed gift-card claim metadata for safe pre-submission compensation, while keeping uncertain provider and persistence outcomes fenced.
+* **manager:** place gift-card release controls on individual gift-card items without releasing other cards or stock, and display retained checkout ownership and reconciliation status above order actions.
+* **checkout:** allow gift-card integrations to explicitly report a confirmed no-effects reservation rejection so checkout can close the rejected attempt and release ownership safely; unknown outcomes remain fenced for reconciliation.
+
+</details>
+
 ## [0.2.332](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.331...Ekom-v0.2.332) (2026-10-15)
 
 
 ### Features
 
-* **manager:** filter gift cards and release unpaid reservations ([#1026](https://github.com/Vettvangur/Ekom/issues/1026)) ([076ddf4](https://github.com/Vettvangur/Ekom/commit/076ddf424a9f83842874b635363995c926d05277))
+* **manager:** filter orders and exports by full gift-card number and add confirmed, audited actions to release unpaid gift-card and checkout/stock reservations using normal payment ownership safeguards. ([#1026](https://github.com/Vettvangur/Ekom/issues/1026)) ([076ddf4](https://github.com/Vettvangur/Ekom/commit/076ddf424a9f83842874b635363995c926d05277))
 
 ## [0.2.331](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.330...Ekom-v0.2.331) (2026-10-13)
 
 
 ### Bug Fixes
 
-* **catalog:** pass explicit store context to product filters ([#1024](https://github.com/Vettvangur/Ekom/issues/1024)) ([33791f0](https://github.com/Vettvangur/Ekom/commit/33791f0a8cda5d7b17502e1ab6bfdc7d53b68b13))
+* **catalog:** pass explicit store context to product filters independently of the mutable query, preserving existing filter implementations and overrides. ([#1024](https://github.com/Vettvangur/Ekom/issues/1024)) ([33791f0](https://github.com/Vettvangur/Ekom/commit/33791f0a8cda5d7b17502e1ab6bfdc7d53b68b13))
 
 ## [0.2.330](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.329...Ekom-v0.2.330) (2026-10-13)
 
@@ -1252,21 +1155,21 @@
 
 ### Features
 
-* **imports:** add failure-safe media replacement mode ([#1012](https://github.com/Vettvangur/Ekom/issues/1012)) ([9e0dd2d](https://github.com/Vettvangur/Ekom/commit/9e0dd2d9b8a40129b729f66e98c531ef1ec93df8))
+* **imports:** add opt-in `replaceExisting` overloads for product/variant media-only sync while retaining merge defaults and original signatures; replace only after all incoming media succeeds, keep original references on input/import failures, and allow an empty replacement to clear the selected field without deleting media files. ([#1012](https://github.com/Vettvangur/Ekom/issues/1012)) ([9e0dd2d](https://github.com/Vettvangur/Ekom/commit/9e0dd2d9b8a40129b729f66e98c531ef1ec93df8))
 
 ## [0.2.328](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.327...Ekom-v0.2.328) (2026-10-09)
 
 
 ### Performance Improvements
 
-* **imports:** target product and variant media sync lookups ([#1010](https://github.com/Vettvangur/Ekom/issues/1010)) ([8d64c21](https://github.com/Vettvangur/Ekom/commit/8d64c2101345780900c831d118159010aff74ba5))
+* **imports:** target product/variant media-only sync lookups by identifier and load only incoming identity/comparer matches and existing field references; preserve media reuse, replacement, ordering, and publication behavior without scanning the full catalog or media tree. ([#1010](https://github.com/Vettvangur/Ekom/issues/1010)) ([8d64c21](https://github.com/Vettvangur/Ekom/commit/8d64c2101345780900c831d118159010aff74ba5))
 
 ## [0.2.327](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.326...Ekom-v0.2.327) (2026-10-07)
 
 
 ### Bug Fixes
 
-* **imports:** refresh loaded descendants after parent moves ([#1008](https://github.com/Vettvangur/Ekom/issues/1008)) ([039449c](https://github.com/Vettvangur/Ekom/commit/039449cc6b0eae81a156e376d9a1f57f0555c6f5))
+* **imports:** refresh affected loaded descendants after parent moves before reusing them, evict successfully deleted subtrees from import snapshots, and check canceled move/delete operations; use bounded ID batches without full-catalog reloads or added refresh reads for unchanged products. ([#1008](https://github.com/Vettvangur/Ekom/issues/1008)) ([039449c](https://github.com/Vettvangur/Ekom/commit/039449cc6b0eae81a156e376d9a1f57f0555c6f5))
 
 ## [0.2.326](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.325...Ekom-v0.2.326) (2026-10-07)
 
@@ -1275,12 +1178,19 @@
 
 * **order:** remove full-order snapshot write guards ([#1006](https://github.com/Vettvangur/Ekom/issues/1006)) ([3671bd1](https://github.com/Vettvangur/Ekom/commit/3671bd18ac4b277d7a72d3974400f443c634b76a))
 
+<details>
+<summary>Details</summary>
+
+* **order:** remove full-order snapshot tracking and JSON/date SQL write predicates to support legacy `datetime` columns without migrations or extra reads; retain payment ownership fencing, but full-order saves no longer reject stale or untracked snapshots. Targeted JSON updates retain expected-value checks using their existing transaction, with atomic SQL comparisons when that transaction is unavailable.
+
+</details>
+
 ## [0.2.325](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.324...Ekom-v0.2.325) (2026-10-07)
 
 
 ### Features
 
-* **imports:** evaluate product eligibility before reconciliation ([#1004](https://github.com/Vettvangur/Ekom/issues/1004)) ([fe41809](https://github.com/Vettvangur/Ekom/commit/fe4180939fa653e37dd3b8261c9da683b04d9235))
+* **imports:** add `ProductImportEvaluating` for content-based product exclusion before reconciliation and saving, reusing loaded nodes across supported Umbraco versions; full/category imports treat excluded products as missing, while single-product imports and updates skip saving without removal. ([#1004](https://github.com/Vettvangur/Ekom/issues/1004)) ([fe41809](https://github.com/Vettvangur/Ekom/commit/fe4180939fa653e37dd3b8261c9da683b04d9235))
 
 ## [0.2.324](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.323...Ekom-v0.2.324) (2026-10-07)
 
@@ -1315,7 +1225,7 @@
 
 ### Bug Fixes
 
-* **order:** allow information updates in every payment state ([#994](https://github.com/Vettvangur/Ekom/issues/994)) ([350f5f8](https://github.com/Vettvangur/Ekom/commit/350f5f8006b5893173fc41490147c21bedc5dfa0))
+* **order:** allow line metadata and customer information updates in every order/payment state without releasing holds or resetting payment attempts; retain ownership/concurrency protection and frozen payment snapshots, and permit completion retries after fulfillment-only line metadata changes. ([#994](https://github.com/Vettvangur/Ekom/issues/994)) ([350f5f8](https://github.com/Vettvangur/Ekom/commit/350f5f8006b5893173fc41490147c21bedc5dfa0))
 
 ## [0.2.319](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.318...Ekom-v0.2.319) (2026-10-06)
 
@@ -1324,12 +1234,20 @@
 
 * **checkout:** let customers pay again after a payment attempt times out ([#989](https://github.com/Vettvangur/Ekom/issues/989)) ([5b98e1d](https://github.com/Vettvangur/Ekom/commit/5b98e1d629d5c033f4f1562e8247a7f948a8dec1))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **checkout:** let a basket be paid again after its holds expire; saving and completing the new attempt no longer fail on the earlier expired holds, in standard checkout and in legacy line overrides.
+* **checkout:** end payment attempts without holds after `Reservations:Timeout`, so an abandoned payment no longer keeps the basket busy until it is edited.
+
+</details>
+
 ## [0.2.318](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.317...Ekom-v0.2.318) (2026-10-06)
 
 
 ### ⚠ BREAKING CHANGES
 
-* **order:** GrandTotal and GrandTotalWithOutVat no longer deduct giftcards. Use ChargedAmount for the remaining payment amount. Preserve frozen checkout snapshots and account for legacy JSON totals during deployment.
+* **order:** `GrandTotal` and `GrandTotalWithOutVat` now retain the discounted order value including shipping and payment fees before gift-card payment. Use `ChargedAmount` for the remaining amount payable. Default payment requests and SQL `TotalAmount` retain their existing payable semantics. Historical JSON can contain the previous grand-total values; preserve frozen payment snapshots and deploy consistently across instances.
 
 ### Bug Fixes
 
@@ -1343,12 +1261,21 @@
 * **database:** repair order indexes and optimize customer history ([#985](https://github.com/Vettvangur/Ekom/issues/985)) ([7b86ae2](https://github.com/Vettvangur/Ekom/commit/7b86ae2ee868cb5203f9553c1f8b2a3b0ab54186))
 * **order:** avoid redundant snapshot JSON parsing ([#987](https://github.com/Vettvangur/Ekom/issues/987)) ([cba2cad](https://github.com/Vettvangur/Ekom/commit/cba2cad610c5fec9af59aaf377d102cf20f360a9))
 
+<details>
+<summary>3 changes in detail</summary>
+
+* **order:** hydrate ordinary store, shipping, and payment snapshots from isolated parsed JSON fragments instead of stringifying and reparsing them; retain legacy string payloads and configured serializer fallbacks, without changing customer/tracking/consent deserialization, product lines, or the saved order format.
+* **database:** add upgrade/fresh-install indexes for customer order history and per-order activity logs on SQL Server/SQLite; prefilter customer history by store in SQL while preserving exact store-alias matching. Defer manager date indexes after synthetic SQLite testing showed broad-range list regressions.
+* **database:** ensure a unique index on `EkomOrders.UniqueId` for existing and new SQL Server/SQLite databases, avoid duplicate primary-key creation on SQL Server, and advance the order-index migration only after successful validation without rewriting orders or existing key layouts.
+
+</details>
+
 ## [0.2.316](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.315...Ekom-v0.2.316) (2026-10-06)
 
 
 ### Bug Fixes
 
-* **manager:** link order-line product titles ([#983](https://github.com/Vettvangur/Ekom/issues/983)) ([3c9e795](https://github.com/Vettvangur/Ekom/commit/3c9e79556bceee8bfdf03dc8abee8bf52af3682c))
+* **manager:** link order-line product titles to available safe product URLs in a new tab, retaining plain titles when no URL is available. ([#983](https://github.com/Vettvangur/Ekom/issues/983)) ([3c9e795](https://github.com/Vettvangur/Ekom/commit/3c9e79556bceee8bfdf03dc8abee8bf52af3682c))
 
 ## [0.2.315](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.314...Ekom-v0.2.315) (2026-10-06)
 
@@ -1357,12 +1284,21 @@
 
 * **checkout:** release reservations on returns and cart edits ([#981](https://github.com/Vettvangur/Ekom/issues/981)) ([62a8c0b](https://github.com/Vettvangur/Ekom/commit/62a8c0bd524888f8c551a5eb6b7994e5f2b10094))
 
+<details>
+<summary>3 changes in detail</summary>
+
+* **checkout:** allow cancel/edit retries to reserve fresh requirements without recovering historical expired holds, and track newly inserted carts so order-number assignment does not fail the stale-write guard.
+* **checkout:** return customer-safe conflict codes/messages for preparation, busy, completed, and payment-review states instead of exposing diagnostic exception text; prevent automatic payment resubmission on those responses.
+* **checkout:** release stock holds on matching payment cancel/error returns and before basket edits, retain giftcard selections for lifecycle-aware retries, track payment attempts to isolate stale returns and late successes, and audit reservation release/timeout attempts and outcomes in order activity.
+
+</details>
+
 ## [0.2.314](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.313...Ekom-v0.2.314) (2026-10-02)
 
 
 ### Bug Fixes
 
-* **manager:** add coupon and shipping provider filters ([#978](https://github.com/Vettvangur/Ekom/issues/978)) ([6d16cd6](https://github.com/Vettvangur/Ekom/commit/6d16cd6c62f1b4830ae88fe4bec917dc9f667872))
+* **manager:** add order-level coupon-code and shipping-provider filters to Umbraco 17 and 18 order searches, summary totals, and CSV exports. ([#978](https://github.com/Vettvangur/Ekom/issues/978)) ([6d16cd6](https://github.com/Vettvangur/Ekom/commit/6d16cd6c62f1b4830ae88fe4bec917dc9f667872))
 
 ## [0.2.313](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.312...Ekom-v0.2.313) (2026-10-02)
 
@@ -1371,75 +1307,84 @@
 
 * **backoffice:** clarify discount fields and show coupon codes ([#976](https://github.com/Vettvangur/Ekom/issues/976)) ([aaa02ec](https://github.com/Vettvangur/Ekom/commit/aaa02ec3a3fb0696f720a67bcd8cb77e94e49f0b))
 
+<details>
+<summary>3 changes in detail</summary>
+
+* **manager:** show the saved order-level coupon code beside the Discount total in Umbraco 17 and 18 order details, retaining the existing amount and plain label for orders without a code.
+* **backoffice:** show percentage labels on the Discount amount field in Umbraco 17 and 18 when Type is Percentage, without changing values or labels on other range fields.
+* **backoffice:** clarify order discount field descriptions on new and existing installations, preserving custom help text and saving document types only when descriptions or missing quantity fields change.
+
+</details>
+
 ## [0.2.312](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.311...Ekom-v0.2.312) (2026-10-02)
 
 
 ### Bug Fixes
 
-* **order:** handle missing request context in order operations ([#973](https://github.com/Vettvangur/Ekom/issues/973)) ([6216095](https://github.com/Vettvangur/Ekom/commit/621609541422e34a112adc05f03f1448e1de704b))
+* **order:** handle missing HTTP and Ekom request contexts when clearing customer order references and reading baskets or current-customer orders; preserve stored customer IP addresses during requestless updates. ([#973](https://github.com/Vettvangur/Ekom/issues/973)) ([6216095](https://github.com/Vettvangur/Ekom/commit/621609541422e34a112adc05f03f1448e1de704b))
 
 ## [0.2.311](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.310...Ekom-v0.2.311) (2026-10-01)
 
 
 ### Bug Fixes
 
-* **order:** safely refresh customer-specific basket prices ([#971](https://github.com/Vettvangur/Ekom/issues/971)) ([0df455b](https://github.com/Vettvangur/Ekom/commit/0df455b2bbfa5104d484e269524a6792d1110e29))
+* **order:** refresh basket prices through current catalog data and pricing events without stock validation, preserving line IDs, quantities, metadata, and linked-line settings; stage changes before saving to avoid partial basket rebuilds. ([#971](https://github.com/Vettvangur/Ekom/issues/971)) ([0df455b](https://github.com/Vettvangur/Ekom/commit/0df455b2bbfa5104d484e269524a6792d1110e29))
 
 ## [0.2.310](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.309...Ekom-v0.2.310) (2026-10-01)
 
 
 ### Bug Fixes
 
-* **checkout:** persist payment success before order completion ([#969](https://github.com/Vettvangur/Ekom/issues/969)) ([2f1c299](https://github.com/Vettvangur/Ekom/commit/2f1c2990e347efb492bb27f215d93e55dd33876c))
+* **checkout:** persist payment-success activity entries directly before order completion and emit Information logs with amount, currency, provider, order number, and Ekom order ID; include offline payment acceptance and continue completion if activity logging fails. ([#969](https://github.com/Vettvangur/Ekom/issues/969)) ([2f1c299](https://github.com/Vettvangur/Ekom/commit/2f1c2990e347efb492bb27f215d93e55dd33876c))
 
 ## [0.2.309](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.308...Ekom-v0.2.309) (2026-10-01)
 
 
 ### Bug Fixes
 
-* **imports:** save staging variants without per-child lookups ([#967](https://github.com/Vettvangur/Ekom/issues/967)) ([ede9e3b](https://github.com/Vettvangur/Ekom/commit/ede9e3b746842a48c5711d399fd22b064a487878))
+* **imports:** save products, variant groups, and variants without publishing when the owning product is directly under the configured processing or recycle category. ([#967](https://github.com/Vettvangur/Ekom/issues/967)) ([ede9e3b](https://github.com/Vettvangur/Ekom/commit/ede9e3b746842a48c5711d399fd22b064a487878))
 
 ## [0.2.308](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.307...Ekom-v0.2.308) (2026-10-01)
 
 
 ### Features
 
-* **coupons:** add cancellable event before order coupon checks ([#965](https://github.com/Vettvangur/Ekom/issues/965)) ([09019d0](https://github.com/Vettvangur/Ekom/commit/09019d038a64dbc6c8e9c7ee50a964a4df9d08c8))
+* **coupons:** add a cancellable async event before whole-order coupon checks, with custom rejection reasons exposed through the coupon API. ([#965](https://github.com/Vettvangur/Ekom/issues/965)) ([09019d0](https://github.com/Vettvangur/Ekom/commit/09019d038a64dbc6c8e9c7ee50a964a4df9d08c8))
 
 ## [0.2.307](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.306...Ekom-v0.2.307) (2026-09-30)
 
 
 ### Bug Fixes
 
-* **checkout:** retain and validate shipping selections before payment ([#963](https://github.com/Vettvangur/Ekom/issues/963)) ([271d8b6](https://github.com/Vettvangur/Ekom/commit/271d8b63124dd1efe7d3792dfbd8c78080165840))
+* **checkout:** retain shipping selections when cart changes invalidate their constraints, reject them before payment with provider-specific errors, and track removed unavailable providers until shipping is explicitly reselected or cleared. Orders intentionally without shipping remain supported. ([#963](https://github.com/Vettvangur/Ekom/issues/963)) ([271d8b6](https://github.com/Vettvangur/Ekom/commit/271d8b63124dd1efe7d3792dfbd8c78080165840))
 
 ## [0.2.306](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.305...Ekom-v0.2.306) (2026-09-30)
 
 
 ### Bug Fixes
 
-* **discounts:** continue global evaluation past coupon discounts ([#961](https://github.com/Vettvangur/Ekom/issues/961)) ([46bd06e](https://github.com/Vettvangur/Ekom/commit/46bd06e88f499de413195969298d1ee7bc0ebefd))
+* **discounts:** skip coupon-backed global discounts without preventing other eligible global discounts from applying to the order's store. ([#961](https://github.com/Vettvangur/Ekom/issues/961)) ([46bd06e](https://github.com/Vettvangur/Ekom/commit/46bd06e88f499de413195969298d1ee7bc0ebefd))
 
 ## [0.2.305](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.304...Ekom-v0.2.305) (2026-09-30)
 
 
 ### Bug Fixes
 
-* **checkout:** include order context in payment failure logs ([#959](https://github.com/Vettvangur/Ekom/issues/959)) ([76f24ea](https://github.com/Vettvangur/Ekom/commit/76f24ea3b5ab1c0c35d3a5ddf64053b415935681))
+* **checkout:** include the exception message, order number, and unique ID in API and MVC payment failure logs while preserving the exception details. ([#959](https://github.com/Vettvangur/Ekom/issues/959)) ([76f24ea](https://github.com/Vettvangur/Ekom/commit/76f24ea3b5ab1c0c35d3a5ddf64053b415935681))
 
 ## [0.2.304](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.303...Ekom-v0.2.304) (2026-09-29)
 
 
 ### Features
 
-* **manager:** edit shipping provider custom data on orders ([#957](https://github.com/Vettvangur/Ekom/issues/957)) ([67d58af](https://github.com/Vettvangur/Ekom/commit/67d58afecb0f0278586326687068417c99a23c5d))
+* **manager:** edit and add shipping provider custom data on orders, retain it when changing providers, and show provider node names in the picker. ([#957](https://github.com/Vettvangur/Ekom/issues/957)) ([67d58af](https://github.com/Vettvangur/Ekom/commit/67d58afecb0f0278586326687068417c99a23c5d))
 
 ## [0.2.303](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.302...Ekom-v0.2.303) (2026-09-29)
 
 
 ### Bug Fixes
 
-* **backoffice:** filter provider stores and load U10 range editor ([#955](https://github.com/Vettvangur/Ekom/issues/955)) ([abafa97](https://github.com/Vettvangur/Ekom/commit/abafa97643539b937924d229bb3b42b8593ba705))
+* **backoffice:** load the U10 range editor and filter discount/provider store selectors by the item and its matching parent folders, without hiding disabled product stores. ([#955](https://github.com/Vettvangur/Ekom/issues/955)) ([abafa97](https://github.com/Vettvangur/Ekom/commit/abafa97643539b937924d229bb3b42b8593ba705))
 
 ## [0.2.302](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.301...Ekom-v0.2.302) (2026-09-29)
 
@@ -1448,19 +1393,27 @@
 
 * **manager:** manage order shipping providers and log removals ([#953](https://github.com/Vettvangur/Ekom/issues/953)) ([0650cbe](https://github.com/Vettvangur/Ekom/commit/0650cbe53a5cd33e779706a6b6f3f895a816bc87))
 
+<details>
+<summary>2 changes in detail</summary>
+
+* **order:** record an informational activity entry after provider validation removes a shipping provider from a saved order.
+* **manager:** allow adding or replacing an order's shipping provider from providers configured for its store, with the normal order total recalculation.
+
+</details>
+
 ## [0.2.301](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.300...Ekom-v0.2.301) (2026-09-29)
 
 
 ### Features
 
-* **manager:** show gift cards and dismiss order backdrop ([#951](https://github.com/Vettvangur/Ekom/issues/951)) ([1443362](https://github.com/Vettvangur/Ekom/commit/1443362bf2147690501924ce84950b19e51b0675))
+* **manager:** show gift card codes, values, and statuses in order details across supported Umbraco versions; close the modern order view by clicking its backdrop. ([#951](https://github.com/Vettvangur/Ekom/issues/951)) ([1443362](https://github.com/Vettvangur/Ekom/commit/1443362bf2147690501924ce84950b19e51b0675))
 
 ## [0.2.300](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.299...Ekom-v0.2.300) (2026-09-29)
 
 
 ### Bug Fixes
 
-* **order:** validate providers only on incomplete orders ([#949](https://github.com/Vettvangur/Ekom/issues/949)) ([647495f](https://github.com/Vettvangur/Ekom/commit/647495f9ed872782c76850de3c7fc19dc9a99594))
+* **order:** preserve selected shipping and payment providers when updating orders that are no longer incomplete. ([#949](https://github.com/Vettvangur/Ekom/issues/949)) ([647495f](https://github.com/Vettvangur/Ekom/commit/647495f9ed872782c76850de3c7fc19dc9a99594))
 
 ## [0.2.299](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.298...Ekom-v0.2.299) (2026-09-25)
 
@@ -1593,7 +1546,7 @@
 
 ### Features
 
-* **imports:** preserve editor-managed product categories ([#907](https://github.com/Vettvangur/Ekom/issues/907)) ([23a73a1](https://github.com/Vettvangur/Ekom/commit/23a73a10fdad3fce3dbdab6f98ee140bab780d1b))
+* **imports:** add per-product primary-category preservation for editor-managed product placement. ([#907](https://github.com/Vettvangur/Ekom/issues/907)) ([23a73a1](https://github.com/Vettvangur/Ekom/commit/23a73a10fdad3fce3dbdab6f98ee140bab780d1b))
 
 ## [0.2.280](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.279...Ekom-v0.2.280) (2026-09-18)
 
@@ -1607,21 +1560,21 @@
 
 ### Features
 
-* **discounts:** allow products to disable discounts ([#891](https://github.com/Vettvangur/Ekom/issues/891)) ([1b36d12](https://github.com/Vettvangur/Ekom/commit/1b36d12c9647fa170b43e995008bd38e3e3afabd))
+* **discounts:** add a global product setting that disables product, coupon, and order discounts for the product and its variants, excluding protected lines from quantity and minimum-spend qualification. ([#891](https://github.com/Vettvangur/Ekom/issues/891)) ([1b36d12](https://github.com/Vettvangur/Ekom/commit/1b36d12c9647fa170b43e995008bd38e3e3afabd))
 
 ## [0.2.278](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.277...Ekom-v0.2.278) (2026-09-15)
 
 
 ### Features
 
-* **tracking:** capture Mailchimp attribution ([#885](https://github.com/Vettvangur/Ekom/issues/885)) ([ee6a9a4](https://github.com/Vettvangur/Ekom/commit/ee6a9a49c91ae7e4b232f0cc82ddfe81340bb925))
+* **tracking:** capture consent-aware, first-touch Mailchimp campaign attribution and persist it with orders. ([#885](https://github.com/Vettvangur/Ekom/issues/885)) ([ee6a9a4](https://github.com/Vettvangur/Ekom/commit/ee6a9a49c91ae7e4b232f0cc82ddfe81340bb925))
 
 ## [0.2.277](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.276...Ekom-v0.2.277) (2026-09-15)
 
 
 ### Features
 
-* **discounts:** add quantity-based order discounts ([#880](https://github.com/Vettvangur/Ekom/issues/880)) ([5b4dfae](https://github.com/Vettvangur/Ekom/commit/5b4dfae8c5ee7b607f87f0ed73c78b69c973c768))
+* **discounts:** add threshold and repeating quantity-based order discounts with whole-unit, cheapest-first reward allocation. ([#880](https://github.com/Vettvangur/Ekom/issues/880)) ([5b4dfae](https://github.com/Vettvangur/Ekom/commit/5b4dfae8c5ee7b607f87f0ed73c78b69c973c768))
 
 ## [0.2.276](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.275...Ekom-v0.2.276) (2026-09-14)
 
@@ -1637,12 +1590,26 @@
 
 * **reservations:** replace Hangfire with native SQL reservations ([#858](https://github.com/Vettvangur/Ekom/issues/858)) ([5e5e095](https://github.com/Vettvangur/Ekom/commit/5e5e09545a7349cf9067a3e3588ab856972488bf))
 
+<details>
+<summary>8 changes in detail</summary>
+
+* **checkout:** validate uncovered line discount availability with existing/recovered holds even when automatic reservation creation is disabled, including final prepayment checks; enforce configured product/variant stock buffers in legacy reservation wrappers.
+* **checkout:** add injectable `ICheckoutStockPolicy` for shared preparation/completion eligibility, with documented wholesale-only backorder integration.
+* **checkout:** support no-base legacy line overrides that immediately attach `ReserveStockAsync` holds, using SQL-validated scope-bound association, compensation of newly persisted holds, and retry preservation of prior associations.
+* **checkout:** verify directly saved and recovered holds before payment even when automatic reservations are disabled; recover completion holds with inventory validation disabled and block completion during active preparation.
+* **checkout:** coordinate preparation ownership and protected reservation IDs in SQL across nodes; preserve ownership on uncertain persistence and log reservation-save post-commit notification failures without compensating committed holds.
+* **stock:** replace Hangfire reservations with durable SQL Server/SQLite reservations and an automatically registered expiry worker; retain compatibility APIs and JSON, add neutral order reservation APIs and creation idempotency. Default checkout remains non-reserving.
+* **checkout:** add opt-in `Reservations.Enabled` checkout holds, nested numeric `Reservations.Timeout` with legacy fallback, preparation compensation and retry reuse. Verify reservation ownership/stock coverage and atomically consume holds, deduct uncovered inventory/line discounts, and record a durable stock-completion receipt to prevent repeated deductions.
+* **stock:** perform increments using conditional SQL arithmetic and publish cache/events after commit to avoid cache-based lost updates and mutation retries after notification failures.
+
+</details>
+
 ## [0.2.274](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.273...Ekom-v0.2.274) (2026-09-11)
 
 
 ### Bug Fixes
 
-* **backoffice:** filter editor stores by category disable state ([#859](https://github.com/Vettvangur/Ekom/issues/859)) ([61b1f34](https://github.com/Vettvangur/Ekom/commit/61b1f340858bec22ea9de7b0166fddff1d02fcb6))
+* **backoffice:** keep stores available when products are disabled so their values can still be edited; store selectors, node languages, warehouse editors, and the variant manager now respect only category disable settings on the current node and its ancestors. ([#859](https://github.com/Vettvangur/Ekom/issues/859)) ([61b1f34](https://github.com/Vettvangur/Ekom/commit/61b1f340858bec22ea9de7b0166fddff1d02fcb6))
 
 ## [0.2.273](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.272...Ekom-v0.2.273) (2026-09-11)
 
@@ -1663,14 +1630,14 @@
 
 ### Bug Fixes
 
-* **discounts:** handle missing ordered constraints ([#846](https://github.com/Vettvangur/Ekom/issues/846)) ([0324407](https://github.com/Vettvangur/Ekom/commit/03244071cd030b54ff8fa0a47beffe6303710d19))
+* **discounts:** treat missing constraints on legacy and custom discounts as unrestricted when creating ordered discounts. ([#846](https://github.com/Vettvangur/Ekom/issues/846)) ([0324407](https://github.com/Vettvangur/Ekom/commit/03244071cd030b54ff8fa0a47beffe6303710d19))
 
 ## [0.2.270](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.269...Ekom-v0.2.270) (2026-09-08)
 
 
 ### Features
 
-* **warehouse:** optimize stock cache and mutations ([#844](https://github.com/Vettvangur/Ekom/issues/844)) ([f4fc786](https://github.com/Vettvangur/Ekom/commit/f4fc78621c04714a24260e19cdc72aac15d55c98))
+* **warehouse:** add cache-only balance reads, changed-only writes, explicit clearing, partial-success bulk updates, and SKU-level warehouse results. ([#844](https://github.com/Vettvangur/Ekom/issues/844)) ([f4fc786](https://github.com/Vettvangur/Ekom/commit/f4fc78621c04714a24260e19cdc72aac15d55c98))
 
 ## [0.2.269](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.268...Ekom-v0.2.269) (2026-09-08)
 
@@ -1691,7 +1658,7 @@
 
 ### Features
 
-* **discounts:** add native product discount prices ([#836](https://github.com/Vettvangur/Ekom/issues/836)) ([2fdbc46](https://github.com/Vettvangur/Ekom/commit/2fdbc462fcd2948bb87f580c443bba1b410ec141))
+* **discounts:** add native product and variant `ekmDiscountPrice` support using the Ekom Price datatype, competing with content and event-added discounts while preserving original prices. ([#836](https://github.com/Vettvangur/Ekom/issues/836)) ([2fdbc46](https://github.com/Vettvangur/Ekom/commit/2fdbc462fcd2948bb87f580c443bba1b410ec141))
 
 ## [0.2.266](https://github.com/Vettvangur/Ekom/compare/Ekom-v0.2.265...Ekom-v0.2.266) (2026-09-07)
 
