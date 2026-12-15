@@ -253,6 +253,7 @@ OrderEvents.FulfillmentStatusChangedAsync += async (sender, e, ct) =>
 - `UpdateOrderStatus` starts as `false` for an order with the legacy status `OfflinePayment`, and `true` otherwise.
 - `Payment` is the payment the order was paid with: provider, transaction ID, amounts and the provider's own details. It is `null` when no payment is recorded, for example when `CompleteOrderAsync` is called directly.
 - An exception from a `ProcessingAsync`, `PaymentOrderItemsPreparingAsync` or `PayAsync` handler stops the checkout step it runs in.
+- For each failed completion handler, the order activity log shows the handler name, when it ran and the exception type. The application log contains the full exception. Integrations can add a separate activity alert with a safe explanation for staff.
 - An exception from a `CompletingCheckout` or `CompletingCheckoutAsync` handler does not stop completion. The customer has already paid, so Ekom logs the error, runs the other handlers, completes the order and opens an [order review](../guides/order-reviews.md) with the code `completion-handler-failed`. An `OperationCanceledException` still stops completion.
 - The order can still fail to complete after `CompletingCheckoutAsync`. Do not send the order to another system from it.
 
