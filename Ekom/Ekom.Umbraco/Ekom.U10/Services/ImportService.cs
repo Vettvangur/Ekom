@@ -2455,7 +2455,7 @@ WHERE n.trashed = 0
                 && x.GetValue<string>(Configuration.ImportAliasIdentifier) == identifier);
     }
 
-    private List<IContent> GetAllEkomNodes(int pageSize = 2_000)
+    private List<IContent> GetAllEkomNodes(int pageSize = 500)
     {
         ArgumentNullException.ThrowIfNull(umbracoRootContent);
 

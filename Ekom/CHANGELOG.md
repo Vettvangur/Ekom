@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **import:** load catalog descendants in pages of 500 instead of 2,000 to reduce the risk of SQL timeouts during large imports.
+
 * **manager:** keep focus, cursor position and selected text in the order search field while results refresh in Umbraco 17, 18 and 19.
 
 * **manager:** keep the order list at its scroll position while the order details drawer opens and closes.
