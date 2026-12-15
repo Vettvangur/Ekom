@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.2](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.1...Ekom-v1.5.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **umbraco:** resolve localized link and media pickers on Umbraco 17–19 ([#1360](https://github.com/Vettvangur/Ekom/issues/1360)) ([5b657e1](https://github.com/Vettvangur/Ekom/commit/5b657e15ff91a640fe866b96a5e29db68cf41f71))
+
 ## [1.5.1](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.0...Ekom-v1.5.1) (2026-12-15)
 
 
