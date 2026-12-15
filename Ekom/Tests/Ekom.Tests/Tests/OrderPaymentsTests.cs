@@ -185,6 +185,87 @@ public sealed class OrderPaymentsTests
         Assert.Equal(new[] { "Pending->Paid", "Paid->Voided" }, raised);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ManagerCanCorrectAReleasedDraftInEitherOrderWithoutCapturing(bool paymentFirst)
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(migrated: false, legacyStatus: "Incomplete");
+        var attemptId = Guid.NewGuid();
+        using var db = fixture.Factory.GetDatabase();
+        db.Insert(new CheckoutPaymentOperationData { OrderId = orderId, ActiveAttemptId = attemptId });
+        db.Insert(new CheckoutPaymentAttemptData { OrderId = orderId, AttemptId = attemptId, State = CheckoutPaymentAttemptState.Released });
+
+        var first = await fixture.States.ChangeAsync(orderId, new(0, paymentFirst ? "PaymentPaid" : "Open"));
+        Assert.Equal(paymentFirst ? OrderStatus.Draft : OrderStatus.Open, first.OrderStatus);
+        Assert.Equal(paymentFirst ? PaymentStatus.Paid : PaymentStatus.NotStarted, first.PaymentStatus);
+        var result = await fixture.States.ChangeAsync(orderId, new(first.Revision, paymentFirst ? "Open" : "PaymentPaid"));
+
+        Assert.Equal(OrderStatus.Open, result.OrderStatus);
+        Assert.Equal(PaymentStatus.Paid, result.PaymentStatus);
+        Assert.Equal(FulfillmentStatus.Unfulfilled, result.FulfillmentStatus);
+        Assert.Equal("ReadyForDispatch", result.LegacyStatus);
+        var saved = await db.OrderData.SingleAsync();
+        Assert.Null(saved.PaidDate);
+        Assert.Equal(100m, saved.TotalAmount);
+        Assert.Equal("{}", saved.OrderInfo);
+        Assert.Equal(CheckoutPaymentAttemptState.Released, (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
+        Assert.Equal(PaymentTransactionType.Manual, (await db.OrderPaymentTransactions.SingleAsync()).Type);
+        Assert.Equal(2, await db.OrderActivityLog.CountAsync(x => x.Key == orderId && x.UserName == "anna"));
+    }
+
+    [Fact]
+    public async Task ManagerCanCorrectEachStatusWithoutReopening()
+    {
+        using var fixture = new Fixture();
+        var id = fixture.AddOpenOrder();
+        var closed = await fixture.States.ChangeAsync(id, new(1, "Close"));
+        Assert.Equal(OrderStatus.Closed, closed.OrderStatus);
+        Assert.Equal(PaymentStatus.Pending, closed.PaymentStatus);
+        Assert.Equal(FulfillmentStatus.Unfulfilled, closed.FulfillmentStatus);
+        var packed = await fixture.States.ChangeAsync(id, new(closed.Revision, "Packed"));
+        Assert.Equal(OrderStatus.Closed, packed.OrderStatus);
+        var cancelled = await fixture.States.ChangeAsync(id, new(packed.Revision, "Cancel"));
+        var revision = cancelled.Revision;
+        foreach (var value in Enum.GetValues<PaymentStatus>())
+        {
+            var changed = await fixture.States.ChangeAsync(id, new(revision, $"Payment{value}"));
+            Assert.Equal(OrderStatus.Cancelled, changed.OrderStatus);
+            Assert.Equal(value, changed.PaymentStatus);
+            Assert.Equal(FulfillmentStatus.Packed, changed.FulfillmentStatus);
+            revision = changed.Revision;
+        }
+        var draft = await fixture.States.ChangeAsync(id, new(revision, "Draft"));
+        Assert.Equal(OrderStatus.Draft, draft.OrderStatus);
+        Assert.Equal("WaitingForPayment", draft.LegacyStatus);
+        Assert.Equal(PaymentStatus.NotStarted, draft.PaymentStatus);
+        Assert.Equal(FulfillmentStatus.Packed, draft.FulfillmentStatus);
+        var picked = await fixture.States.ChangeAsync(id, new(draft.Revision, "Picked"));
+        Assert.Equal(OrderStatus.Draft, picked.OrderStatus);
+        var view = await fixture.Payments.GetForOrderAsync(id);
+        Assert.Empty(view.Attempts);
+        Assert.Equal(Enum.GetValues<PaymentStatus>().Length, view.ManualChanges.Count);
+        await Assert.ThrowsAsync<EkomHttpException>(() => fixture.States.ChangeAsync(id, new(picked.Revision, "Payment999")));
+        await Assert.ThrowsAsync<EkomHttpException>(() => fixture.States.ChangeAsSystemAsync(id, new("PaymentPaid", "Job")));
+    }
+
+    [Theory]
+    [InlineData("PaymentPaid")]
+    [InlineData("Packed")]
+    [InlineData("Close")]
+    public async Task ManualChangesRefuseActiveCheckoutPreparation(string action)
+    {
+        using var fixture = new Fixture();
+        var id = fixture.AddOpenOrder(legacyStatus: "WaitingForPayment");
+        using var db = fixture.Factory.GetDatabase();
+        db.Insert(new CheckoutPreparationData { OrderId = id, Owner = "busy" });
+        var error = await Assert.ThrowsAnyAsync<EkomHttpException>(() => fixture.States.ChangeAsync(id, new(1, action)));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, error.StatusCode);
+        Assert.Equal(1, (await db.OrderData.SingleAsync()).StatusRevision);
+        Assert.Empty(await db.OrderPaymentTransactions.ToListAsync());
+    }
+
     [Fact]
     public async Task ManagerPaymentChangeIsStoredAsManualRowAndSurvivesLateFailure()
     {

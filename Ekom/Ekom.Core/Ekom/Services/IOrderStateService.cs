@@ -27,7 +27,7 @@ public interface IOrderStateService
     /// <summary>
     /// Changes an order's status from code that has no backoffice user. No manager or store access is checked,
     /// so call it only from trusted server code, never with an action or order id taken from a storefront request.
-    /// Every other rule of <see cref="ChangeAsync"/> applies.
+    /// System changes enforce checkout transitions and automatic closing. Manager-only corrections are unavailable.
     /// </summary>
     Task<OrderStatusSnapshot> ChangeAsSystemAsync(Guid orderId, OrderSystemStateChange change, CancellationToken ct = default);
     Task<OrderStateMigrationPage> PreviewAsync(int afterReferenceId = 0, CancellationToken ct = default);

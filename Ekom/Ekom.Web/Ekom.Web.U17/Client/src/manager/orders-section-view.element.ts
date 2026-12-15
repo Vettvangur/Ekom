@@ -20,6 +20,7 @@ import {
   OrderShipmentEvent,
   OrderShipmentsView,
   OrderSearchResult,
+  type OrderStatusSnapshot,
   ShippingProviderItem,
   decodeHtml,
   escapeStoredHtml,
@@ -43,6 +44,25 @@ import {
   type OrderReview,
   printOrderDocument,
 } from './manager-shared';
+
+const paymentStatuses = ['NotStarted', 'Pending', 'Authorized', 'Paid', 'PartiallyPaid', 'Failed', 'PartiallyRefunded', 'Refunded', 'Voided'];
+const fulfillmentStatuses = ['Unfulfilled', 'Picking', 'Picked', 'Packed', 'PartiallyFulfilled', 'Fulfilled'];
+
+function statusWarning(state?: OrderStatusSnapshot): string {
+  if (!state || state.requiresReview) return '';
+  const { orderStatus, paymentStatus, fulfillmentStatus } = state;
+  if (orderStatus === 'Closed' && (paymentStatus !== 'Paid' || fulfillmentStatus !== 'Fulfilled'))
+    return 'This order is closed. Check the payment and fulfillment details.';
+  if (orderStatus === 'Cancelled' && paymentStatus === 'Paid')
+    return 'This cancelled order is still marked paid. Check whether a refund is needed.';
+  if (orderStatus === 'Draft' && paymentStatus === 'Paid')
+    return 'This paid draft still needs review. Check the payment and reservations before opening it.';
+  if (fulfillmentStatus === 'Fulfilled' && paymentStatus !== 'Paid')
+    return 'This order is fulfilled without a paid status. Check the payment details.';
+  if (orderStatus === 'Open' && paymentStatus === 'NotStarted')
+    return 'Payment has not started for this open order. Check the payment before processing it.';
+  return '';
+}
 
 type EditorFieldDefinition = {
   key: string;
@@ -623,7 +643,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
         <div class="ekmOverlay__panel ekom-filter-panel" role="dialog" aria-modal="true" aria-label="Filter orders">
           <div class="ekmOverlay__header"><div><h2>Filter orders</h2><p>Status filters also apply to Analytics and Customers</p></div><button class="btn-reset" type="button" data-action="close-overlay" aria-label="Close filters">&times;</button></div>
           <div class="ekmOverlay__content">
-            <h3>Status</h3><div class="ekom-status-filter-grid">${[['Order', ['Draft', 'Open', 'Closed', 'Cancelled']], ['Payment', ['NotStarted', 'Pending', 'Authorized', 'Paid', 'PartiallyPaid', 'Failed', 'Voided']], ['Fulfillment', ['Unfulfilled', 'Picking', 'Picked', 'Packed', 'PartiallyFulfilled', 'Fulfilled']]].map(([label, values], index) => `<label class="control-group">${label}<select data-status-dimension="${index}">${renderStatusFilterOptions(index, values as string[], filters.orderStatus.startsWith('states:') ? filters.orderStatus.slice(7).split(';')[index] || '' : '')}</select></label>`).join('')}</div>
+            <h3>Status</h3><div class="ekom-status-filter-grid">${[['Order', ['Draft', 'Open', 'Closed', 'Cancelled']], ['Payment', paymentStatuses], ['Fulfillment', fulfillmentStatuses]].map(([label, values], index) => `<label class="control-group">${label}<select data-status-dimension="${index}">${renderStatusFilterOptions(index, values as string[], filters.orderStatus.startsWith('states:') ? filters.orderStatus.slice(7).split(';')[index] || '' : '')}</select></label>`).join('')}</div>
             <h3>Payment &amp; shipping</h3><div class="ekom-filter-fields">
             <label class="control-group">Payment provider
               <select data-filter-field="paymentProvider" ${this.filterProvidersLoading ? 'disabled' : ''}>
@@ -657,9 +677,9 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
 
   private renderPaymentMenu(order: OrderListItem | OrderInfo, detail = false): string {
     const state = order.status;
-    if (!this.config || this.configError || !state || state.requiresReview || state.orderStatus !== 'Open') return renderStatusBadge(state?.paymentStatus);
-    const values = ['Pending', 'Authorized', 'Paid', 'PartiallyPaid', 'Failed', 'Voided'];
-    return `<details class="ekom-row-fulfillment ekom-payment-menu" name="ekom-row-fulfillment"><summary aria-label="Set payment for order ${escapeHtml(order.referenceId)}">${renderStatusBadge(state.paymentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set payment</h4>${values.map(value => `<button type="button" data-action="set-payment" data-detail="${detail}" data-order-id="${escapeHtml(order.uniqueId)}" data-value="${value}" aria-pressed="${state.paymentStatus === value}" ${this.stateSaving ? 'disabled' : ''}>${this.renderStateDot(value)}${value.replace(/([a-z])([A-Z])/g, '$1 $2')}<span class="ekom-status-check">${state.paymentStatus === value ? '✓' : ''}</span></button>`).join('')}<p class="ekom-payment-note">Updates the recorded status immediately. Does not move money through the payment provider.</p>${detail ? this.renderStatusEventsToggle() : `<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? true ? 'checked' : ''}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label>`}</div></details>`;
+    if (!this.config || this.configError || !state || state.requiresReview) return renderStatusBadge(state?.paymentStatus);
+    const disabled = this.stateSaving || (detail && this.statusEditBlocked());
+    return `<details class="ekom-row-fulfillment ekom-payment-menu" name="ekom-row-fulfillment"><summary aria-label="Set payment for order ${escapeHtml(order.referenceId)}">${renderStatusBadge(state.paymentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set payment</h4>${paymentStatuses.map(value => `<button type="button" data-action="set-payment" data-detail="${detail}" data-order-id="${escapeHtml(order.uniqueId)}" data-value="${value}" aria-pressed="${state.paymentStatus === value}" ${disabled ? 'disabled' : ''}>${this.renderStateDot(value)}${value.replace(/([a-z])([A-Z])/g, '$1 $2')}<span class="ekom-status-check">${state.paymentStatus === value ? '✓' : ''}</span></button>`).join('')}<p class="ekom-payment-note">Updates the recorded status immediately. Does not move money through the payment provider.</p>${detail ? this.renderStatusEventsToggle() : `<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? true ? 'checked' : ''}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label>`}</div></details>`;
   }
 
   private async changePayment(button: HTMLButtonElement): Promise<void> {
@@ -667,7 +687,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     const order = detail ? this.selectedOrder : this.result.orders.find(item => item.uniqueId === button.dataset.orderId);
     const value = button.dataset.value || '';
     if (button.disabled || this.stateSaving || !this.config || this.configError || !order?.status || order.status.requiresReview ||
-        order.status.orderStatus !== 'Open' || !['Pending', 'Authorized', 'Paid', 'PartiallyPaid', 'Failed', 'Voided'].includes(value)) return;
+        !paymentStatuses.includes(value)) return;
     const menu = button.closest('details');
     if (order.status.paymentStatus === value) { menu?.removeAttribute('open'); return; }
     if (detail) {
@@ -679,8 +699,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     this.stateSaving = true;
     menu?.querySelectorAll<HTMLButtonElement>('button').forEach(item => { item.disabled = true; });
     try {
-      await this.api.changeOrderStates(order.uniqueId, order.status.revision, `Payment${value}`, notify);
-      this.showSuccess('Payment status updated.');
+      const updated = await this.api.changeOrderStates(order.uniqueId, order.status.revision, `Payment${value}`, notify);
+      this.showStatusResult(updated, 'Payment status updated.');
     } catch (error) {
       this.showError(getErrorMessage(error, 'Error updating payment status.'));
     } finally {
@@ -692,23 +712,23 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
 
   private renderRowFulfillment(order: OrderListItem): string {
     const state = order.status;
-    if (!this.config || this.configError || !state || state.requiresReview || state.orderStatus !== 'Open') return renderStatusBadge(state?.fulfillmentStatus);
-    return `<details class="ekom-row-fulfillment" name="ekom-row-fulfillment"><summary aria-label="Set fulfillment for order ${escapeHtml(order.referenceId)}">${renderStatusBadge(state.fulfillmentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set fulfillment</h4>${['Unfulfilled', 'Picking', 'Picked', 'Packed', 'Fulfilled', 'PartiallyFulfilled'].map(value => `<button type="button" data-action="set-row-fulfillment" data-order-id="${escapeHtml(order.uniqueId)}" data-value="${value}" aria-pressed="${state.fulfillmentStatus === value}" ${this.stateSaving ? 'disabled' : ''}>${this.renderStateDot(value)}${value.replace(/([a-z])([A-Z])/g, '$1 $2')}<span class="ekom-status-check">${state.fulfillmentStatus === value ? '✓' : ''}</span></button>`).join('')}<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? true ? 'checked' : ''}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label></div></details>`;
+    if (!this.config || this.configError || !state || state.requiresReview) return renderStatusBadge(state?.fulfillmentStatus);
+    return `<details class="ekom-row-fulfillment" name="ekom-row-fulfillment"><summary aria-label="Set fulfillment for order ${escapeHtml(order.referenceId)}">${renderStatusBadge(state.fulfillmentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set fulfillment</h4>${fulfillmentStatuses.map(value => `<button type="button" data-action="set-row-fulfillment" data-order-id="${escapeHtml(order.uniqueId)}" data-value="${value}" aria-pressed="${state.fulfillmentStatus === value}" ${this.stateSaving ? 'disabled' : ''}>${this.renderStateDot(value)}${value.replace(/([a-z])([A-Z])/g, '$1 $2')}<span class="ekom-status-check">${state.fulfillmentStatus === value ? '✓' : ''}</span></button>`).join('')}<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? true ? 'checked' : ''}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label></div></details>`;
   }
 
   private async changeRowFulfillment(button: HTMLButtonElement): Promise<void> {
     const order = this.result.orders.find(item => item.uniqueId === button.dataset.orderId);
     const value = button.dataset.value || '';
     if (button.disabled || this.stateSaving || !this.config || this.configError || !order?.status || order.status.requiresReview ||
-        order.status.orderStatus !== 'Open' || !['Unfulfilled', 'Picking', 'Picked', 'Packed', 'PartiallyFulfilled', 'Fulfilled'].includes(value)) return;
+        !fulfillmentStatuses.includes(value)) return;
     const menu = button.closest('details');
     if (order.status.fulfillmentStatus === value) { menu?.removeAttribute('open'); return; }
     const fireEvents = menu?.querySelector<HTMLInputElement>('[data-row-events]')?.checked ?? this.config.managerOrderStatusFireEventsByDefault ?? true;
     this.stateSaving = true;
     menu?.querySelectorAll<HTMLButtonElement>('button').forEach(item => { item.disabled = true; });
     try {
-      await this.api.changeOrderStates(order.uniqueId, order.status.revision, value === 'Fulfilled' ? 'Fulfill' : value, fireEvents);
-      this.showSuccess('Fulfillment status updated.');
+      const updated = await this.api.changeOrderStates(order.uniqueId, order.status.revision, value === 'Fulfilled' ? 'Fulfill' : value, fireEvents);
+      this.showStatusResult(updated, 'Fulfillment status updated.');
     } catch (error) {
       this.showError(getErrorMessage(error, 'Error updating fulfillment status.'));
     } finally {
@@ -753,12 +773,18 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     return `<div class="ekmOverlay ekom-order-drawer ekom-design-drawer" role="dialog" aria-modal="true" aria-label="Order details"><div class="ekmOverlay__panel ekmOrderOverlay__panel"><header class="ekom-panel-heading"><nav class="ekom-order-navigation" aria-label="Order navigation">${navigation}</nav><div class="ekom-order-heading-copy"><h2>#${escapeHtml(order.referenceId)} ${renderStatusBadge(order.status?.paymentStatus)} ${renderStatusBadge(order.status?.fulfillmentStatus)} ${renderStatusBadge(order.status?.orderStatus)}</h2><p>${escapeStoredHtml(order.customerInformation?.customer?.name)} · ${escapeHtml(formatDate(order.createDate))} · ${escapeHtml(order.storeInfo?.alias || order.storeAlias)} · <span class="ekom-heading-order-id"><span>${escapeHtml(order.uniqueId)}</span><button type="button" class="ekom-copy-order-id" data-action="copy-order-id" aria-label="Copy order ID" title="Copy order ID"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button></span></p></div>${renderDrawerClose('<button type="button" data-action="close-overlay" aria-label="Close order">×</button>')}</header><div class="ekmOverlay__content ekmOrder">${this.renderOrderDetails(order)}</div></div></div>${this.customerEditorOpen ? this.renderCustomerEditor() : ''}${this.orderLineEditorOpen ? this.renderOrderLineEditor() : ''}${this.shippingProviderEditorOpen ? this.renderShippingProviderEditor() : ''}${this.shipmentTrackingEditorOpen ? this.renderShipmentTrackingEditor() : ''}${this.activeReview ? this.renderReviewDialog() : ''}`;
   }
 
+  private statusEditBlocked(openingDraft = false): boolean {
+    const attempt = this.orderLockStatus?.attemptState;
+    return !!(this.orderLockStatus?.hasLock || this.orderLockLoading || this.orderLockError ||
+      (attempt && attempt !== 'Completed' && attempt !== 'Released' && !(openingDraft && attempt === 'CompletionPending')));
+  }
+
   private renderOrderDetails(order: OrderInfo): string {
     const customer = order.customerInformation?.customer || {};
     const shipping = order.customerInformation?.shipping || {};
     const state = order.status;
     const tabs = [{ key: 'order', label: 'Order' }, { key: 'activity', label: 'Activity log' }, { key: 'tracking', label: 'Tracking & consent' }];
-    const blocked = !this.config || !!this.configError || this.stateSaving || !state || state.requiresReview || this.orderLockStatus?.hasLock || this.orderLockLoading || this.orderLockError;
+    const blocked = !this.config || !!this.configError || this.stateSaving || !state || state.requiresReview;
     const panel = (tab: string, content: string) => `<section id="ekom-order-panel-${tab}" role="tabpanel" aria-labelledby="ekom-order-tab-${tab}" ${this.orderTab === tab ? '' : 'hidden'}>${content}</section>`;
     const orderContent = `<div class="ekom-order-columns"><main class="ekom-order-main">
       <section class="ekom-detail-card">${this.renderDesignOrderLines(order)}</section>
@@ -769,15 +795,23 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     // Every status menu saves as soon as an option is chosen, and carries the events switch for that change.
     const events = this.renderStatusEventsToggle();
     const label = (value?: string): string => escapeHtml((value || 'Needs review').replace(/([a-z])([A-Z])/g, '$1 $2'));
-    const orderCommands = state?.orderStatus === 'Closed' || state?.orderStatus === 'Cancelled' ? [['Reopen', 'Reopen order']]
-      : state?.orderStatus === 'Open' ? [['Close', 'Close order'], ['Cancel', 'Cancel order']]
-      : state?.orderStatus === 'Draft' && state.paymentStatus === 'Paid' ? [['Open', 'Open order']] : [];
-    const attempt = this.orderLockStatus?.attemptState;
-    const orderDisabled = blocked || (state?.orderStatus === 'Draft' && !!attempt && !['CompletionPending', 'Completed', 'Released'].includes(attempt));
-    const orderMenu = orderCommands.length === 0 ? renderStatusBadge(state?.orderStatus)
-      : `<details class="ekom-lifecycle-menu"><summary aria-label="Order status">${this.renderStateDot(state?.orderStatus)}${label(state?.orderStatus)} ▾</summary><div>${orderCommands.map(([action, text]) => `<button type="button" data-action="order-state-command" data-command="${action}" ${orderDisabled ? 'disabled' : ''}>${text}</button>`).join('')}${events}</div></details>`;
-    const fulfillmentDisabled = blocked || state?.orderStatus !== 'Open';
-    return `<div class="ekom-status-controls"><div class="ekom-order-control"><span>Order</span>${orderMenu}</div><div class="ekom-payment-control"><span>Payment</span>${this.renderPaymentMenu(order, true)}</div><div class="ekom-fulfillment-control"><span>Fulfillment</span><details class="ekom-lifecycle-menu ekom-fulfillment-menu"><summary aria-label="Fulfillment status" ${fulfillmentDisabled ? 'aria-disabled="true"' : ''}>${this.renderStateDot(state?.fulfillmentStatus)}<span data-fulfillment-label>${label(state?.fulfillmentStatus)}</span><span class="ekom-status-chevron">▾</span></summary><div>${['Unfulfilled', 'Picking', 'Picked', 'Packed', 'PartiallyFulfilled', 'Fulfilled'].map(value => `<button type="button" data-action="choose-fulfillment" data-value="${value}" aria-pressed="${state?.fulfillmentStatus === value}" ${fulfillmentDisabled ? 'disabled' : ''}>${this.renderStateDot(value)}${label(value)}<span class="ekom-status-check">${state?.fulfillmentStatus === value ? '✓' : ''}</span></button>`).join('')}${events}</div></details></div>${this.stateSaving ? '<span class="ekom-status-saving" role="status">Saving...</span>' : ''}</div>
+    const draft = state?.orderStatus === 'Draft';
+    const orderCommands = [
+      ['Draft', 'Draft', 'Move to draft'],
+      draft ? ['Open', 'Open', 'Open order'] : ['Open', 'Reopen', 'Reopen order'],
+      ['Closed', 'Close', 'Close order'],
+      ['Cancelled', 'Cancel', 'Cancel order'],
+    ].filter(([status]) => status !== state?.orderStatus);
+    const orderMenu = !state ? renderStatusBadge(null)
+      : `<details class="ekom-lifecycle-menu"><summary aria-label="Order status">${this.renderStateDot(state.orderStatus)}${label(state.orderStatus)} ▾</summary><div>${orderCommands.map(([, action, text]) => `<button type="button" data-action="order-state-command" data-command="${action}" ${blocked || this.statusEditBlocked(action === 'Open') ? 'disabled' : ''}>${text}</button>`).join('')}${events}</div></details>`;
+    const fulfillmentDisabled = blocked || this.statusEditBlocked();
+    const warning = this.statusEditBlocked() && !this.orderLockStatus?.hasLock && !this.orderLockLoading && !this.orderLockError
+      ? this.orderLockStatus?.attemptState === 'CompletionPending' && draft
+        ? 'Checkout completion is pending. Check the capture in Payment attempts before choosing Open order. Other status changes are paused.'
+        : 'A checkout attempt is still active. Review Payment attempts and the activity log before changing statuses.'
+      : statusWarning(state);
+    return `<div class="ekom-status-controls"><div class="ekom-order-control"><span>Order</span>${orderMenu}</div><div class="ekom-payment-control"><span>Payment</span>${this.renderPaymentMenu(order, true)}</div><div class="ekom-fulfillment-control"><span>Fulfillment</span><details class="ekom-lifecycle-menu ekom-fulfillment-menu"><summary aria-label="Fulfillment status" ${fulfillmentDisabled ? 'aria-disabled="true"' : ''}>${this.renderStateDot(state?.fulfillmentStatus)}<span data-fulfillment-label>${label(state?.fulfillmentStatus)}</span><span class="ekom-status-chevron">▾</span></summary><div>${fulfillmentStatuses.map(value => `<button type="button" data-action="choose-fulfillment" data-value="${value}" aria-pressed="${state?.fulfillmentStatus === value}" ${fulfillmentDisabled ? 'disabled' : ''}>${this.renderStateDot(value)}${label(value)}<span class="ekom-status-check">${state?.fulfillmentStatus === value ? '✓' : ''}</span></button>`).join('')}${events}</div></details></div>${this.stateSaving ? '<span class="ekom-status-saving" role="status">Saving...</span>' : ''}</div>
+      ${warning ? `<p class="status" role="status">${warning}</p>` : ''}
       ${state?.requiresReview ? '<p class="status" role="status">Historical payment or fulfillment needs review before updating this order.</p>' : ''}
       ${this.configError ? `<p class="status status--error" role="alert">${escapeHtml(this.configError)}</p>` : ''}
       <span class="ekom-sr-only">Payment: ${escapeHtml(order.chargedAmount?.currencyString)}</span>${this.renderOrderLockStatus()}${this.renderOrderActions()}${this.renderGiftcardRecovery()}${this.renderReviews()}
@@ -798,8 +832,9 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
 
   private async changeState(action: string): Promise<void> {
     const order = this.selectedOrder;
-    if (!order?.status || this.stateSaving || !this.config || this.configError) return;
-    if (action === 'Open' && !window.confirm('Open this paid draft? Confirm the payment matches this order. This ends any pending checkout completion without charging again or retrying checkout. Check stock, coupons and delivery manually.')) return;
+    if (!order?.status || order.status.requiresReview || this.stateSaving || !this.config || this.configError || this.statusEditBlocked(action === 'Open')) return;
+    if (action === 'Open' && !window.confirm('Open this draft without charging again or retrying checkout? This ends any pending checkout completion. Check the payment, stock, coupons and delivery manually.')) return;
+    if (action === 'Draft' && !window.confirm('Move this order to Draft? It will leave the regular order list. Payment, fulfillment and reservations stay unchanged.')) return;
     if (action === 'Cancel' && !window.confirm('Cancel this order? This does not refund payments or reverse fulfillment.')) return;
     this.stateSaving = true;
     this.render();
@@ -1959,6 +1994,12 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       if (select) select.value = this.getOrderStatusValue(this.selectedOrder?.orderStatus);
       this.showError(getErrorMessage(error, 'Error updating order status.'));
     }
+  }
+
+  private showStatusResult(status: OrderStatusSnapshot, message: string): void {
+    const warning = statusWarning(status);
+    if (warning) this.showNotification('warning', message, warning);
+    else this.showSuccess(message);
   }
 
   private showSuccess(message: string): void {

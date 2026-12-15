@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **manager:** change order, payment and fulfillment statuses independently on drafts and on open, closed or cancelled orders. Manual changes no longer auto-close orders. Checkout locks and payment history are preserved.
+* 
 * **backoffice:** fix HTTP 500 errors when loading image pickers with configured crops in Umbraco 19.
 
 * **checkout:** show the failing handler, completion stage and exception type in the order activity log when a checkout handler fails. Full exception details stay in the application log.

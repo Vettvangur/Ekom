@@ -44,7 +44,7 @@ The view opens on **All orders**.
 
 Above the list, **Orders**, **Order amount** and **Average** show the number of orders, their total and the average order total for the current view and filters.
 
-The list shows 20 orders per page, newest order number first. Each row shows the order number, date, customer, total, payment status and fulfillment status. On Open orders you can change the payment and fulfillment status straight from the row. See [Change order, payment and fulfillment status](#change-order-payment-and-fulfillment-status).
+The list shows 20 orders per page, newest order number first. Each row shows the order number, date, customer, total, payment status and fulfillment status. You can change payment and fulfillment directly from the row, including on drafts and cancelled orders. See [Change order, payment and fulfillment status](#change-order-payment-and-fulfillment-status).
 
 Use the arrows below the list, or the Left and Right arrow keys, to move between pages. The keys do nothing while a field or a menu has focus.
 
@@ -165,26 +165,25 @@ Click the printer button above the tabs to print the order. The printout has the
 
 ## Change order, payment and fulfillment status
 
-You can change payment and fulfillment only on **Open** orders. To correct a Closed order, reopen it first.
+You can correct each status independently on Draft, Open, Closed and Cancelled orders. A manual edit leaves the other two statuses unchanged. The Manager flags combinations worth checking, such as a cancelled order that still shows Paid.
 
-**From the list.** Click the payment or fulfillment badge on a row and choose a status. The change is saved at once.
+In the list, click the payment or fulfillment badge to choose a new value. In the order details, use any of the three menus. Each selection saves immediately, after confirmation where prompted.
 
-**From an open order.** The **Order**, **Payment** and **Fulfillment** menus at the top save as soon as you choose an option. There is no Save button.
+The **Order** menu offers the other three statuses.
 
-The **Order** menu has:
-
-- **Open order** lets you [open a paid draft](#open-a-paid-draft) after checking the payment.
-- **Close order**: only when payment is Paid and every item is fulfilled.
-- **Cancel order**: asks you to confirm. Cancelling does not refund a payment or undo fulfillment.
-- **Reopen order**, on a Closed or Cancelled order: the order becomes Open again with its payment and fulfillment unchanged, and it is not closed automatically again.
+- **Move to draft** moves the order to **Drafts** and leaves existing reservations in place.
+- **Open order** accepts a draft with its current payment and fulfillment statuses. For a payment confirmed outside Ekom, see [Open a paid draft](#open-a-paid-draft).
+- **Close order** closes the order even if payment or fulfillment is outstanding.
+- **Cancel order** leaves payments and fulfillment intact. Handle any refunds separately.
+- **Reopen order** opens a Closed or Cancelled order and disables automatic closing for that order.
 
 ### Open a paid draft
 
-If the activity log shows a successful payment followed by a failed checkout completion, review the failure before accepting the order manually.
+If the provider confirms a payment but Ekom still shows a draft, check the activity log and payment attempts first.
 
-1. Find the order under **Drafts**. Check that the status is **Draft / Paid** and compare the payment, amount, currency and items with the provider record and the original purchase.
+1. Find the order under **Drafts**. Match the payment reference, amount, currency and items to the original purchase. If the provider confirms payment and the recorded status is wrong, choose **Payment → Paid** before or after opening the draft.
 2. Check which steps already ran, including stock reservations, coupons, gift cards and delivery. If you need Ekom to retry checkout, use the [verified payment callback](../guides/checkout.md#how-a-paid-order-is-completed) before opening the draft.
-3. Choose **Order → Open order** and confirm. Ekom keeps the payment and fulfillment statuses, logs your change and closes any matching pending completion attempt. It skips checkout on later copies of the same payment callback.
+3. Choose **Order → Open order** and confirm. Ekom keeps the payment and fulfillment statuses, logs your change and closes any matching pending completion attempt. For a pending completion, Ekom checks for a matching capture. A manual Paid entry alone cannot settle a pending checkout attempt.
 4. Finish any outstanding work manually and resolve the order review when complete. For digital goods, check whether they were issued or sent before sending them again.
 
 Opening a draft does not run checkout handlers, charge the customer, adjust stock or send the order. The usual **Trigger status events** setting still applies. If checkout is busy or a separate reconciliation hold exists, the action is blocked. Do not use **Release Lock** to recover a paid order.
@@ -193,11 +192,11 @@ In an open order, the status menus are disabled while the order's payment or ful
 
 ### Set the payment status by hand
 
-The **Payment** menu offers **Pending**, **Authorized**, **Paid**, **Partially Paid**, **Failed** and **Voided**. Choosing one only changes the recorded status. It does not charge, capture, void or refund anything at the payment provider, does not change amounts, and does not set a paid date. Refunded cannot be set by hand.
+The **Payment** menu offers **Not Started**, **Pending**, **Authorized**, **Paid**, **Partially Paid**, **Failed**, **Partially Refunded**, **Refunded** and **Voided**. A selection records the status without moving money, changing amounts or setting a paid date. For example, choose **Refunded** to record a refund already made at the provider.
 
 The change is added to the order's payment history with your name. It overrides what the providers recorded before it, and a late failure from an older payment attempt does not undo it. A later capture, refund or void from a provider changes the status again.
 
-If the order is already fulfilled and you set it to **Paid**, it can close automatically, depending on the store's automatic closing setting.
+If you mark a fulfilled order **Paid**, it stays in its current order status. Choose **Close order** separately when appropriate.
 
 ### Trigger status events
 
