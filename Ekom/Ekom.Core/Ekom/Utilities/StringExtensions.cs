@@ -200,24 +200,11 @@ public static class StringExtension
         if (first == null)
             return true;
 
-        bool found;
-        if (!string.IsNullOrEmpty(alias))
-        {
-            if (!TryFindSingleProperty(values, alias, out found, out var aliasValue))
-                return false;
-
-            if (found)
-                return TryReadPlainValue(aliasValue, out result);
-        }
-
-        HttpContext? httpCtx = Configuration.Resolver?.GetService<IHttpContextAccessor>()?.HttpContext;
-        var culture = httpCtx?.Request?.HttpContext?.Features.Get<IRequestCultureFeature>()?.RequestCulture.Culture ?? CultureInfo.CurrentCulture;
-
-        if (!TryFindSingleProperty(values, culture.Name, out found, out var cultureValue))
+        if (!TrySelectPropertyValue(values, alias, out var selected))
             return false;
 
-        if (found)
-            return TryReadPlainValue(cultureValue, out result);
+        if (selected.ValueKind != System.Text.Json.JsonValueKind.Undefined)
+            return TryReadPlainValue(selected, out result);
 
         if (fallback)
         {
@@ -226,6 +213,23 @@ public static class StringExtension
         }
 
         return true;
+    }
+
+    // Share request/store selection with typed pickers without serializing nested arrays back to JSON.
+    internal static bool TrySelectPropertyValue(System.Text.Json.JsonElement values, string? alias, out System.Text.Json.JsonElement selected)
+    {
+        if (!string.IsNullOrEmpty(alias))
+        {
+            if (!TryFindSingleProperty(values, alias, out var found, out selected))
+                return false;
+
+            if (found)
+                return true;
+        }
+
+        var httpCtx = Configuration.Resolver?.GetService<IHttpContextAccessor>()?.HttpContext;
+        var culture = httpCtx?.Features.Get<IRequestCultureFeature>()?.RequestCulture.Culture ?? CultureInfo.CurrentCulture;
+        return TryFindSingleProperty(values, culture.Name, out _, out selected);
     }
 
     /// <summary>
