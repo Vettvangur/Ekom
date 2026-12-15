@@ -218,13 +218,14 @@ class CheckoutService
         }
     }
 
-    private async Task ReportHandlerFailuresAsync(Guid orderId, IReadOnlyList<Exception> failures, string eventName)
+    private async Task ReportHandlerFailuresAsync(Guid orderId, IReadOnlyList<CheckoutHandlerFailure> failures, string eventName)
     {
         if (failures.Count == 0) return;
 
         foreach (var failure in failures)
         {
-            _logger.LogError(failure, "A {Event} handler failed for order {OrderId}. The order is completed anyway.", eventName, orderId);
+            _logger.LogError(failure.Error, "A {Event} handler {Handler} failed for order {OrderId}. The order is completed anyway.",
+                eventName, failure.Handler, orderId);
         }
 
         await TryRaiseReviewAsync(
@@ -232,6 +233,24 @@ class CheckoutService
             "completion-handler-failed",
             "Code that runs on order completion failed",
             "The order was completed, but code that runs when an order completes failed. An integration, such as an export to another system, may not have received this order. See the application log.").ConfigureAwait(false);
+
+        var stage = eventName == nameof(CheckoutEvents.CompletingCheckoutAsync) ? "during" : "after";
+        foreach (var failure in failures)
+        {
+            // Exception messages may include request bodies, credentials or customer data.
+            var message = $"Handler {failure.Handler} failed {stage} order completion ({failure.Error.GetType().Name}). See the application log for details.";
+            try
+            {
+                await _orderActivityLogService.AddOrderLogAsync(orderId, message,
+                    logType: OrderActivityLogType.Alert, ct: CancellationToken.None).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // An activity log failure must not interrupt a paid checkout.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                _logger.LogWarning(ex, "Could not record checkout handler failure in the activity log for order {OrderId}", orderId);
+            }
+        }
     }
 
     /// <summary>

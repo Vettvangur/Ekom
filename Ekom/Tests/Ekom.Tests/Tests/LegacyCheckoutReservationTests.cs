@@ -364,7 +364,13 @@ public sealed class LegacyCheckoutReservationTests
 
         Assert.True(laterHandlerRan);
         f.ActivityLog.Verify(x => x.AddOrderLogAsync(f.Order.UniqueId, It.IsAny<string>(), null, OrderActivityLogType.Success, It.IsAny<CancellationToken>()), Times.Once);
-        // Staff are told, once, that an integration may have missed the order.
+        f.ActivityLog.Verify(x => x.AddOrderLogAsync(f.Order.UniqueId, It.Is<string>(message =>
+            message.Contains("failed after order completion") && message.Contains("InvalidOperationException")
+            && !message.Contains("ERP is down") && !message.Contains("export failed")),
+            null, OrderActivityLogType.Alert, CancellationToken.None), Times.Exactly(2));
+        f.ActivityLog.Verify(x => x.AddOrderLogAsync(f.Order.UniqueId, It.Is<string>(message => message.Contains("FailAsync")),
+            null, OrderActivityLogType.Alert, CancellationToken.None), Times.Once);
+        // Each handler gets an activity entry, but the order only needs one review.
         f.Reviews.Verify(x => x.RaiseAsync(f.Order.UniqueId, "checkout", "completion-handler-failed",
             It.IsAny<string>(), It.IsAny<string>(), CancellationToken.None), Times.Once);
         f.Mail.VerifyNoOtherCalls();
@@ -423,10 +429,17 @@ public sealed class LegacyCheckoutReservationTests
         Assert.False(raised);
     }
 
-    [Fact]
-    public async Task ThrowingCompletingHandlerDoesNotStopCompletion()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThrowingCompletingHandlerDoesNotStopCompletion(bool alertFails)
     {
         using var f = new Fixture(false, false);
+        if (alertFails)
+        {
+            f.ActivityLog.Setup(x => x.AddOrderLogAsync(f.Order.UniqueId, It.IsAny<string>(), null, OrderActivityLogType.Alert, CancellationToken.None))
+                .ThrowsAsync(new InvalidOperationException("Activity log unavailable"));
+        }
         var key = await f.AddLineAsync(3);
         var controller = f.Controller();
         await controller.PayAsync(new PaymentRequest(), "en-US", f.Order);
@@ -442,6 +455,9 @@ public sealed class LegacyCheckoutReservationTests
         }
 
         Assert.Equal(7, await f.StockAsync(key));
+        f.ActivityLog.Verify(x => x.AddOrderLogAsync(f.Order.UniqueId,
+            It.Is<string>(message => message.Contains("failed during order completion") && !message.Contains("rule failed")),
+            null, OrderActivityLogType.Alert, CancellationToken.None), Times.Once);
         f.Reviews.Verify(x => x.RaiseAsync(f.Order.UniqueId, "checkout", "completion-handler-failed",
             It.IsAny<string>(), It.IsAny<string>(), CancellationToken.None), Times.Once);
     }

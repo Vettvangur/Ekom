@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 
 namespace Ekom.Events;
 
+internal readonly record struct CheckoutHandlerFailure(string Handler, Exception Error);
+
 public static class CheckoutEvents
 {
     // Sync events
@@ -50,21 +52,21 @@ public static class CheckoutEvents
     /// Raises <see cref="CompletingCheckout"/> and <see cref="CompletingCheckoutAsync"/>. See <see cref="RaiseIsolatedAsync{T}"/>.
     /// Cancellation passes through: the order is not completed yet.
     /// </summary>
-    internal static Task<IReadOnlyList<Exception>> RaiseCompletingCheckoutIsolatedAsync(object sender, CompletingCheckoutEventArgs args, CancellationToken ct = default)
+    internal static Task<IReadOnlyList<CheckoutHandlerFailure>> RaiseCompletingCheckoutIsolatedAsync(object sender, CompletingCheckoutEventArgs args, CancellationToken ct = default)
         => RaiseIsolatedAsync(CompletingCheckout, CompletingCheckoutAsync, sender, args, cancellationPassesThrough: true, ct);
 
     /// <summary>
     /// Raises <see cref="CompleteCheckout"/> and <see cref="CompleteCheckoutAsync"/>. See <see cref="RaiseIsolatedAsync{T}"/>.
     /// Nothing a handler throws passes through: the order is already completed.
     /// </summary>
-    internal static Task<IReadOnlyList<Exception>> RaiseCompleteCheckoutIsolatedAsync(object sender, CompleteCheckoutEventArgs args, CancellationToken ct = default)
+    internal static Task<IReadOnlyList<CheckoutHandlerFailure>> RaiseCompleteCheckoutIsolatedAsync(object sender, CompleteCheckoutEventArgs args, CancellationToken ct = default)
         => RaiseIsolatedAsync(CompleteCheckout, CompleteCheckoutAsync, sender, args, cancellationPassesThrough: false, ct);
 
     /// <summary>
     /// Raises an event one handler at a time, so that a handler that throws stops neither the other handlers nor
     /// the completion of a paid order. Returns what the handlers threw.
     /// </summary>
-    private static async Task<IReadOnlyList<Exception>> RaiseIsolatedAsync<T>(
+    private static async Task<IReadOnlyList<CheckoutHandlerFailure>> RaiseIsolatedAsync<T>(
         EventHandler<T>? sync,
         Func<object, T, CancellationToken, Task>? async,
         object sender,
@@ -73,7 +75,7 @@ public static class CheckoutEvents
         CancellationToken ct)
         where T : EventArgs
     {
-        var failures = new List<Exception>();
+        var failures = new List<CheckoutHandlerFailure>();
 
         foreach (var handler in sync?.GetInvocationList() ?? Array.Empty<Delegate>())
         {
@@ -85,7 +87,7 @@ public static class CheckoutEvents
             catch (Exception ex) when (!cancellationPassesThrough || ex is not OperationCanceledException)
 #pragma warning restore CA1031
             {
-                failures.Add(ex);
+                failures.Add(new CheckoutHandlerFailure($"{handler.Method.DeclaringType?.Name}.{handler.Method.Name}", ex));
             }
         }
 
@@ -99,7 +101,7 @@ public static class CheckoutEvents
             catch (Exception ex) when (!cancellationPassesThrough || ex is not OperationCanceledException)
 #pragma warning restore CA1031
             {
-                failures.Add(ex);
+                failures.Add(new CheckoutHandlerFailure($"{handler.Method.DeclaringType?.Name}.{handler.Method.Name}", ex));
             }
         }
 
