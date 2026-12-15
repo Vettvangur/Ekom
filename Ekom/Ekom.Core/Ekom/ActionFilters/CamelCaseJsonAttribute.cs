@@ -1,3 +1,4 @@
+using Ekom.Utilities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.Formatters;
@@ -20,7 +21,8 @@ public sealed class CamelCaseJsonAttribute : ActionFilterAttribute
             // Create a new JsonSerializerSettings object with CamelCasePropertyNamesContractResolver
             JsonSerializerSettings serializerSettings = new JsonSerializerSettings
             {
-                ContractResolver = new CamelCasePropertyNamesContractResolver()
+                ContractResolver = new CamelCasePropertyNamesContractResolver(),
+                Converters = { new SystemTextJsonValueConverter() },
             };
 
 
