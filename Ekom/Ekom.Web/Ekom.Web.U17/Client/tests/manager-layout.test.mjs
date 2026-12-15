@@ -68,15 +68,15 @@ test('checkout recovery stays outside hidden tabs and the three design tabs reta
   assert.ok(document.querySelector('[data-action="print-order"]'));
 });
 
-test('closed and cancelled orders offer Reopen, and other orders offer Close and Cancel', () => {
+test('the order menu names all other lifecycle states', () => {
   const { element, order } = loadPrintFixture();
   const commands = orderStatus => {
     order.status = { ...status, orderStatus };
     const document = new JSDOM(element.renderOrderDetails(order)).window.document;
     return Array.from(document.querySelectorAll('.ekom-order-control [data-action="order-state-command"]'), button => `${button.dataset.command}:${button.textContent}`);
   };
-  assert.deepEqual(commands('Open'), ['Close:Close order', 'Cancel:Cancel order']);
-  assert.deepEqual(commands('Closed'), ['Reopen:Reopen order']);
-  // A cancellation made by mistake can be undone from the same menu.
-  assert.deepEqual(commands('Cancelled'), ['Reopen:Reopen order']);
+  assert.deepEqual(commands('Draft'), ['Open:Open order', 'Close:Close order', 'Cancel:Cancel order']);
+  assert.deepEqual(commands('Open'), ['Draft:Move to draft', 'Close:Close order', 'Cancel:Cancel order']);
+  assert.deepEqual(commands('Closed'), ['Draft:Move to draft', 'Reopen:Reopen order', 'Cancel:Cancel order']);
+  assert.deepEqual(commands('Cancelled'), ['Draft:Move to draft', 'Reopen:Reopen order', 'Close:Close order']);
 });

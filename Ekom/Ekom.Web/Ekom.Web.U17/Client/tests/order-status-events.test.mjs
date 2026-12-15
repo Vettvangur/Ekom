@@ -427,7 +427,7 @@ test('inline fulfillment uses revision and checkbox, refreshes after success and
   assert.equal(refreshes, 2);
   view.result.orders[0].status.orderStatus = 'Closed';
   await view.changeRowFulfillment(button);
-  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[2], ['order-1', 7, 'Fulfill', true]);
 });
 
 
@@ -454,23 +454,64 @@ test('fulfillment menus dismiss outside, retain inside clicks, and Escape preser
 });
 
 
-test('only paid drafts offer Open order, with checkout locks and reviews respected', () => {
+test('each lifecycle offers every other order state and independent payment and fulfillment menus', () => {
   const element = createElement();
   element.config = {};
-  const render = (paymentStatus, requiresReview = false) => element.renderOrderDetails({
-    uniqueId: 'order-A', status: { orderStatus: 'Draft', paymentStatus, requiresReview, revision: 7 },
+  element.orderLockStatus = { hasLock: false, attemptState: 'Released' };
+  for (const [orderStatus, actions] of Object.entries({
+    Draft: ['Open', 'Close', 'Cancel'],
+    Open: ['Draft', 'Close', 'Cancel'],
+    Closed: ['Draft', 'Reopen', 'Cancel'],
+    Cancelled: ['Draft', 'Reopen', 'Close'],
+  })) {
+    const order = { uniqueId: 'order-A', status: { orderStatus, paymentStatus: 'NotStarted', fulfillmentStatus: 'Unfulfilled', revision: 7 } };
+    const html = element.renderOrderDetails(order);
+    assert.deepEqual([...html.matchAll(/data-command="(\w+)"\s*>/g)].map(m => m[1]), actions);
+    for (const menu of [html, element.renderOrderRow(order)]) {
+      assert.equal((menu.match(/data-action="set-payment"[^>]*?aria-pressed="(?:true|false)"\s*>/g) || []).length, 9);
+      assert.equal((menu.match(/data-action="(?:choose-fulfillment|set-row-fulfillment)"[^>]*?aria-pressed="(?:true|false)"\s*>/g) || []).length, 6);
+    }
+    if (orderStatus === 'Closed') assert.match(html, /This order is closed/);
+  }
+});
+
+test('status corrections respect checkout ownership and unresolved history', () => {
+  const element = createElement();
+  element.config = {};
+  const render = (requiresReview = false) => element.renderOrderDetails({
+    uniqueId: 'order-A', status: { orderStatus: 'Draft', paymentStatus: 'Paid', requiresReview, revision: 7 },
   });
   element.orderLockStatus = { hasLock: false, attemptState: 'CompletionPending' };
-  assert.match(render('Paid'), /data-command="Open"\s*>Open order</);
-  assert.doesNotMatch(render('Paid'), /data-command="(Cancel|Close|Reopen)"/);
-  for (const payment of ['NotStarted', 'Pending', 'Authorized', 'Failed', 'PartiallyPaid', 'Refunded']) {
-    assert.doesNotMatch(render(payment), /data-command="Open"/);
+  assert.match(render(), /data-command="Open"\s*>Open order</);
+  assert.match(render(), /data-command="Close" disabled/);
+  assert.match(render(), /Checkout completion is pending/);
+  assert.match(render(true), /data-command="Open" disabled/);
+  for (const lock of [{ hasLock: true }, { hasLock: false, attemptState: 'Submitted' }]) {
+    element.orderLockStatus = lock;
+    assert.match(render(), /data-command="Open" disabled/);
+    assert.match(render(), /data-action="set-payment"[^>]*disabled/);
+    assert.match(render(), /data-action="choose-fulfillment"[^>]*disabled/);
+    if (lock.attemptState === 'Submitted') assert.match(render(), /checkout attempt is still active/);
   }
-  assert.match(render('Paid', true), /data-command="Open" disabled/);
-  element.orderLockStatus = { hasLock: true, attemptState: 'CompletionPending' };
-  assert.match(render('Paid'), /data-command="Open" disabled/);
-  element.orderLockStatus = { hasLock: false, attemptState: 'Submitted' };
-  assert.match(render('Paid'), /data-command="Open" disabled/);
+});
+
+test('released draft can open before marking paid and uses the refreshed revision for each change', async t => {
+  const element = createElement();
+  element.config = {};
+  element.orderLockStatus = { hasLock: false, attemptState: 'Released' };
+  element.selectedOrder = { uniqueId: 'order-A', status: { orderStatus: 'Draft', paymentStatus: 'NotStarted', fulfillmentStatus: 'Unfulfilled', revision: 7 } };
+  const calls = [];
+  element.api.changeOrderStates = async (...args) => {
+    calls.push(args);
+    return { ...element.selectedOrder.status, orderStatus: 'Open', paymentStatus: args[2] === 'PaymentPaid' ? 'Paid' : 'NotStarted', revision: args[1] + 1 };
+  };
+  element.api.orderInfo = async () => element.selectedOrder;
+  t.after(() => { delete browserWindow.confirm; });
+  browserWindow.confirm = () => true;
+  await element.changeState('Open');
+  await element.changePayment({ dataset: { detail: 'true', value: 'Paid' }, closest: () => null });
+  assert.deepEqual(calls, [['order-A', 7, 'Open', false], ['order-A', 8, 'PaymentPaid', false]]);
+  assert.equal(element.selectedOrder.status.paymentStatus, 'Paid');
 });
 
 test('opening a paid draft requires confirmation and refreshes the order and attempt', async t => {
@@ -557,18 +598,22 @@ test('manual payment uses revision and event choice in the table and saves at on
   await element.changePayment(button);
   assert.deepEqual(calls, [['order-A', 7, 'PaymentPaid', false]]);
   assert.equal(refreshes, 1);
+  order.status.orderStatus = 'Cancelled';
   button.dataset.value = 'Refunded';
   await element.changePayment(button);
-  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[1], ['order-A', 7, 'PaymentRefunded', false]);
+  button.dataset.value = 'Unknown';
+  await element.changePayment(button);
+  assert.equal(calls.length, 2);
   element.selectedOrder = order;
   button.dataset.detail = 'true';
   button.dataset.value = 'Paid';
   // In the drawer the payment menu saves at once, like the table's.
   element.api.orderInfo = async () => order;
   await element.changePayment(button);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1][2], 'PaymentPaid');
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2][2], 'PaymentPaid');
   const html = element.renderPaymentMenu(order);
   assert.ok(html.includes('Payment') || html.includes('payment'));
-  assert.ok(!html.includes('Refunded'));
+  for (const value of ['NotStarted', 'Refunded', 'PartiallyRefunded']) assert.ok(html.includes(`data-value="${value}"`));
 });

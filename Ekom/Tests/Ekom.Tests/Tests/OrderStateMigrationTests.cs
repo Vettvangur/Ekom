@@ -419,7 +419,7 @@ public sealed class OrderStateMigrationTests
     [Theory]
     [InlineData(true, OrderStatus.Closed)]
     [InlineData(false, OrderStatus.Open)]
-    public async Task FulfillingSavedOrderClosesOnlyWhenConfigured(bool autoClose, OrderStatus expected)
+    public async Task SystemFulfillmentClosesOnlyWhenConfigured(bool autoClose, OrderStatus expected)
     {
         using var basket = new CheckoutPaymentWindowFixture(reservations: false);
         using var source = basket.Database.Factory.GetDatabase();
@@ -431,7 +431,7 @@ public sealed class OrderStateMigrationTests
         await fixture.Service.MigrateAsync();
         var notFulfilled = await fixture.Service.ChangeAsync(id, new(1, "Fulfill", new Dictionary<Guid, decimal> { [basket.LineKey] = 0 }));
         Assert.Equal(OrderStatus.Open, notFulfilled.OrderStatus);
-        var fulfilled = await fixture.Service.ChangeAsync(id, new(2, "Fulfill"));
+        var fulfilled = await fixture.Service.ChangeAsSystemAsync(id, new("Fulfill", "Warehouse", ExpectedRevision: 2, Notify: false));
         Assert.Equal(expected, fulfilled.OrderStatus);
         Assert.Equal(FulfillmentStatus.Fulfilled, fulfilled.FulfillmentStatus);
         Assert.Equal(1, fulfilled.FulfilledQuantities![basket.LineKey]);
@@ -480,7 +480,8 @@ public sealed class OrderStateMigrationTests
             await fixture.Service.ChangeAsync(id, new(3, "Picked"));
             await fixture.Service.ChangeAsync(id, new(4, "Packed", Notify: true));
             await fixture.Service.ChangeAsync(id, new(5, "Fulfill", Notify: true));
-            await fixture.Service.ChangeAsync(id, new(6, "Reopen", Notify: true));
+            await fixture.Service.ChangeAsync(id, new(6, "Close", Notify: true));
+            await fixture.Service.ChangeAsync(id, new(7, "Reopen", Notify: true));
         }
         finally
         {
@@ -490,13 +491,13 @@ public sealed class OrderStateMigrationTests
         }
 
         // Setting the status an order already has raises nothing, and neither does a change made with
-        // events switched off (Picked). Fulfilling a paid order also closes it.
+        // events switched off (Picked). A manager closes a paid order explicitly.
         Assert.Equal(new[]
         {
             "Fulfillment:Unfulfilled->Picking:True",
             "Fulfillment:Picked->Packed:True",
-            "Order:Open->Closed:True",
             "Fulfillment:Packed->Fulfilled:True",
+            "Order:Open->Closed:True",
             "Order:Closed->Open:True",
         }, raised);
     }
@@ -607,12 +608,12 @@ public sealed class OrderStateMigrationTests
     }
 
     [Fact]
-    public async Task SystemChangeKeepsTheSameRulesAsTheManager()
+    public async Task SystemChangeStillRequiresPaymentAndFulfillmentToClose()
     {
         using var fixture = new Fixture(managerAccess: false);
         var id = fixture.Add("Pending");
 
-        // An unpaid order cannot be closed, whoever asks.
+        // The manager override does not apply to integrations.
         var invalid = await Assert.ThrowsAsync<EkomHttpException>(
             () => fixture.Service.ChangeAsSystemAsync(id, new("Close", "Nightly job")));
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalid.StatusCode);

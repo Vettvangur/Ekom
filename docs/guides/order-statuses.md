@@ -33,7 +33,7 @@ On this page:
 | `Closed` | All work is done. A normal close needs Paid and Fulfilled. Reopen the order when more work is needed. Closed does not mean Cancelled. |
 | `Cancelled` | The order is no longer being processed. It keeps its payment and fulfillment statuses. Cancelling does not void a payment or return money. |
 
-Checkout and the order APIs normally move an accepted order from Draft to Open. If payment succeeded but checkout failed, a manager can [open a paid draft manually](../manager/orders.md#open-a-paid-draft). Unpaid drafts cannot be opened from the manager. Cancelled orders can still be reopened.
+Checkout and the order APIs normally move an accepted order from Draft to Open. A manager can open a draft with any payment status. See [Open a paid draft](../manager/orders.md#open-a-paid-draft) for payment recovery.
 
 ## Payment status
 
@@ -50,7 +50,7 @@ A manager user can also set the payment status by hand. Ekom records that as a m
 | `PartiallyPaid` | Only part of the amount counts as paid. Shown as **Partially Paid**. |
 | `Failed` | A payment attempt failed. Look at the provider and the checkout history before you decide what to do. |
 | `Voided` | The authorization was voided. Choosing it by hand only records the status. It does not void anything at the provider. |
-| `PartiallyRefunded`, `Refunded` | Part or all of the captured amount was returned. Ekom sets these when a provider records a refund, for example one made in the gateway's own portal. The manager cannot make refunds or set these statuses. |
+| `PartiallyRefunded`, `Refunded` | Part or all of the captured amount was returned. Ekom sets these when a provider records a refund, for example one made in the gateway's own portal. Managers can also record these statuses by hand. Issue the refund separately at the provider. |
 
 ## Fulfillment status
 
@@ -65,7 +65,7 @@ A manager user can also set the payment status by hand. Ekom records that as a m
 
 There is no "ready for dispatch" fulfillment status. Use Packed for a packed order that is waiting to be handed over.
 
-While the order is Open, the manager lets you correct the fulfillment status in either direction, for example from Packed back to Unfulfilled. A manual correction removes any recorded fulfilled quantities that no longer fit the new status.
+On any order, the manager lets you correct the fulfillment status in either direction, for example from Packed back to Unfulfilled. A manual correction removes any recorded fulfilled quantities that no longer fit the new status.
 
 Ekom does not split fulfillment across warehouses, and does not create separate shipping labels per group of items.
 
@@ -87,9 +87,9 @@ When you cancel an order that is paid or partly fulfilled, those statuses stay. 
 ## Change statuses in the manager
 
 1. Open **Orders** and choose the store and currency.
-2. On an Open order, use the **Payment** or **Fulfillment** menu in the table to change the status at once. Press Escape or click outside to close the menu.
+2. Use the **Payment** or **Fulfillment** menu in the table to change the status at once. Press Escape or click outside to close the menu.
 3. In the order details, the **Order**, **Payment** and **Fulfillment** menus save as soon as you choose an option. There is no separate Save button.
-4. Use **Open order** to accept a paid draft after checking the payment. Use the order controls to **Close**, **Cancel** or **Reopen** the order. To correct the payment or fulfillment of a Closed order, reopen it first. A Cancelled order can be reopened too.
+4. Use **Order** to move between Draft, Open, Closed and Cancelled. Each change preserves the other two statuses, so you can correct payment or fulfillment without reopening an order.
 5. Check the saved statuses and the activity log. If someone else changed the order in the meantime, reload it before you try again.
 
 Every change checks that you have access to the order's store, that the order has not changed since you loaded it, and that no checkout or payment is holding the order. Choosing a different status does not get around a lock, or around an order whose history needs review.
@@ -108,7 +108,7 @@ A manual status change does not charge, capture, void or refund money. It does n
 
 ## Automatic closing and reopening
 
-Automatic closing is on by default. An Open order becomes Closed as soon as its payment is Paid and its fulfillment is Fulfilled. Picking, Picked, Packed and PartiallyFulfilled do not count. The manual **Close** action also needs Paid and Fulfilled.
+Automatic closing is on by default for checkout, provider updates and system changes. When enabled, it closes Open orders that are Paid and Fulfilled. Manager edits leave the order status alone unless you explicitly change it. You can choose **Close order** with any payment and fulfillment statuses.
 
 ```json
 {
@@ -125,7 +125,7 @@ Automatic closing is on by default. An Open order becomes Closed as soon as its 
 
 Replace `Wholesale` with your store alias. The store setting wins over the global setting. When neither is set, automatic closing is on.
 
-**Reopen** keeps the payment and fulfillment statuses, and turns off automatic closing for that order, so it does not close again straight away. Close it yourself when the work is done and it is Paid / Fulfilled. Cancelled orders never close automatically, even when they are Paid and Fulfilled.
+**Reopen** keeps the payment and fulfillment statuses, and turns off automatic closing for that order, so it does not close again straight away. Close it yourself when the work is done. Cancelled orders never close automatically, even when they are Paid and Fulfilled.
 
 ## Find orders by status in the manager
 
@@ -171,7 +171,7 @@ In JSON the statuses are written as names, such as `PartiallyPaid`.
 
 Use `IOrderStateService.ChangeAsync` in C# (inject `Ekom.Services.IOrderStateService`; the example calls it `orderStates`), or `POST /ekom/manager/orderStates/{orderId}` over HTTP. Both check that the current backoffice user has manager access to the order's store. Code that runs without a signed-in backoffice user, such as a background job, is refused with `403`.
 
-For that code, use `IOrderStateService.ChangeAsSystemAsync`. It takes the same actions and follows the same rules, but checks no access, so call it only from trusted server code:
+For background jobs, use `IOrderStateService.ChangeAsSystemAsync` only from trusted server code. It skips the backoffice access check and retains the automated workflow rules.
 
 ```csharp
 OrderStatusSnapshot updated = await orderStates.ChangeAsSystemAsync(
@@ -199,9 +199,12 @@ OrderStatusSnapshot updated = await orderStates.ChangeAsync(
 
 - `expectedRevision` is the order's current `Revision`. Read it from the order. Do not guess it.
 - `notify` is the **Trigger status events** checkbox. The default is `false`.
-- Actions: `Open`, `PaymentPending`, `PaymentAuthorized`, `PaymentPaid`, `PaymentPartiallyPaid`, `PaymentFailed`, `PaymentVoided`, `Unfulfilled`, `Picking`, `Picked`, `Packed`, `PartiallyFulfilled`, `Fulfill`, `Close`, `Cancel` and `Reopen`.
-- `Open` requires a Draft with payment status Paid. It accepts an idle `CompletionPending` attempt only if a recorded capture belongs to that attempt and order. The attempt becomes `Completed` in the same transaction. Checkout is not retried. Active owners and separate payment or gift-card reconciliation holds still block the change.
-- `Reopen` needs a Closed or Cancelled order. The remaining actions need an Open order.
+- Use `Open` for a Draft, `Reopen` for Closed or Cancelled, and `Draft`, `Close` or `Cancel` for the other destinations. Moving an order back to Draft projects to the legacy `WaitingForPayment` status to avoid restoring an editable shopping basket.
+- Use `PaymentNotStarted`, `PaymentPending`, `PaymentAuthorized`, `PaymentPaid`, `PaymentPartiallyPaid`, `PaymentFailed`, `PaymentPartiallyRefunded`, `PaymentRefunded` or `PaymentVoided` for payment.
+- Use `Unfulfilled`, `Picking`, `Picked`, `Packed`, `PartiallyFulfilled` or `Fulfill` for fulfillment.
+- Active checkout, payment and reconciliation locks still apply. Only `Open` can accept an idle `CompletionPending` attempt. It requires a recorded capture for the same order and attempt, and marks that attempt completed without replaying checkout.
+
+For `ChangeAsSystemAsync`, opening a Draft requires Paid. Payment and fulfillment changes, cancellation and closing require Open. Closing also requires Paid and Fulfilled. The actions `Draft`, `PaymentNotStarted`, `PaymentPartiallyRefunded` and `PaymentRefunded` are exclusive to the Manager.
 
 `Fulfill` takes an optional `fulfilledQuantities`: a map from order line key to the total quantity fulfilled so far. Leave it out to fulfill every line in full. Each line must belong to the order, a quantity cannot be more than the ordered quantity, and it cannot go down. Ekom works out Fulfilled, PartiallyFulfilled or Unfulfilled from the quantities. The `PartiallyFulfilled` action only sets the status. It does not record shipments or line quantities.
 
@@ -209,7 +212,7 @@ Every action writes the change to the activity log and returns the updated snaps
 
 | Status code | When |
 | --- | --- |
-| 400 | The action is unknown, the order is not in the status the action needs, Close without Paid and Fulfilled, or invalid quantities. |
+| 400 | The action is unknown, Open or Reopen has the wrong starting status, or the quantities are invalid. |
 | 403 | No manager access to the order's store. |
 | 404 | No order with that ID. |
 | 409 | The revision is out of date, a checkout or payment is holding the order, or the order's history needs review. |

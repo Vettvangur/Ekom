@@ -58,11 +58,13 @@ internal sealed class OrderStateService : IOrderStateService
         await using var transaction = await db.BeginTransactionAsync(IsolationLevel.Serializable, ct).ConfigureAwait(false);
         var data = await db.OrderData.SingleOrDefaultAsync(x => x.UniqueId == orderId, ct).ConfigureAwait(false)
             ?? throw new EkomHttpException(HttpStatusCode.NotFound, "Order not found.");
-        if (actor == null) EnsureAccess(data.StoreAlias);
+        var manager = actor == null;
+        var openingDraft = request.Action == "Open";
+        if (manager) EnsureAccess(data.StoreAlias);
         var userName = actor ?? CurrentUserName();
         if (expectedRevision.HasValue && expectedRevision.Value != data.StatusRevision)
             throw new EkomHttpException(HttpStatusCode.Conflict, "The order changed. Reload it before saving.");
-        if (request.Action != "Open")
+        if (!manager && !openingDraft)
             await _attempts.EnsureWriteAllowedAsync(db, orderId, ct).ConfigureAwait(false);
         var previousLegacy = data.OrderStatus;
         var before = data.Status;
@@ -70,11 +72,13 @@ internal sealed class OrderStateService : IOrderStateService
             throw new EkomHttpException(HttpStatusCode.Conflict, "Historical payment or fulfillment evidence needs review before this order can be changed.");
         var quantities = request.Action == "Fulfill"
             ? new OrderInfo(data).OrderLines.ToDictionary(x => x.Key, x => x.Quantity) : null;
-        Apply(data, request, quantities);
-        var acceptedAttempt = request.Action == "Open"
-            ? await CheckoutPaymentAttemptService.AcceptPaidDraftAsync(db, orderId, ct).ConfigureAwait(false)
+        Apply(data, request, quantities, manager);
+        var acceptedAttempt = manager || openingDraft
+            ? await CheckoutPaymentAttemptService.CheckStatusChangeAsync(db, orderId, openingDraft, ct).ConfigureAwait(false)
             : null;
-        OrderStateRules.AutoClose(data, _configuration.AutoClosePaidAndFulfilledOrders(data.StoreAlias));
+        // A correction in the manager changes only the selected status, even for Paid / Fulfilled orders.
+        if (!manager)
+            OrderStateRules.AutoClose(data, _configuration.AutoClosePaidAndFulfilledOrders(data.StoreAlias));
         data.OrderStatusCol = OrderStateRules.Project(data);
         data.StatusRevision = checked(data.StatusRevision + 1);
         data.UpdateDate = DateTime.Now;
@@ -107,13 +111,14 @@ internal sealed class OrderStateService : IOrderStateService
         return data.Status;
     }
 
-    internal static void Apply(OrderData data, OrderStateChangeRequest request, IReadOnlyDictionary<Guid, decimal>? lineQuantities)
+    internal static void Apply(OrderData data, OrderStateChangeRequest request,
+        IReadOnlyDictionary<Guid, decimal>? lineQuantities, bool manager = false)
     {
         var state = data.Status;
         if (request.Action == "Open")
         {
-            if (state.OrderStatus != OrderStatus.Draft || state.PaymentStatus != PaymentStatus.Paid)
-                throw Invalid("Only a paid draft can be opened.");
+            if (state.OrderStatus != OrderStatus.Draft) throw Invalid("Only a draft can be opened.");
+            if (!manager && state.PaymentStatus != PaymentStatus.Paid) throw Invalid("Only a paid draft can be opened.");
             data.OrderStateCol = nameof(OrderStatus.Open);
             return;
         }
@@ -127,9 +132,18 @@ internal sealed class OrderStateService : IOrderStateService
             data.AutoCloseSuppressed = true;
             return;
         }
-        if (state.OrderStatus != OrderStatus.Open) throw Invalid("This action requires an open order.");
+        if (!manager && state.OrderStatus != OrderStatus.Open) throw Invalid("This action requires an open order.");
         switch (request.Action)
         {
+            case "Draft" when manager:
+                // A returned order must not become an editable storefront basket.
+                if (state.OrderStatus != OrderStatus.Draft)
+                    data.OrderStatus = Utilities.OrderStatus.WaitingForPayment;
+                data.OrderStateCol = nameof(OrderStatus.Draft);
+                return;
+            case "PaymentNotStarted" when manager:
+            case "PaymentPartiallyRefunded" when manager:
+            case "PaymentRefunded" when manager:
             case "PaymentPending":
             case "PaymentAuthorized":
             case "PaymentPaid":
@@ -140,9 +154,20 @@ internal sealed class OrderStateService : IOrderStateService
                 data.PaymentStateCol = request.Action[7..]; return;
             case "Cancel": data.OrderStateCol = nameof(OrderStatus.Cancelled); return;
             case "Close":
-                if (state.PaymentStatus != PaymentStatus.Paid || state.FulfillmentStatus != FulfillmentStatus.Fulfilled)
+                if (!manager && (state.PaymentStatus != PaymentStatus.Paid || state.FulfillmentStatus != FulfillmentStatus.Fulfilled))
                     throw Invalid("Payment must be Paid and all items fulfilled before closing.");
                 data.OrderStateCol = nameof(OrderStatus.Closed); return;
+            default:
+                ApplyFulfillment(data, request, lineQuantities, state.FulfillmentStatus);
+                return;
+        }
+    }
+
+    private static void ApplyFulfillment(OrderData data, OrderStateChangeRequest request,
+        IReadOnlyDictionary<Guid, decimal>? lineQuantities, FulfillmentStatus? previous)
+    {
+        switch (request.Action)
+        {
             case "Unfulfilled":
             case "Picking":
             case "Picked":
@@ -150,14 +175,14 @@ internal sealed class OrderStateService : IOrderStateService
             case "PartiallyFulfilled":
                 // A manual correction replaces the fulfillment summary. Old quantities must
                 // not silently restore the previous completion state on the next update.
-                if (state.FulfillmentStatus.ToString() != request.Action)
+                if (previous.ToString() != request.Action)
                     data.FulfilledQuantitiesJson = null;
                 data.FulfillmentStateCol = request.Action; return;
             case "Fulfill":
                 if (lineQuantities == null || lineQuantities.Count == 0 || lineQuantities.Any(x => x.Value <= 0))
                     throw Invalid("The order must contain valid fulfillable quantities.");
                 var recorded = OrderStateRules.Quantities(data);
-                if (state.FulfillmentStatus == FulfillmentStatus.Fulfilled && recorded.Count == 0)
+                if (previous == FulfillmentStatus.Fulfilled && recorded.Count == 0)
                     recorded = new Dictionary<Guid, decimal>(lineQuantities);
                 var requested = request.FulfilledQuantities ?? lineQuantities;
                 if (requested.Any(x => !lineQuantities.ContainsKey(x.Key) || x.Value < 0 || x.Value > lineQuantities[x.Key]

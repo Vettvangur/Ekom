@@ -13,9 +13,9 @@ internal sealed partial class CheckoutPaymentAttemptService
 {
     private const string MissingGiftcardReservationReason = "No reservation reference is saved. Check the gift-card provider if an amount is still held.";
 
-    // Called in the same serializable transaction as the Draft/Paid -> Open/Paid change.
-    // A failed completion can be accepted manually only after the callback has relinquished ownership.
-    internal static async Task<Guid?> AcceptPaidDraftAsync(DbContext db, Guid orderId, CancellationToken ct)
+    // Check ownership in the status transaction, including preparation that has no payment owner yet.
+    // Only opening a draft may finish a pending checkout, and only with its own verified capture.
+    internal static async Task<Guid?> CheckStatusChangeAsync(DbContext db, Guid orderId, bool openingDraft, CancellationToken ct)
     {
         var operation = await ReadOperationAsync(db, orderId, ct).ConfigureAwait(false);
         if (operation?.Owner != null || await db.GetTable<CheckoutPreparationData>()
@@ -29,8 +29,8 @@ internal sealed partial class CheckoutPaymentAttemptService
             .Where(x => x.OrderId == orderId && x.AttemptId == attemptId)
             .Select(x => (CheckoutPaymentAttemptState?)x.State).SingleOrDefaultAsync(ct).ConfigureAwait(false);
         if (state is CheckoutPaymentAttemptState.Released or CheckoutPaymentAttemptState.Completed) return null;
-        if (state != CheckoutPaymentAttemptState.CompletionPending)
-            throw Conflict("Review the current checkout attempt before opening this order.", CheckoutConflictReason.PaymentReview);
+        if (!openingDraft || state != CheckoutPaymentAttemptState.CompletionPending)
+            throw Conflict("Review the current checkout attempt before changing this order.", CheckoutConflictReason.PaymentReview);
 
         // Paid is an order-wide status. A capture for a different attempt cannot settle this one.
         var captured = await db.OrderPayments.AnyAsync(p => p.OrderUniqueId == orderId && p.AttemptId == attemptId &&

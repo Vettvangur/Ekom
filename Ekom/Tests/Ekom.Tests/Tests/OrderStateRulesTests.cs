@@ -90,7 +90,7 @@ public sealed class OrderStateRulesTests
     [InlineData("Draft", "Refunded")]
     [InlineData("Cancelled", "Paid")]
     [InlineData("Closed", "Paid")]
-    public void OpenRequiresPaidDraft(string status, string payment)
+    public void SystemOpenRequiresPaidDraft(string status, string payment)
     {
         var order = PaidOrder();
         order.OrderStateCol = status;
@@ -101,7 +101,7 @@ public sealed class OrderStateRulesTests
     }
 
     [Fact]
-    public void ManualPaidAutoClosesFulfilledOrderAndRefundCommandsAreRejected()
+    public void SystemPaymentAutoClosesFulfilledOrderAndRefundCommandsAreRejected()
     {
         var order = PaidOrder();
         OrderStateService.Apply(order, new(0, "PaymentPending"), null);
