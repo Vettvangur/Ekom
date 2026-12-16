@@ -17,16 +17,11 @@ On this page:
 
 ## Which customers and orders are counted
 
-Customers uses the same store, currency, date range and status filters as Orders and Analytics. When you change them in one view, the others follow. The other Orders filters (search, providers, SKU, coupon, gift card and tracking) stay set in Orders but do not affect Customers. No customer data is shared between stores.
+Customers uses the same store, currency and date range as Orders and Analytics. When you change them in one view, the others follow. The other Orders filters (the view, search, payment and fulfillment status, providers, SKU, coupon, gift card and tracking) stay set in Orders but do not affect Customers. No customer data is shared between stores.
 
 A customer appears in the list when they have at least one counted order created in the selected period. The date range includes both the first and the last day.
 
-**Counted orders.** By default, Open and Closed orders count, whatever their payment status, so an Open order with payment Pending counts too. Draft and Cancelled orders do not count unless you select them in the **Order** status filter.
-
-The filters work in two ways:
-
-- The **Order** status filter decides which orders count, both in the period and in each customer's lifetime figures and history.
-- The **Payment** and **Fulfillment** filters only decide which customers appear: a customer needs a matching order in the period. They do not narrow that customer's lifetime figures.
+**Counted orders.** Open and Closed orders count, whatever their payment and fulfillment status, so an Open order with payment Pending counts too. Draft and Cancelled orders do not count. There is no status filter.
 
 **Lifetime figures** (first order, number of orders, lifetime spend, New or Returning) use all of the customer's counted orders in the selected store and currency, not only the orders in the period.
 

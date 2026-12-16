@@ -344,6 +344,34 @@ public class ManagerRepository
             ViewCounts = viewCounts,
         };
 
+        if (search.StatusCounts)
+        {
+            bool reviewOnly = SplitNeedsReview(orderStatus, out string states);
+            if (Models.Orders.OrderStateQuery.Facets(states) is { } facets)
+            {
+                var filters = new StringBuilder();
+                AppendSharedFilters(filters, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode);
+                filters.Append(ManagerCurrencyScope.Predicate(currency)).Append(review);
+                if (reviewOnly) filters.Append(" AND ").Append(openReviewExists);
+
+                var statusFlags = facets.Payment.Concat(facets.Fulfillment).ToList();
+                // The flags are aggregated outside the query that sets them: see the view counts above.
+                var sql = new StringBuilder("SELECT ").Append(string.Join(", ", statusFlags.Select((_, index) => $"SUM(S{index})")))
+                    .Append(" FROM (SELECT ").Append(string.Join(", ", statusFlags.Select((flag, index) => $"CASE WHEN {flag.Predicate} THEN 1 ELSE 0 END AS S{index}")))
+                    .Append(" FROM EkomOrders WHERE ").Append(DatePredicate(orderStatus)).Append(filters).Append(" AND ").Append(facets.Scope).Append(") StatusFlags");
+
+                var rows = await db.QueryToListAsync(reader => statusFlags.Select((flag, index) => new OrderStatusCount
+                {
+                    Status = flag.Status,
+                    // SUM over no rows is NULL.
+                    Count = reader.IsDBNull(index) ? 0 : Convert.ToInt32(reader.GetValue(index), System.Globalization.CultureInfo.InvariantCulture),
+                }).ToList(), sql.ToString(), param).ConfigureAwait(false);
+
+                orderListData.PaymentCounts = rows[0].Take(facets.Payment.Count).ToList();
+                orderListData.FulfillmentCounts = rows[0].Skip(facets.Payment.Count).ToList();
+            }
+        }
+
         return orderListData;
     }
 
@@ -463,6 +491,7 @@ public class ManagerRepository
         foreach (string view in views)
         {
             if (view == NeedsReviewView) { needsReview = true; continue; }
+            // With statuses the orders that need review are counted on the scan like any other view.
             if (string.IsNullOrWhiteSpace(view) || keys.Contains(view) || keys.Count >= MaxOrderViewCounts) continue;
             if (StatusPredicate(view, inlineStatus: true) is not string status) continue;
 
@@ -696,14 +725,27 @@ ORDER BY {bucketDateExpression}";
     // never completed is still a draft, and is exactly what staff need to see.
     private const string NeedsReviewStates = "states:Draft,Open,Closed,Cancelled;;";
 
+    /// <summary>
+    /// Whether the status asks for the orders that need review: <c>NeedsReview</c>, alone or followed by
+    /// payment and fulfillment statuses (<c>NeedsReview;Paid;Unfulfilled</c>). <paramref name="states"/>
+    /// is then the states filter those orders are matched with, otherwise the status as it was given.
+    /// </summary>
+    private static bool SplitNeedsReview(string orderStatus, out string states)
+    {
+        states = orderStatus;
+        if (orderStatus == NeedsReviewView) states = NeedsReviewStates;
+        else if (orderStatus != null && orderStatus.StartsWith(NeedsReviewView + ";", StringComparison.Ordinal)) states = NeedsReviewStates[..^2] + orderStatus[NeedsReviewView.Length..];
+        else return false;
+        return true;
+    }
+
     private static string? StatusPredicate(string orderStatus, bool inlineStatus)
     {
         var whereClause = new StringBuilder();
 
-        if (orderStatus == "NeedsReview")
+        if (SplitNeedsReview(orderStatus, out orderStatus))
         {
             whereClause.Append(" AND EXISTS (SELECT 1 FROM EkomOrderReviews r WHERE r.OrderId = EkomOrders.UniqueId AND r.ResolvedUtc IS NULL)");
-            orderStatus = NeedsReviewStates;
         }
         if (Models.Orders.OrderStateQuery.Predicate(orderStatus) is string statePredicate)
         {
@@ -788,10 +830,9 @@ ORDER BY {bucketDateExpression}";
             whereClause += " AND CreateDate >= @startDate AND CreateDate <= @endDate";
         }
 
-        if (orderStatus == "NeedsReview")
+        if (SplitNeedsReview(orderStatus, out orderStatus))
         {
             whereClause += " AND EXISTS (SELECT 1 FROM EkomOrderReviews r WHERE r.OrderId = O.UniqueId AND r.ResolvedUtc IS NULL)";
-            orderStatus = NeedsReviewStates;
         }
         if (Models.Orders.OrderStateQuery.Predicate(orderStatus) is string statePredicate)
         {

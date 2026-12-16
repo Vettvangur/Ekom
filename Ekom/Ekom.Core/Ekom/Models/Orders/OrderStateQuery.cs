@@ -47,6 +47,28 @@ internal static class OrderStateQuery
         return $"({Match<OrderStatus>(parts[0], "OrderStateCol", LegacyOrder)} AND {Match<PaymentStatus>(parts[1], "PaymentStateCol", LegacyUnpaid, LegacyPaid)} AND {Match<FulfillmentStatus>(parts[2], "FulfillmentStateCol", LegacyFulfillment)})";
     }
 
+    /// <summary>
+    /// The parts of a <c>states:</c> filter that count its orders by payment and by fulfillment status.
+    /// <c>Scope</c> selects on the order status alone. Each payment predicate also applies the filter's
+    /// fulfillment statuses and each fulfillment predicate its payment statuses, so a count is the number
+    /// of orders the list would hold with that status selected. Null when the filter is not a states filter.
+    /// </summary>
+    public static (string Scope, IReadOnlyList<(string Status, string Predicate)> Payment, IReadOnlyList<(string Status, string Predicate)> Fulfillment)? Facets(string? filter)
+    {
+        if (string.IsNullOrEmpty(filter) || filter == "AllOrders") filter = "states:;;";
+        if (!filter.StartsWith("states:", StringComparison.Ordinal)) return null;
+        var parts = filter[7..].Split(';');
+        if (parts.Length != 3) return null;
+        if (string.IsNullOrEmpty(parts[0])) parts[0] = "Open,Closed";
+
+        string payment = Match<PaymentStatus>(parts[1], "PaymentStateCol", LegacyUnpaid, LegacyPaid);
+        string fulfillment = Match<FulfillmentStatus>(parts[2], "FulfillmentStateCol", LegacyFulfillment);
+        return (
+            Match<OrderStatus>(parts[0], "OrderStateCol", LegacyOrder),
+            Enum.GetNames<PaymentStatus>().Select(x => (x, $"{Match<PaymentStatus>(x, "PaymentStateCol", LegacyUnpaid, LegacyPaid)} AND {fulfillment}")).ToList(),
+            Enum.GetNames<FulfillmentStatus>().Select(x => (x, $"{Match<FulfillmentStatus>(x, "FulfillmentStateCol", LegacyFulfillment)} AND {payment}")).ToList());
+    }
+
     // Each status is tested with plain comparisons on the stored columns. Mapping the legacy status
     // to a state in SQL first costs hundreds of string comparisons per order and per status filter,
     // which is most of the time an order list over a long period takes on SQL Server.

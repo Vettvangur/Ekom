@@ -1,7 +1,7 @@
 import { renderManagerContent, setManagerLink } from './manager-shared';
 import type { UmbThemeContext } from '@umbraco-cms/backoffice/themes';
 import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api';
-import { EkomManagerApi, formatDay, renderSectionLoading, renderLoadingLine, renderDrawerLoading, renderDrawerClose, escapeHtml as esc, decodeHtml, escapeStoredHtml as stored, managerState, managerStyles, renderManagerHeader, ensureManagerCurrency, renderDateRange, bindDateRange, renderOrderViewOptions, renderStatusFilters, renderStatusBadge, type OrderStatusSnapshot } from './manager-shared';
+import { EkomManagerApi, formatDay, renderSectionLoading, renderLoadingLine, renderDrawerLoading, renderDrawerClose, escapeHtml as esc, decodeHtml, escapeStoredHtml as stored, managerState, managerStyles, renderManagerHeader, ensureManagerCurrency, renderDateRange, bindDateRange, analyticsOrderStatus, renderStatusBadge, type OrderStatusSnapshot } from './manager-shared';
 
 type Spend = { currency: string; total: number; averageOrder: number; averageLifetime: number };
 type Customer = { identity: string; name?: string; email?: string; username?: string; shippingCountry?: string; firstOrder: string; lastOrder: string; lastStatus?: string; orders: number; daysSinceLastOrder: number; averageReorderDays?: number; spend: Spend[] };
@@ -41,7 +41,7 @@ export class EkomCustomersSectionViewElement extends UmbElementMixin(HTMLElement
     this.ownerDocument?.addEventListener('keydown', this.dismissOnEscape, true);
     this.classic = this.hasAttribute('classic');
     if (this.classic) {
-      for (const field of ['store', 'dateFrom', 'dateTo', 'orderStatus'] as const) {
+      for (const field of ['store', 'dateFrom', 'dateTo'] as const) {
         const value = this.getAttribute(field.toLowerCase());
         if (value) managerState.filters[field] = value;
       }
@@ -83,7 +83,7 @@ export class EkomCustomersSectionViewElement extends UmbElementMixin(HTMLElement
 
   private params(): URLSearchParams {
     const f = managerState.filters;
-    return new URLSearchParams({ store: f.store, currency: f.currency || '', start: f.dateFrom, end: f.dateTo, orderStatus: f.orderStatus, query: this.query, segment: this.segment, sort: this.sort, page: String(this.page) });
+    return new URLSearchParams({ store: f.store, currency: f.currency || '', start: f.dateFrom, end: f.dateTo, orderStatus: analyticsOrderStatus, query: this.query, segment: this.segment, sort: this.sort, page: String(this.page) });
   }
 
   private async get<T>(path: string, params: URLSearchParams): Promise<T> {
@@ -120,7 +120,7 @@ export class EkomCustomersSectionViewElement extends UmbElementMixin(HTMLElement
     // Open the drawer on a loader. Paging inside an open drawer keeps what is on screen.
     if (!this.detail) { this.detailOpening = identity; this.render(); this.querySelector<HTMLButtonElement>('[data-close]')?.focus(); }
     try {
-      const detail = await this.get<Detail>('/detail', new URLSearchParams({ store: managerState.filters.store, currency: managerState.filters.currency || '', identity, orderStatus: managerState.filters.orderStatus, page: String(page), other: String(this.other) }));
+      const detail = await this.get<Detail>('/detail', new URLSearchParams({ store: managerState.filters.store, currency: managerState.filters.currency || '', identity, orderStatus: analyticsOrderStatus, page: String(page), other: String(this.other) }));
       if (request !== this.detailRequest || !this.isConnected) return;
       this.detail = detail;
       this.detailOpening = undefined;
@@ -217,7 +217,6 @@ export class EkomCustomersSectionViewElement extends UmbElementMixin(HTMLElement
       ${this.classic ? '' : renderManagerHeader('customers', 'data-filter')}
       <div class="customer-toolbar ekom-shared-filters">
         ${this.classic ? `<label>Store<select data-filter="store">${managerState.stores.map(store => `<option value="${esc(store.alias)}" ${store.alias === f.store ? 'selected' : ''}>${esc(store.title)}</option>`).join('')}</select></label>` : ''}
-        ${this.classic ? `<label>Order view<select data-filter="orderStatus">${renderOrderViewOptions(f.orderStatus)}</select></label>` : renderStatusFilters()}
         ${this.classic ? `        <label>Date From<input type="date" data-filter="dateFrom" value="${esc(f.dateFrom)}"></label>
         <label>Date To<input type="date" data-filter="dateTo" value="${esc(f.dateTo)}"></label>
 ` : renderDateRange()}
@@ -261,7 +260,7 @@ export class EkomCustomersSectionViewElement extends UmbElementMixin(HTMLElement
   private bind(): void {
     if (!this.classic) bindDateRange(this, () => { this.page = 1; this.dispatchEvent(new CustomEvent('customer-filters-changed', { bubbles: true, detail: { ...managerState.filters } })); void this.load(); });
     this.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-filter]').forEach(input => input.addEventListener('change', () => {
-      const key = input.dataset.filter as 'store' | 'dateFrom' | 'dateTo' | 'orderStatus';
+      const key = input.dataset.filter as 'store' | 'dateFrom' | 'dateTo';
       managerState.filters[key] = input.value;
       this.dispatchEvent(new CustomEvent('customer-filters-changed', { bubbles:true, detail: { ...managerState.filters } }));
       this.page = 1; void this.load();

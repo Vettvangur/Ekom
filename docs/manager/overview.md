@@ -36,7 +36,7 @@ When you open the Manager:
 - the currency is the store's own currency, or the first one listed if the store's currency is not there,
 - the **Date range** is 1 January of the current year to today.
 
-The store, currency, date range and status filters are shared. If you change them in Orders, Analytics and Customers use the same values, and the other way round. The other order filters (search text, provider, SKU, coupon, gift card and tracking) apply to Orders only.
+The store, currency and date range are shared. If you change them in Orders, Analytics and Customers use the same values, and the other way round. The other order filters (the view, search text, payment and fulfillment status, provider, SKU, coupon, gift card and tracking) apply to Orders only. Analytics and Customers always count Open and Closed orders.
 
 A date range includes both the first and the last day.
 

@@ -25,20 +25,19 @@ For what each order, payment and fulfillment status means, see [Order, payment, 
 
 ### Choose a view
 
-The buttons above the list are views. Each shows the number of orders it holds for the current store, currency and date range.
+The tabs above the list are views, one for each order status. Each shows the number of orders it holds for the current store, currency, date range and [filters](#filter).
 
 | View | Shows |
 | --- | --- |
-| **All orders** | Open and Closed orders. Drafts and Cancelled orders are left out, also from the totals. |
-| **Needs review** | Every order with an open review, drafts included. The button is shown only when at least one order needs review. See [Order reviews](../guides/order-reviews.md). |
-| **Unfulfilled** | Open orders whose fulfillment is Unfulfilled, Picking, Picked, Packed or Partially Fulfilled. |
-| **Unpaid** | Open orders whose payment is Pending, Authorized, Partially Paid or Failed. |
-| **Open** | Open orders. |
+| **Open** | Open orders: the ones still being worked on. |
+| **Needs review** | Every order with an open review, whatever its status, drafts included. Each of these orders is also listed in the view of its status. The tab is shown only when at least one order needs review. See [Order reviews](../guides/order-reviews.md). |
 | **Closed** | Closed orders. |
-| **Cancelled** | Cancelled orders. Besides **Needs review**, no other view lists them. |
-| **Drafts** | Checkouts that were never finished. Besides **Needs review**, no other view lists them. |
+| **Cancelled** | Cancelled orders. |
+| **Drafts** | Checkouts that were never finished. They are not orders yet, so the tab is set apart from the others. |
 
-The view opens on **All orders**.
+The view opens on **Open**.
+
+The number on a tab counts the status. It does not change when you [filter by payment or fulfillment](#filter-by-payment-and-fulfillment-status).
 
 ### Read the list
 
@@ -52,7 +51,9 @@ If you have no access to any store, the list stays empty.
 
 ### Search
 
-Type in **Search orders** to search the current view. The text is found anywhere in:
+Type in **Search orders** to search every order, whatever its status: Open, Closed, Cancelled and Drafts. No view is selected while you search, and each row shows the order's status under its number. Click **Back to Open** (or the view you were in), or clear the search, to return to the view.
+
+The text is found anywhere in:
 
 - the customer's name, email, customer ID or username,
 - the order number or reference number.
@@ -64,13 +65,17 @@ The whole search text is also compared exactly with:
 
 If the search text is an order ID (a GUID), Ekom also finds the order with that ID, and the order that has a payment attempt with that payment ID.
 
-The date range and the other filters still apply while you search.
+The date range and the other filters still apply while you search, including the payment and fulfillment filters.
+
+### Filter by payment and fulfillment status
+
+Click **Payment** or **Fulfillment** in the head of the list and tick one or more statuses. The list, the totals above it and the CSV exports then hold only orders with one of those statuses. The two filters work together and stay set when you change view or search.
+
+Each status shows how many orders of the current view have it. Statuses that no order has are left out. The number beside the column name is how many statuses are ticked. Click **Clear** in the menu to remove the filter.
 
 ### Filter
 
-Click **Filter** to narrow the list further. The number on the button shows how many filters are set. Click **Apply** to use them.
-
-**Status.** Choose an order, payment and fulfillment status. Order status starts on **Open and closed**. Choose **All** to include drafts and cancelled orders, or **Draft** or **Cancelled** to see only those. Payment and fulfillment start on **Any**. The status filters also apply to Analytics and Customers.
+Click **Filter** to narrow the list further. Order status is chosen with the [views](#choose-a-view), and payment and fulfillment status in the [head of the list](#filter-by-payment-and-fulfillment-status). The number on the button shows how many filters are set. Click **Apply** to use them.
 
 **Payment & shipping.**
 
@@ -86,11 +91,11 @@ Click **Filter** to narrow the list further. The number on the button shows how 
 
 All text filters are exact matches, not partial matches. They ignore upper and lower case and spaces at the start and end.
 
-The filters change the list, the totals above it and both CSV exports. They do not change the Analytics charts or most sold products. Analytics uses only the store, currency, date range and status filters.
+The filters change the list, the totals above it and both CSV exports. They do not change the Analytics charts or most sold products. Analytics uses only the store, currency and date range, and always counts Open and Closed orders.
 
 ### Dates
 
-The date range includes both the first and the last day, and is matched against the date the order was created. To find accepted orders that are not paid yet, use the **Unpaid** view or the payment filter with a suitable date range.
+The date range includes both the first and the last day, and is matched against the date the order was created. To find accepted orders that are not paid yet, open the **Open** view and tick Pending, Authorized, Partially Paid and Failed in the **Payment** filter, with a suitable date range.
 
 ### Keep the list up to date
 

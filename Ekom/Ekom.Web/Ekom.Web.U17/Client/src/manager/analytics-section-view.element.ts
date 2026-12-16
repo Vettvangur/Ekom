@@ -1,7 +1,7 @@
 import { renderManagerContent } from './manager-shared';
 import type { UmbThemeContext } from '@umbraco-cms/backoffice/themes';
 import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api';
-import { formatDay, formatDayPart, storeDateFormat, renderSectionLoading, renderRowsLoading, storeCurrency, ChartData, CustomerAnalytics, EkomManagerApi, PollChangeGate, ManagerFilters, MostSoldProductsResult, escapeHtml, formatAnalyticsAmount, managerState, managerStyles, renderManagerHeader, ensureManagerCurrency, renderDateRange, bindDateRange, renderOrderViewOptions, renderStatusFilters, pageRange, renderLineChart, downloadBlob } from './manager-shared';
+import { formatDay, formatDayPart, storeDateFormat, renderSectionLoading, renderRowsLoading, storeCurrency, ChartData, CustomerAnalytics, EkomManagerApi, PollChangeGate, ManagerFilters, MostSoldProductsResult, escapeHtml, formatAnalyticsAmount, managerState, managerStyles, renderManagerHeader, ensureManagerCurrency, renderDateRange, bindDateRange, analyticsOrderStatus, salesOrderView, pageRange, renderLineChart, downloadBlob } from './manager-shared';
 import { AnalyticsBucket, AnalyticsMetric, analyticsSummary, groupAnalytics, percentageChange, matchingPreset, presetRange, previousPeriod } from './analytics-data';
 
 /** How long a poll keeps using the comparison period it already has. */
@@ -120,7 +120,7 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
     });
     this.disposed = false;
     if (this.hasAttribute('classic')) {
-      for (const field of ['store', 'dateFrom', 'dateTo', 'orderStatus'] as const) {
+      for (const field of ['store', 'dateFrom', 'dateTo'] as const) {
         const value = this.getAttribute(field.toLowerCase());
         if (value) managerState.filters[field] = value;
       }
@@ -332,7 +332,6 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
     ` : ''}</style>${this.hasAttribute('classic') ? '' : '<link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css"><link rel="stylesheet" href="/App_Plugins/Ekom/dist/analytics-layout.css">'}<section class="ekmManager analytics ekom-design" aria-busy="${this.loading}"><div class="ekmManager__body">${this.hasAttribute('classic') ? '' : renderManagerHeader('analytics')}
       <div class="analytics-toolbar ekom-shared-filters">
         ${this.hasAttribute('classic') ? `<label>Store<select data-field="store">${managerState.stores.map(store => `<option value="${escapeHtml(store.alias)}" ${store.alias === f.store ? 'selected' : ''}>${escapeHtml(store.title)}</option>`).join('')}</select></label>` : ''}
-        ${this.hasAttribute('classic') ? `<label>Order view<select data-field="orderStatus">${renderOrderViewOptions(f.orderStatus)}</select></label>` : renderStatusFilters()}
         ${this.hasAttribute('classic') ? `        <label>Date From<input type="date" data-field="dateFrom" value="${escapeHtml(f.dateFrom)}"></label>
         <label>Date To<input type="date" data-field="dateTo" value="${escapeHtml(f.dateTo)}"></label>
         <label>Date preset<select data-preset><option value="">Custom range</option>${[['today','Today'],['7','Last 7 days'],['30','Last 30 days'],['month','This month'],['year','This year']].map(([v,l])=>`<option value="${v}" ${preset === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -460,7 +459,7 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
 
   private changedFilters(): void {
     this.pageMostSoldProducts = 1;
-    this.dispatchEvent(new CustomEvent('analytics-filters-changed', { bubbles:true, detail: { ...managerState.filters } }));
+    this.dispatchEvent(new CustomEvent('analytics-filters-changed', { bubbles:true, detail: { store: managerState.filters.store, dateFrom: managerState.filters.dateFrom, dateTo: managerState.filters.dateTo } }));
     void this.loadAnalytics();
   }
 
@@ -469,10 +468,16 @@ export class EkomAnalyticsSectionViewElement extends UmbElementMixin(HTMLElement
     if (!bucket || !this.chartFilters) return;
     const filters = { ...this.chartFilters, dateFrom: bucket.start, dateTo: bucket.end };
     for (const key of ['query','paymentProvider','shippingProvider','couponCode','giftcardCode','productSku','trackingSource','trackingMedium','trackingCampaign','trackingTerm','trackingContent','trackingClickId'] as const) filters[key] = '';
+    // The figure counts Open and Closed orders, so Orders lists those two statuses together.
+    Object.assign(filters, { orderStatus: salesOrderView, paymentStatus: '', fulfillmentStatus: '' });
     Object.assign(managerState.filters, filters);
-    if (this.hasAttribute('classic')) this.dispatchEvent(new CustomEvent('analytics-open-orders', { bubbles:true, detail:filters }));
+    if (this.hasAttribute('classic')) {
+      // The classic order list has its own status filter, where this value selects Open and Closed.
+      const { paymentStatus: _paymentStatus, fulfillmentStatus: _fulfillmentStatus, ...detail } = filters;
+      this.dispatchEvent(new CustomEvent('analytics-open-orders', { bubbles:true, detail: { ...detail, orderStatus: analyticsOrderStatus } }));
+    }
     else {
-      const params = new URLSearchParams({ analyticsDrill: '1', store:filters.store, currency:filters.currency || '', start:filters.dateFrom, end:filters.dateTo, orderStatus:filters.orderStatus });
+      const params = new URLSearchParams({ analyticsDrill: '1', store:filters.store, currency:filters.currency || '', start:filters.dateFrom, end:filters.dateTo });
       const link = document.createElement('a');
       link.href = location.pathname.replace(/\/analytics\/?$/, '/orders') + '?' + params;
       this.appendChild(link); link.click(); link.remove();

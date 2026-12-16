@@ -9,6 +9,18 @@ namespace Ekom.Models.Manager
         /// <summary>The number of orders in each requested view. Null unless views were asked for.</summary>
         public IReadOnlyList<OrderViewCount>? ViewCounts { get; set; }
 
+        /// <summary>
+        /// The orders of the selected order status by payment status, with the fulfillment filter applied.
+        /// Null unless status counts were asked for.
+        /// </summary>
+        public IReadOnlyList<OrderStatusCount>? PaymentCounts { get; set; }
+
+        /// <summary>
+        /// The orders of the selected order status by fulfillment status, with the payment filter applied.
+        /// Null unless status counts were asked for.
+        /// </summary>
+        public IReadOnlyList<OrderStatusCount>? FulfillmentCounts { get; set; }
+
         public OrderListData(IEnumerable<OrderData> orders, OrderListDataTotals totals, string? currency = null)
         {
             Orders = orders;
@@ -66,6 +78,15 @@ namespace Ekom.Models.Manager
     public class OrderViewCount
     {
         public string View { get; set; } = string.Empty;
+        public int Count { get; set; }
+    }
+
+    /// <summary>
+    /// Number of orders with one payment or fulfillment status.
+    /// </summary>
+    public class OrderStatusCount
+    {
+        public string Status { get; set; } = string.Empty;
         public int Count { get; set; }
     }
 }

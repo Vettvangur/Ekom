@@ -1,16 +1,16 @@
-var ye = Object.defineProperty;
-var be = (s, h, e) => h in s ? ye(s, h, { enumerable: !0, configurable: !0, writable: !0, value: e }) : s[h] = e;
-var u = (s, h, e) => be(s, typeof h != "symbol" ? h + "" : h, e);
-import { E as ke, P as $e, m, B as j, e as we, r as Se, a as Oe, c as n, b as Le, C as Ee, h as Ce, D as $, w as R, F as Ie, A as q, x as Ae, y as Y, z as Pe, G as X, q as Re, H as qe, o as Te, u as ee, v as Q, k as xe } from "./manager-shared.js";
-import { UmbElementMixin as De } from "@umbraco-cms/backoffice/element-api";
-import { UMB_NOTIFICATION_CONTEXT as _e } from "@umbraco-cms/backoffice/notification";
-const G = ["NotStarted", "Pending", "Authorized", "Paid", "PartiallyPaid", "Failed", "PartiallyRefunded", "Refunded", "Voided"], V = ["Unfulfilled", "Picking", "Picked", "Packed", "PartiallyFulfilled", "Fulfilled"];
-function te(s) {
+var ke = Object.defineProperty;
+var $e = (s, p, e) => p in s ? ke(s, p, { enumerable: !0, configurable: !0, writable: !0, value: e }) : s[p] = e;
+var u = (s, p, e) => $e(s, typeof p != "symbol" ? p + "" : p, e);
+import { E as we, P as Se, m as v, B as T, l as X, e as Oe, C as G, r as Le, a as Ee, c as n, b as Ce, D as Ie, d as Ae, F as $, w as R, A as q, x as Pe, y as ee, z as Re, G as te, q as qe, H as xe, o as Te, u as re, v as Y, i as De } from "./manager-shared.js";
+import { UmbElementMixin as _e } from "@umbraco-cms/backoffice/element-api";
+import { UMB_NOTIFICATION_CONTEXT as Fe } from "@umbraco-cms/backoffice/notification";
+const z = ["NotStarted", "Pending", "Authorized", "Paid", "PartiallyPaid", "Failed", "PartiallyRefunded", "Refunded", "Voided"], B = ["Unfulfilled", "Picking", "Picked", "Packed", "PartiallyFulfilled", "Fulfilled"];
+function ie(s) {
   if (!s || s.requiresReview) return "";
-  const { orderStatus: h, paymentStatus: e, fulfillmentStatus: t } = s;
-  return h === "Closed" && (e !== "Paid" || t !== "Fulfilled") ? "This order is closed. Check the payment and fulfillment details." : h === "Cancelled" && e === "Paid" ? "This cancelled order is still marked paid. Check whether a refund is needed." : h === "Draft" && e === "Paid" ? "This paid draft still needs review. Check the payment and reservations before opening it." : t === "Fulfilled" && e !== "Paid" ? "This order is fulfilled without a paid status. Check the payment details." : h === "Open" && e === "NotStarted" ? "Payment has not started for this open order. Check the payment before processing it." : "";
+  const { orderStatus: p, paymentStatus: e, fulfillmentStatus: t } = s;
+  return p === "Closed" && (e !== "Paid" || t !== "Fulfilled") ? "This order is closed. Check the payment and fulfillment details." : p === "Cancelled" && e === "Paid" ? "This cancelled order is still marked paid. Check whether a refund is needed." : p === "Draft" && e === "Paid" ? "This paid draft still needs review. Check the payment and reservations before opening it." : t === "Fulfilled" && e !== "Paid" ? "This order is fulfilled without a paid status. Check the payment details." : p === "Open" && e === "NotStarted" ? "Payment has not started for this open order. Check the payment before processing it." : "";
 }
-const Fe = [
+const Me = [
   { key: "customerName", label: "Name", property: "name" },
   { key: "customerEmail", label: "Email", property: "email" },
   { key: "customerAddress", label: "Address", property: "address" },
@@ -19,7 +19,7 @@ const Fe = [
   { key: "customerCountry", label: "Country", property: "country" },
   { key: "customerZipCode", label: "Zipcode", property: "zipCode" },
   { key: "customerPhone", label: "Phone", property: "phone" }
-], Me = [
+], Ne = [
   { key: "shippingName", label: "Name", property: "name" },
   { key: "shippingEmail", label: "Email", property: "email" },
   { key: "shippingAddress", label: "Address", property: "address" },
@@ -28,12 +28,12 @@ const Fe = [
   { key: "shippingCountry", label: "Country", property: "country" },
   { key: "shippingZipCode", label: "Zipcode", property: "zipCode" },
   { key: "shippingPhone", label: "Phone", property: "phone" }
-], Ne = 180, re = 1, ie = 2;
-class Ue extends De(HTMLElement) {
+], Ue = 180, se = 1, ae = 2;
+class je extends _e(HTMLElement) {
   constructor() {
     super(...arguments);
-    u(this, "api", new ke());
-    u(this, "pollGate", new $e(() => this.api.orderChangeMarker()));
+    u(this, "api", new we());
+    u(this, "pollGate", new Se(() => this.api.orderChangeMarker()));
     u(this, "notificationContext");
     u(this, "result", { orders: [], count: 0, totalPages: 0 });
     u(this, "page", 1);
@@ -59,6 +59,8 @@ class Ue extends De(HTMLElement) {
     u(this, "stateSaving", !1);
     u(this, "orderListRequest", 0);
     u(this, "viewCounts", {});
+    /** The column whose status filter is open, so it stays open while its choices reload the list. */
+    u(this, "openColumnFilter", "");
     u(this, "returnFocusOrderId");
     u(this, "orderListScroll");
     u(this, "selectedOrder");
@@ -111,7 +113,7 @@ class Ue extends De(HTMLElement) {
     u(this, "exporting", !1);
     u(this, "dismissFulfillmentMenus", (e) => {
       const t = e.composedPath();
-      this.querySelectorAll(".ekom-row-fulfillment[open], .ekom-fulfillment-menu[open]").forEach((r) => {
+      this.querySelectorAll(".ekom-row-fulfillment[open], .ekom-fulfillment-menu[open], .ekom-column-filter[open]").forEach((r) => {
         t.includes(r) || (r.open = !1);
       });
     });
@@ -123,29 +125,29 @@ class Ue extends De(HTMLElement) {
       }
       if (!(this.activeReview && e.key.startsWith("Arrow"))) {
         if (e.key === "Escape") {
-          const a = this.querySelector(".ekom-row-fulfillment[open], .ekom-fulfillment-menu[open]");
-          if (a) {
-            e.preventDefault(), e.stopPropagation(), a.open = !1, (t = a.querySelector("summary")) == null || t.focus();
+          const o = this.querySelector(".ekom-row-fulfillment[open], .ekom-fulfillment-menu[open]");
+          if (o) {
+            e.preventDefault(), e.stopPropagation(), o.open = !1, (t = o.querySelector("summary")) == null || t.focus();
             return;
           }
         }
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key) && this.overlay === "order") {
-          const a = e.composedPath()[0];
-          if (e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || this.customerEditorOpen || this.orderLineEditorOpen || this.shippingProviderEditorOpen || this.stateSaving || this.executingActionKey || this.releasingOrderLock || this.recoveryOperation || (r = a == null ? void 0 : a.closest) != null && r.call(a, 'input, select, textarea, [contenteditable], [role="tablist"], details') || this.querySelector("details[open]")) return;
-          const o = ["ArrowLeft", "ArrowUp"].includes(e.key) ? "Previous order" : "Next order", d = this.querySelector(`.ekom-order-navigation button[aria-label="${o}"]`);
+          const o = e.composedPath()[0];
+          if (e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || this.customerEditorOpen || this.orderLineEditorOpen || this.shippingProviderEditorOpen || this.stateSaving || this.executingActionKey || this.releasingOrderLock || this.recoveryOperation || (r = o == null ? void 0 : o.closest) != null && r.call(o, 'input, select, textarea, [contenteditable], [role="tablist"], details') || this.querySelector("details[open]")) return;
+          const a = ["ArrowLeft", "ArrowUp"].includes(e.key) ? "Previous order" : "Next order", d = this.querySelector(`.ekom-order-navigation button[aria-label="${a}"]`);
           d && !d.disabled && (e.preventDefault(), d.click());
           return;
         }
         if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !this.overlay) {
-          const a = e.composedPath()[0];
-          if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || this.loading || (i = a == null ? void 0 : a.closest) != null && i.call(a, 'input, select, textarea, [contenteditable], [role="tablist"], details') || this.querySelector("details[open]")) return;
-          const o = e.key === "ArrowLeft" ? "Previous page" : "Next page", d = this.querySelector(`.ekom-list-footer button[aria-label="${o}"]`);
+          const o = e.composedPath()[0];
+          if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || this.loading || (i = o == null ? void 0 : o.closest) != null && i.call(o, 'input, select, textarea, [contenteditable], [role="tablist"], details') || this.querySelector("details[open]")) return;
+          const a = e.key === "ArrowLeft" ? "Previous page" : "Next page", d = this.querySelector(`.ekom-list-footer button[aria-label="${a}"]`);
           d && !d.disabled && (e.preventDefault(), d.click());
           return;
         }
         if (e.key === "Tab" && this.overlay) {
-          const a = this.querySelectorAll(".ekmCustomerInformationModal__panel, .ekmOverlay__panel"), o = a.item(a.length - 1), d = o ? Array.from(o.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex="0"]')).filter((c) => !c.closest("[hidden]") && c.getClientRects().length > 0) : [], l = d[0], p = d[d.length - 1];
-          l && p && (!o.contains(document.activeElement) || (e.shiftKey ? document.activeElement === l : document.activeElement === p)) && (e.preventDefault(), (e.shiftKey ? p : l).focus());
+          const o = this.querySelectorAll(".ekmCustomerInformationModal__panel, .ekmOverlay__panel"), a = o.item(o.length - 1), d = a ? Array.from(a.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex="0"]')).filter((c) => !c.closest("[hidden]") && c.getClientRects().length > 0) : [], l = d[0], h = d[d.length - 1];
+          l && h && (!a.contains(document.activeElement) || (e.shiftKey ? document.activeElement === l : document.activeElement === h)) && (e.preventDefault(), (e.shiftKey ? h : l).focus());
           return;
         }
         if (!(e.key !== "Escape" || !this.overlay)) {
@@ -178,12 +180,12 @@ class Ue extends De(HTMLElement) {
       t && this.observe(t.theme, (r) => {
         this.toggleAttribute("data-ekom-dark", r === "umb-dark-theme");
       }, "ekom-manager-theme");
-    }), this.consumeContext(_e, (t) => {
+    }), this.consumeContext(Fe, (t) => {
       this.notificationContext = t;
     }), document.addEventListener("keydown", this.handleKeyDown), document.addEventListener("pointerdown", this.dismissFulfillmentMenus, !0), this.render(), this.initialize();
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), m.filters.orderStatus === "NeedsReview" && (m.filters.orderStatus = "AllOrders"), document.removeEventListener("keydown", this.handleKeyDown), document.removeEventListener("pointerdown", this.dismissFulfillmentMenus, !0), window.clearTimeout(this.searchTimer), window.clearInterval(this.pollingTimer), this.orderListRequest++;
+    super.disconnectedCallback(), document.removeEventListener("keydown", this.handleKeyDown), document.removeEventListener("pointerdown", this.dismissFulfillmentMenus, !0), window.clearTimeout(this.searchTimer), window.clearInterval(this.pollingTimer), this.orderListRequest++;
   }
   setPolling(e) {
     [0, 2, 5, 10, 20, 30].includes(e) && (window.clearInterval(this.pollingTimer), this.pollingSeconds = e, e && (this.pollingTimer = window.setInterval(() => {
@@ -197,48 +199,48 @@ class Ue extends De(HTMLElement) {
   async pollOrders() {
     const e = () => !this.pollingSeconds || !this.isConnected || document.hidden || this.loading || !!this.overlay || this.stateSaving || this.contains(document.activeElement) || !!this.querySelector("details[open]");
     if (e()) return;
-    const t = { ...m.filters };
+    const t = { ...v.filters };
     if (!t.store) return;
     const r = JSON.stringify([t, this.page]), i = await this.pollGate.unchanged(r);
-    if (e() || r !== JSON.stringify([m.filters, this.page])) return;
+    if (e() || r !== JSON.stringify([v.filters, this.page])) return;
     if (i && !this.error) {
       this.flashPolled();
       return;
     }
-    const a = ++this.orderListRequest;
+    const o = ++this.orderListRequest;
     this.loading = !0;
     try {
-      const o = await this.api.searchOrders(t, this.page, 20, this.otherViews(t));
-      if (a !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
-      const d = { ...o, orders: o.orders || [] };
-      if (t.orderStatus === "NeedsReview" && o.count === 0) {
-        m.filters.orderStatus = "AllOrders", this.page = 1, await this.loadOrders();
+      const a = T.map((h) => h.key), d = await this.api.searchOrders(t, this.page, 20, a);
+      if (o !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
+      const l = { ...d, orders: d.orders || [] };
+      if (this.leaveEmptyNeedsReview(t, d.count)) {
+        await this.loadOrders();
         return;
       }
       {
-        const l = { [t.orderStatus]: o.count };
+        const h = {};
         try {
-          for (const p of o.viewCounts ?? await this.api.orderViewCounts(t, this.otherViews(t))) l[p.view] = p.count;
+          for (const c of d.viewCounts ?? await this.api.orderViewCounts(t, a)) h[c.view] = c.count;
         } catch {
         }
-        if (a !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
-        (JSON.stringify(d) !== JSON.stringify(this.result) || j.some((p) => l[p.key] !== this.viewCounts[p.key])) && (this.result = d, this.viewCounts = l, this.loading = !1, this.render());
+        if (o !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
+        (JSON.stringify(l) !== JSON.stringify(this.result) || T.some((c) => h[c.key] !== this.viewCounts[c.key])) && (this.result = l, this.viewCounts = h, this.loading = !1, this.render());
       }
       this.pollGate.refreshed(r), this.flashPolled();
     } catch {
     } finally {
-      a === this.orderListRequest && (this.loading = !1);
+      o === this.orderListRequest && (this.loading = !1);
     }
   }
   async initialize() {
     var t;
     this.api.printingEnabled().then((r) => {
-      m.printingEnabled = r, this.isConnected && this.render();
+      v.printingEnabled = r, this.isConnected && this.render();
     });
     const e = new URLSearchParams(location.search);
     if (e.get("analyticsDrill") === "1") {
-      history.replaceState(history.state, "", location.pathname), m.filters.store = e.get("store") || "", m.filters.currency = e.get("currency") || "", m.filters.dateFrom = e.get("start") || m.filters.dateFrom, m.filters.dateTo = e.get("end") || m.filters.dateTo, m.filters.orderStatus = e.get("orderStatus") || "CompletedOrders";
-      for (const r of ["query", "paymentProvider", "shippingProvider", "couponCode", "giftcardCode", "productSku", "trackingSource", "trackingMedium", "trackingCampaign", "trackingTerm", "trackingContent", "trackingClickId"]) m.filters[r] = "";
+      history.replaceState(history.state, "", location.pathname), v.filters.store = e.get("store") || "", v.filters.currency = e.get("currency") || "", v.filters.dateFrom = e.get("start") || v.filters.dateFrom, v.filters.dateTo = e.get("end") || v.filters.dateTo, v.filters.orderStatus = X;
+      for (const r of ["query", "paymentStatus", "fulfillmentStatus", "paymentProvider", "shippingProvider", "couponCode", "giftcardCode", "productSku", "trackingSource", "trackingMedium", "trackingCampaign", "trackingTerm", "trackingContent", "trackingClickId"]) v.filters[r] = "";
     }
     try {
       const [r, i] = await Promise.all([
@@ -246,9 +248,9 @@ class Ue extends De(HTMLElement) {
         this.api.stores(),
         this.loadConfig()
       ]);
-      if (m.statusList = r || [], m.stores = i || [], !m.filters.store && m.stores.length && (m.filters.store = m.stores[0].alias), this.hasAttribute("classic") || we(), await this.loadFilterProviders(), await this.loadOrders(), (t = m).pendingOrderId || (t.pendingOrderId = new URLSearchParams(location.search).get("orderId") || void 0), m.pendingOrderId) {
-        const a = m.pendingOrderId;
-        m.pendingOrderId = void 0, await this.openOrder(a);
+      if (v.statusList = r || [], v.stores = i || [], !v.filters.store && v.stores.length && (v.filters.store = v.stores[0].alias), this.hasAttribute("classic") || Oe(), await this.loadFilterProviders(), await this.loadOrders(), (t = v).pendingOrderId || (t.pendingOrderId = new URLSearchParams(location.search).get("orderId") || void 0), v.pendingOrderId) {
+        const o = v.pendingOrderId;
+        v.pendingOrderId = void 0, await this.openOrder(o);
       }
     } catch (r) {
       this.error = O(r, "Error loading Ekom Manager."), this.loading = !1, this.render();
@@ -268,60 +270,64 @@ class Ue extends De(HTMLElement) {
     return this.notifyOrderStatusOverride ?? ((e = this.config) == null ? void 0 : e.managerOrderStatusFireEventsByDefault) ?? !1;
   }
   async loadFilterProviders(e = !1) {
-    const t = ++this.filterProvidersRequestId, r = m.filters.store;
-    if ((e || !r) && (m.filters.paymentProvider = "", m.filters.shippingProvider = ""), m.paymentProviders = [], m.shippingFilterProviders = [], !r) {
+    const t = ++this.filterProvidersRequestId, r = v.filters.store;
+    if ((e || !r) && (v.filters.paymentProvider = "", v.filters.shippingProvider = ""), v.paymentProviders = [], v.shippingFilterProviders = [], !r) {
       this.filterProvidersLoading = !1;
       return;
     }
     this.filterProvidersLoading = !0, this.render();
-    const [i, a] = await Promise.allSettled([
+    const [i, o] = await Promise.allSettled([
       this.api.paymentProviders(r),
       this.api.shippingProviders(r)
     ]);
-    if (t !== this.filterProvidersRequestId || r !== m.filters.store)
+    if (t !== this.filterProvidersRequestId || r !== v.filters.store)
       return;
-    const o = i.status === "fulfilled" ? i.value : [], d = a.status === "fulfilled" ? a.value : [];
-    m.paymentProviders = o, m.shippingFilterProviders = d, this.filterProvidersLoading = !1, (i.status === "rejected" || a.status === "rejected") && this.showNotification(
+    const a = i.status === "fulfilled" ? i.value : [], d = o.status === "fulfilled" ? o.value : [];
+    v.paymentProviders = a, v.shippingFilterProviders = d, this.filterProvidersLoading = !1, (i.status === "rejected" || o.status === "rejected") && this.showNotification(
       "warning",
       "Filter options unavailable",
       "Some provider options could not be loaded. Orders can still be searched; reload to try again."
-    ), m.filters.paymentProvider && (m.paymentProviders.some((p) => p.key === m.filters.paymentProvider) || (m.filters.paymentProvider = "")), m.filters.shippingProvider && !d.some((l) => l.key === m.filters.shippingProvider) && (m.filters.shippingProvider = ""), this.render();
+    ), v.filters.paymentProvider && (v.paymentProviders.some((h) => h.key === v.filters.paymentProvider) || (v.filters.paymentProvider = "")), v.filters.shippingProvider && !d.some((l) => l.key === v.filters.shippingProvider) && (v.filters.shippingProvider = ""), this.render();
   }
-  otherViews(e) {
-    return j.map((t) => t.key).filter((t) => t !== e.orderStatus);
+  /**
+   * The Needs review view is hidden while no order needs review. When the last one is resolved,
+   * the list moves on to Open. A search or a column filter that finds nothing leaves the view as it is.
+   */
+  leaveEmptyNeedsReview(e, t) {
+    return e.orderStatus !== "NeedsReview" || t !== 0 || G(e) || e.paymentStatus || e.fulfillmentStatus ? !1 : (v.filters.orderStatus = T[0].key, this.page = 1, !0);
   }
   async loadOrders() {
-    if (!m.filters.store) {
+    if (!v.filters.store) {
       this.loading = !1, this.result = { orders: [], count: 0, totalPages: 0 }, this.stateSaving || this.render();
       return;
     }
-    const e = ++this.orderListRequest, t = { ...m.filters }, r = this.pendingListKey = JSON.stringify([t, this.page]);
+    const e = ++this.orderListRequest, t = { ...v.filters }, r = this.pendingListKey = JSON.stringify([t, this.page]);
     this.loading = !0, this.error = "", this.stateSaving || this.render();
     try {
-      const i = this.otherViews(t), a = await this.api.searchOrders(t, this.page, 20, i);
+      const i = T.map((a) => a.key), o = await this.api.searchOrders(t, this.page, 20, i);
       if (e !== this.orderListRequest) return;
-      if (this.shownListKey = r, this.viewCounts[t.orderStatus] = a.count, t.orderStatus === "NeedsReview" && a.count === 0) {
-        m.filters.orderStatus = "AllOrders", this.page = 1, await this.loadOrders();
+      if (this.shownListKey = r, this.leaveEmptyNeedsReview(t, o.count)) {
+        await this.loadOrders();
         return;
       }
-      (a.viewCounts ? Promise.resolve(a.viewCounts) : this.api.orderViewCounts(t, i).catch(() => [])).then((o) => {
-        e === this.orderListRequest && (i.forEach((d) => delete this.viewCounts[d]), o.forEach((d) => {
+      (o.viewCounts ? Promise.resolve(o.viewCounts) : this.api.orderViewCounts(t, i).catch(() => [])).then((a) => {
+        e === this.orderListRequest && (i.forEach((d) => delete this.viewCounts[d]), a.forEach((d) => {
           this.viewCounts[d.view] = d.count;
         }));
       }).then(() => {
-        e !== this.orderListRequest || !this.isConnected || this.querySelectorAll('[data-action="select-order-view"]').forEach((o) => {
-          const d = this.viewCounts[o.dataset.view || ""];
-          o.dataset.view === "NeedsReview" && (o.hidden = !(d && d > 0));
-          let l = o.querySelector("span");
+        e !== this.orderListRequest || !this.isConnected || this.querySelectorAll('.ekom-order-views [data-action="select-order-view"]').forEach((a) => {
+          const d = this.viewCounts[a.dataset.view || ""];
+          a.dataset.view === "NeedsReview" && (a.hidden = !(d && d > 0));
+          let l = a.querySelector("span");
           if (d === void 0) {
             l == null || l.remove();
             return;
           }
-          l || (l = document.createElement("span"), o.appendChild(l)), l.textContent = String(d);
+          l || (l = document.createElement("span"), a.appendChild(l)), l.textContent = String(d);
         });
       }), this.result = {
-        ...a,
-        orders: a.orders || []
+        ...o,
+        orders: o.orders || []
       };
     } catch (i) {
       if (e !== this.orderListRequest) return;
@@ -331,54 +337,80 @@ class Ue extends De(HTMLElement) {
     }
   }
   render() {
-    var a, o;
-    if (this.orderOpening && ((a = this.querySelector("[data-order-opening]")) == null ? void 0 : a.dataset.orderOpening) === this.returnFocusOrderId) return;
-    const e = this.overlay ? "[data-review-comment]" : '[data-field="query"]', t = this.querySelector(`${e}:focus`), r = (t == null ? void 0 : t.selectionStart) != null ? { start: t.selectionStart, end: t.selectionEnd, direction: t.selectionDirection } : void 0, i = Array.from(this.querySelectorAll(".ekmOverlay, .ekmOverlay__content, .ekmCustomerInformationModal .ekmOverlay__content")).map((d) => d.scrollTop);
-    if (Se(this, `
-      <style>${Oe}</style>
-      <link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css?v=20261116-drafts-view">
+    var d, l, h, c;
+    if (this.orderOpening && ((d = this.querySelector("[data-order-opening]")) == null ? void 0 : d.dataset.orderOpening) === this.returnFocusOrderId) return;
+    const e = this.overlay ? "[data-review-comment]" : '[data-field="query"]', t = this.querySelector(`${e}:focus`), r = (t == null ? void 0 : t.selectionStart) != null ? { start: t.selectionStart, end: t.selectionEnd, direction: t.selectionDirection } : void 0, i = Array.from(this.querySelectorAll(".ekmOverlay, .ekmOverlay__content, .ekmCustomerInformationModal .ekmOverlay__content")).map((m) => m.scrollTop), o = this.querySelector("[data-column-status]:focus"), a = (l = o == null ? void 0 : o.dataset) != null && l.columnStatus ? `[data-column-status="${o.dataset.columnStatus}"][value="${o.value}"]` : "";
+    if (Le(this, `
+      <style>${Ee}</style>
+      <link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css?v=20261216-order-status-tabs">
       <section class="ekmManager ekom-design">
         <div class="ekmManager__body">
           ${this.configError ? `<p class="status status--error" role="alert">${n(this.configError)}</p>` : ""}
-          ${Le("orders")}
+          ${Ce("orders")}
           ${this.renderOrders()}
         </div>
       </section>
       ${this.renderOverlay()}
-    `), this.bindEvents(), r) {
-      const d = this.querySelector(e);
-      d == null || d.focus({ preventScroll: !0 }), d == null || d.setSelectionRange(r.start, r.end, r.direction ?? void 0);
+    `), this.bindEvents(), a && ((h = this.querySelector(a)) == null || h.focus({ preventScroll: !0 })), r) {
+      const m = this.querySelector(e);
+      m == null || m.focus({ preventScroll: !0 }), m == null || m.setSelectionRange(r.start, r.end, r.direction ?? void 0);
     }
-    if (this.isConnected && this.overlay === "order" && !this.querySelector(":focus") && ((o = this.querySelector('[data-action="close-overlay"]')) == null || o.focus({ preventScroll: !0 })), this.querySelectorAll(".ekmOverlay, .ekmOverlay__content, .ekmCustomerInformationModal .ekmOverlay__content").forEach((d, l) => {
-      d.scrollTop = i[l] ?? 0;
+    if (this.isConnected && this.overlay === "order" && !this.querySelector(":focus") && ((c = this.querySelector('[data-action="close-overlay"]')) == null || c.focus({ preventScroll: !0 })), this.querySelectorAll(".ekmOverlay, .ekmOverlay__content, .ekmCustomerInformationModal .ekmOverlay__content").forEach((m, g) => {
+      m.scrollTop = i[g] ?? 0;
     }), this.recoveryScrollTop !== void 0) {
-      const d = this.querySelector(".ekmOverlay");
-      d && (d.scrollTop = this.recoveryScrollTop);
+      const m = this.querySelector(".ekmOverlay");
+      m && (m.scrollTop = this.recoveryScrollTop);
     }
     if (this.orderListScroll) {
-      const { section: d, top: l } = this.orderListScroll;
-      d.scrollTop !== l && (d.scrollTop = l), this.overlay !== "order" && (this.orderListScroll = void 0);
+      const { section: m, top: g } = this.orderListScroll;
+      m.scrollTop !== g && (m.scrollTop = g), this.overlay !== "order" && (this.orderListScroll = void 0);
     }
   }
   renderOrders() {
-    const e = m.filters;
+    const e = v.filters;
     return `${this.renderToolbar()}<section class="ekom-order-list" aria-label="Orders" aria-busy="${this.loading}">
-      <div class="ekom-list-toolbar"><nav class="ekom-order-views" aria-label="Order views">${j.map((t) => `<button type="button" data-action="select-order-view" data-view="${n(t.key)}" ${t.key === "NeedsReview" && !(this.viewCounts[t.key] > 0) ? "hidden" : ""} aria-pressed="${e.orderStatus === t.key}">${t.label}${this.viewCounts[t.key] === void 0 ? "" : `<span>${this.viewCounts[t.key]}</span>`}</button>`).join("")}</nav><div class="ekom-list-search"><label class="ekom-search-field"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input type="search" data-field="query" value="${n(e.query)}" placeholder="Search orders" aria-label="Search orders"></label><button type="button" data-action="open-filter"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>Filter${this.activeFilterCount() ? `<span aria-label="${this.activeFilterCount()} active">${this.activeFilterCount()}</span>` : ""}</button></div></div>
+      <div class="ekom-list-toolbar">${this.renderOrderViews()}<div class="ekom-list-search"><label class="ekom-search-field"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input type="search" data-field="query" value="${n(e.query)}" placeholder="Search orders" aria-label="Search orders"></label><button type="button" data-action="open-filter"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>Filter${this.activeFilterCount() ? `<span aria-label="${this.activeFilterCount()} active">${this.activeFilterCount()}</span>` : ""}</button></div></div>
+      ${this.renderOrderScope()}
       <div class="ekom-inline-totals"><div><span>Orders</span><strong>${n(this.result.count || 0)}</strong></div><div><span>Order amount</span><strong>${n(this.result.grandTotal || "0")}</strong></div><div><span>Average</span><strong>${n(this.result.averageAmount || "0")}</strong></div></div>
       ${this.error ? `<p class="status status--error" role="alert">${n(this.error)}</p>` : ""}
-      ${this.showOrdersLoading ? this.renderOrderTableHead() + Ee() + "</div>" : this.renderOrderTable()}
+      ${this.showOrdersLoading ? this.renderOrderTableHead() + Ie() + "</div>" : this.renderOrderTable()}
       ${this.renderPagination()}
     </section>`;
   }
+  renderOrderViews() {
+    const e = v.filters, t = G(e);
+    return `<nav class="ekom-order-views${t ? " is-searching" : ""}" aria-label="Order views">${T.map((r) => `${r.separated ? '<span class="ekom-order-views-divider" aria-hidden="true"></span>' : ""}<button type="button" data-action="select-order-view" data-view="${n(r.key)}" ${r.key === "NeedsReview" && !(this.viewCounts[r.key] > 0) ? "hidden" : ""} aria-pressed="${!t && e.orderStatus === r.key}">${r.label}${this.viewCounts[r.key] === void 0 ? "" : `<span>${this.viewCounts[r.key]}</span>`}</button>`).join("")}</nav>`;
+  }
+  /** Says which statuses are listed when it is not the selected view: during a search, and for a figure opened from Analytics. */
+  renderOrderScope() {
+    const e = v.filters, t = G(e) ? "Searching Open, Closed, Cancelled and Drafts." : e.orderStatus === X ? "Showing Open and Closed orders." : "";
+    if (!t) return "";
+    const r = T.find((i) => i.key === e.orderStatus) ?? T[0];
+    return `<p class="ekom-order-scope">${t} <button type="button" data-action="select-order-view" data-view="${n(r.key)}">Back to ${r.label}</button></p>`;
+  }
+  renderColumnFilter(e) {
+    const t = e === "payment" ? "Payment" : "Fulfillment", r = v.filters[e === "payment" ? "paymentStatus" : "fulfillmentStatus"].split(",").filter(Boolean), i = e === "payment" ? this.result.paymentCounts : this.result.fulfillmentCounts, o = (l) => {
+      var h;
+      return ((h = i == null ? void 0 : i.find((c) => c.status === l)) == null ? void 0 : h.count) ?? 0;
+    }, d = (e === "payment" ? z : B).filter((l) => !i || r.includes(l) || o(l) > 0).map((l) => `<label><input type="checkbox" data-column-status="${e}" value="${l}" ${r.includes(l) ? "checked" : ""}><span>${l.replace(/([a-z])([A-Z])/g, "$1 $2")}</span>${i ? `<small>${o(l)}</small>` : ""}</label>`).join("");
+    return `<details class="ekom-column-filter" data-column-filter="${e}" ${this.openColumnFilter === e ? "open" : ""}><summary aria-label="Filter by ${t.toLowerCase()} status${r.length ? `, ${r.length} selected` : ""}">${t}<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>${r.length ? `<span>${r.length}</span>` : ""}</summary><div class="ekom-column-filter-menu">${d || "<p>No orders to filter</p>"}${r.length ? `<button type="button" data-action="clear-column-filter" data-column="${e}">Clear</button>` : ""}</div></details>`;
+  }
+  async setColumnFilter(e, t) {
+    v.filters[e === "payment" ? "paymentStatus" : "fulfillmentStatus"] = t.join(","), this.page = 1, await this.loadOrders();
+  }
   renderToolbar() {
-    return `<div class="ekom-shared-filters">${Ce()}<div class="ekom-shared-filter-actions"><details class="ekom-polling${this.pollingSeconds ? " is-active" : ""}"><summary aria-label="Order polling"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg><span>${this.pollingSeconds ? `Polling every ${this.pollingSeconds}s` : "Polling off"}</span><span aria-hidden="true">⌄</span></summary><div class="ekom-poll-options" role="group" aria-label="Polling interval">${[0, 2, 5, 10, 20, 30].map((e) => `<button type="button" data-poll-seconds="${e}" aria-pressed="${e === this.pollingSeconds}"><span aria-hidden="true">•</span>${e ? `Every ${e} seconds` : "Off"}</button>`).join("")}</div></details><button type="button" data-action="open-export">Export</button></div></div>`;
+    return `<div class="ekom-shared-filters">${Ae()}<div class="ekom-shared-filter-actions"><details class="ekom-polling${this.pollingSeconds ? " is-active" : ""}"><summary aria-label="Order polling"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg><span>${this.pollingSeconds ? `Polling every ${this.pollingSeconds}s` : "Polling off"}</span><span aria-hidden="true">⌄</span></summary><div class="ekom-poll-options" role="group" aria-label="Polling interval">${[0, 2, 5, 10, 20, 30].map((e) => `<button type="button" data-poll-seconds="${e}" aria-pressed="${e === this.pollingSeconds}"><span aria-hidden="true">•</span>${e ? `Every ${e} seconds` : "Off"}</button>`).join("")}</div></details><button type="button" data-action="open-export">Export</button></div></div>`;
   }
   renderOrderTable() {
-    return this.result.orders.length ? `${this.renderOrderTableHead()}${this.result.orders.map((e) => this.renderOrderRow(e)).join("")}</div>` : '<div class="ekom-list-message"><h3>No orders match these filters</h3><p>Try a wider date range, another view, or clear the filters.</p><button type="button" data-action="clear-order-filters">Clear filters</button></div>';
+    if (!this.result.orders.length) {
+      const e = '<div class="ekom-list-message"><h3>No orders match these filters</h3><p>Try a wider date range, another view, or clear the filters.</p><button type="button" data-action="clear-order-filters">Clear filters</button></div>';
+      return v.filters.paymentStatus || v.filters.fulfillmentStatus ? `${this.renderOrderTableHead()}</div>${e}` : e;
+    }
+    return `${this.renderOrderTableHead()}${this.result.orders.map((e) => this.renderOrderRow(e)).join("")}</div>`;
   }
   /** Opens the orders table; the caller closes it after the rows. */
   renderOrderTableHead() {
-    return '<div class="ekom-list-table" role="table" aria-label="Orders"><div class="ekom-list-row ekom-list-head" role="row"><span role="columnheader">Order</span><span role="columnheader">Date</span><span role="columnheader">Customer</span><span role="columnheader" class="ekom-align-right">Total</span><span role="columnheader">Payment</span><span role="columnheader">Fulfillment</span><span role="columnheader"><span class="ekom-sr-only">Open order</span></span></div>';
+    return `<div class="ekom-list-table" role="table" aria-label="Orders"><div class="ekom-list-row ekom-list-head" role="row"><span role="columnheader">Order</span><span role="columnheader">Date</span><span role="columnheader">Customer</span><span role="columnheader" class="ekom-align-right">Total</span><span role="columnheader">${this.renderColumnFilter("payment")}</span><span role="columnheader">${this.renderColumnFilter("fulfillment")}</span><span role="columnheader"><span class="ekom-sr-only">Open order</span></span></div>`;
   }
   /** Placeholder rows while a different list is on its way; a refresh of the list on screen keeps its rows. */
   get showOrdersLoading() {
@@ -403,30 +435,29 @@ class Ue extends De(HTMLElement) {
   renderOverlay() {
     return this.overlay === "filter" ? this.renderFilterOverlay() : this.overlay === "export" ? this.renderExportOverlay() : this.overlay === "order" && this.orderOpening ? this.renderOrderOpening() : this.overlay === "order" && this.selectedOrder ? this.renderOrderOverlay(this.selectedOrder) : "";
   }
-  /** How many of the filter dialog's fields are set. A status picked through a tab is not counted: the tab already shows it. */
+  /** How many of the filter dialog's fields are set. */
   activeFilterCount() {
-    const e = m.filters;
-    return (e.orderStatus.startsWith("states:") && !j.some((i) => i.key === e.orderStatus) ? e.orderStatus.slice(7).split(";").filter(Boolean).length : 0) + ["paymentProvider", "shippingProvider", "giftcardCode", "productSku", "couponCode", "trackingSource", "trackingMedium", "trackingCampaign", "trackingTerm", "trackingContent", "trackingClickId"].filter((i) => e[i]).length;
+    const e = v.filters;
+    return ["paymentProvider", "shippingProvider", "giftcardCode", "productSku", "couponCode", "trackingSource", "trackingMedium", "trackingCampaign", "trackingTerm", "trackingContent", "trackingClickId"].filter((r) => e[r]).length;
   }
   renderFilterOverlay() {
-    const e = m.filters;
+    const e = v.filters;
     return `
       <div class="ekmOverlay ekom-filter-overlay">
         <div class="ekmOverlay__panel ekom-filter-panel" role="dialog" aria-modal="true" aria-label="Filter orders">
-          <div class="ekmOverlay__header"><div><h2>Filter orders</h2><p>Status filters also apply to Analytics and Customers</p></div><button class="btn-reset" type="button" data-action="close-overlay" aria-label="Close filters">&times;</button></div>
+          <div class="ekmOverlay__header"><div><h2>Filter orders</h2></div><button class="btn-reset" type="button" data-action="close-overlay" aria-label="Close filters">&times;</button></div>
           <div class="ekmOverlay__content">
-            <h3>Status</h3><div class="ekom-status-filter-grid">${[["Order", ["Draft", "Open", "Closed", "Cancelled"]], ["Payment", G], ["Fulfillment", V]].map(([t, r], i) => `<label class="control-group">${t}<select data-status-dimension="${i}">${Ie(i, r, e.orderStatus.startsWith("states:") && e.orderStatus.slice(7).split(";")[i] || "")}</select></label>`).join("")}</div>
             <h3>Payment &amp; shipping</h3><div class="ekom-filter-fields">
             <label class="control-group">Payment provider
               <select data-filter-field="paymentProvider" ${this.filterProvidersLoading ? "disabled" : ""}>
                 <option value="">Select payment provider</option>
-                ${m.paymentProviders.map((t) => `<option value="${n(t.key)}" ${e.paymentProvider === t.key ? "selected" : ""}>${n(t.title)}</option>`).join("")}
+                ${v.paymentProviders.map((t) => `<option value="${n(t.key)}" ${e.paymentProvider === t.key ? "selected" : ""}>${n(t.title)}</option>`).join("")}
               </select>
             </label>
             <label class="control-group">Shipping provider
               <select data-filter-field="shippingProvider" ${this.filterProvidersLoading ? "disabled" : ""}>
                 <option value="">All shipping providers</option>
-                ${m.shippingFilterProviders.map((t) => `<option value="${n(t.key)}" ${e.shippingProvider === t.key ? "selected" : ""}>${n(t.title)}</option>`).join("")}
+                ${v.shippingFilterProviders.map((t) => `<option value="${n(t.key)}" ${e.shippingProvider === t.key ? "selected" : ""}>${n(t.title)}</option>`).join("")}
               </select>
             </label>
             ${this.renderFilterInput("giftcardCode", "Gift card number:", "Full gift card number")}</div><h3>Order contents <small>Exact match</small></h3><div class="ekom-filter-fields ekom-filter-two">${this.renderFilterInput("productSku", "Product SKU", "Exact SKU")}${this.renderFilterInput("couponCode", "Coupon code", "Exact order-level coupon code")}</div><h3>Tracking</h3><div class="ekom-filter-fields ekom-filter-two">
@@ -449,27 +480,27 @@ class Ue extends De(HTMLElement) {
     const r = e.status;
     if (!this.config || this.configError || !r || r.requiresReview) return q(r == null ? void 0 : r.paymentStatus);
     const i = this.stateSaving || t && this.statusEditBlocked();
-    return `<details class="ekom-row-fulfillment ekom-payment-menu" name="ekom-row-fulfillment"><summary aria-label="Set payment for order ${n(e.referenceId)}">${q(r.paymentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set payment</h4>${G.map((a) => `<button type="button" data-action="set-payment" data-detail="${t}" data-order-id="${n(e.uniqueId)}" data-value="${a}" aria-pressed="${r.paymentStatus === a}" ${i ? "disabled" : ""}>${this.renderStateDot(a)}${a.replace(/([a-z])([A-Z])/g, "$1 $2")}<span class="ekom-status-check">${r.paymentStatus === a ? "✓" : ""}</span></button>`).join("")}<p class="ekom-payment-note">Updates the recorded status immediately. Does not move money through the payment provider.</p>${t ? this.renderStatusEventsToggle() : `<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? !0 ? "checked" : ""}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label>`}</div></details>`;
+    return `<details class="ekom-row-fulfillment ekom-payment-menu" name="ekom-row-fulfillment"><summary aria-label="Set payment for order ${n(e.referenceId)}">${q(r.paymentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set payment</h4>${z.map((o) => `<button type="button" data-action="set-payment" data-detail="${t}" data-order-id="${n(e.uniqueId)}" data-value="${o}" aria-pressed="${r.paymentStatus === o}" ${i ? "disabled" : ""}>${this.renderStateDot(o)}${o.replace(/([a-z])([A-Z])/g, "$1 $2")}<span class="ekom-status-check">${r.paymentStatus === o ? "✓" : ""}</span></button>`).join("")}<p class="ekom-payment-note">Updates the recorded status immediately. Does not move money through the payment provider.</p>${t ? this.renderStatusEventsToggle() : `<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? !0 ? "checked" : ""}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label>`}</div></details>`;
   }
   async changePayment(e) {
     var d;
     const t = e.dataset.detail === "true", r = t ? this.selectedOrder : this.result.orders.find((l) => l.uniqueId === e.dataset.orderId), i = e.dataset.value || "";
-    if (e.disabled || this.stateSaving || !this.config || this.configError || !(r != null && r.status) || r.status.requiresReview || !G.includes(i)) return;
-    const a = e.closest("details");
+    if (e.disabled || this.stateSaving || !this.config || this.configError || !(r != null && r.status) || r.status.requiresReview || !z.includes(i)) return;
+    const o = e.closest("details");
     if (r.status.paymentStatus === i) {
-      a == null || a.removeAttribute("open");
+      o == null || o.removeAttribute("open");
       return;
     }
     if (t) {
-      a == null || a.removeAttribute("open"), await this.changeState(`Payment${i}`);
+      o == null || o.removeAttribute("open"), await this.changeState(`Payment${i}`);
       return;
     }
-    const o = ((d = a == null ? void 0 : a.querySelector("[data-row-events]")) == null ? void 0 : d.checked) ?? this.config.managerOrderStatusFireEventsByDefault ?? !0;
-    this.stateSaving = !0, a == null || a.querySelectorAll("button").forEach((l) => {
+    const a = ((d = o == null ? void 0 : o.querySelector("[data-row-events]")) == null ? void 0 : d.checked) ?? this.config.managerOrderStatusFireEventsByDefault ?? !0;
+    this.stateSaving = !0, o == null || o.querySelectorAll("button").forEach((l) => {
       l.disabled = !0;
     });
     try {
-      const l = await this.api.changeOrderStates(r.uniqueId, r.status.revision, `Payment${i}`, o);
+      const l = await this.api.changeOrderStates(r.uniqueId, r.status.revision, `Payment${i}`, a);
       this.showStatusResult(l, "Payment status updated.");
     } catch (l) {
       this.showError(O(l, "Error updating payment status."));
@@ -479,23 +510,23 @@ class Ue extends De(HTMLElement) {
   }
   renderRowFulfillment(e) {
     const t = e.status;
-    return !this.config || this.configError || !t || t.requiresReview ? q(t == null ? void 0 : t.fulfillmentStatus) : `<details class="ekom-row-fulfillment" name="ekom-row-fulfillment"><summary aria-label="Set fulfillment for order ${n(e.referenceId)}">${q(t.fulfillmentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set fulfillment</h4>${V.map((r) => `<button type="button" data-action="set-row-fulfillment" data-order-id="${n(e.uniqueId)}" data-value="${r}" aria-pressed="${t.fulfillmentStatus === r}" ${this.stateSaving ? "disabled" : ""}>${this.renderStateDot(r)}${r.replace(/([a-z])([A-Z])/g, "$1 $2")}<span class="ekom-status-check">${t.fulfillmentStatus === r ? "✓" : ""}</span></button>`).join("")}<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? !0 ? "checked" : ""}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label></div></details>`;
+    return !this.config || this.configError || !t || t.requiresReview ? q(t == null ? void 0 : t.fulfillmentStatus) : `<details class="ekom-row-fulfillment" name="ekom-row-fulfillment"><summary aria-label="Set fulfillment for order ${n(e.referenceId)}">${q(t.fulfillmentStatus)}<span aria-hidden="true">▾</span></summary><div class="ekom-row-fulfillment-menu"><h4>Set fulfillment</h4>${B.map((r) => `<button type="button" data-action="set-row-fulfillment" data-order-id="${n(e.uniqueId)}" data-value="${r}" aria-pressed="${t.fulfillmentStatus === r}" ${this.stateSaving ? "disabled" : ""}>${this.renderStateDot(r)}${r.replace(/([a-z])([A-Z])/g, "$1 $2")}<span class="ekom-status-check">${t.fulfillmentStatus === r ? "✓" : ""}</span></button>`).join("")}<label><input type="checkbox" data-row-events ${this.config.managerOrderStatusFireEventsByDefault ?? !0 ? "checked" : ""}><span><strong>Trigger status events</strong><small>Runs any handlers set up for this status</small></span></label></div></details>`;
   }
   async changeRowFulfillment(e) {
-    var o;
+    var a;
     const t = this.result.orders.find((d) => d.uniqueId === e.dataset.orderId), r = e.dataset.value || "";
-    if (e.disabled || this.stateSaving || !this.config || this.configError || !(t != null && t.status) || t.status.requiresReview || !V.includes(r)) return;
+    if (e.disabled || this.stateSaving || !this.config || this.configError || !(t != null && t.status) || t.status.requiresReview || !B.includes(r)) return;
     const i = e.closest("details");
     if (t.status.fulfillmentStatus === r) {
       i == null || i.removeAttribute("open");
       return;
     }
-    const a = ((o = i == null ? void 0 : i.querySelector("[data-row-events]")) == null ? void 0 : o.checked) ?? this.config.managerOrderStatusFireEventsByDefault ?? !0;
+    const o = ((a = i == null ? void 0 : i.querySelector("[data-row-events]")) == null ? void 0 : a.checked) ?? this.config.managerOrderStatusFireEventsByDefault ?? !0;
     this.stateSaving = !0, i == null || i.querySelectorAll("button").forEach((d) => {
       d.disabled = !0;
     });
     try {
-      const d = await this.api.changeOrderStates(t.uniqueId, t.status.revision, r === "Fulfilled" ? "Fulfill" : r, a);
+      const d = await this.api.changeOrderStates(t.uniqueId, t.status.revision, r === "Fulfilled" ? "Fulfill" : r, o);
       this.showStatusResult(d, "Fulfillment status updated.");
     } catch (d) {
       this.showError(O(d, "Error updating fulfillment status."));
@@ -506,7 +537,7 @@ class Ue extends De(HTMLElement) {
   renderFilterInput(e, t, r) {
     return `
       <label class="control-group">${n(t)}
-        <input type="text" data-filter-field="${n(e)}" value="${n(m.filters[e])}" placeholder="${n(r)}">
+        <input type="text" data-filter-field="${n(e)}" value="${n(v.filters[e])}" placeholder="${n(r)}">
       </label>
     `;
   }
@@ -524,15 +555,15 @@ class Ue extends De(HTMLElement) {
   renderOrderOpening() {
     var t;
     const e = (t = this.result.orders.find((r) => r.uniqueId === this.returnFocusOrderId)) == null ? void 0 : t.referenceId;
-    return `<div class="ekmOverlay ekom-order-drawer ekom-design-drawer" role="dialog" aria-modal="true" aria-label="Order details" aria-busy="true" data-order-opening="${n(this.returnFocusOrderId)}"><div class="ekmOverlay__panel ekmOrderOverlay__panel"><header class="ekom-panel-heading"><div class="ekom-order-heading-copy"><h2>${e ? `#${n(e)}` : "Order"}</h2>${Ae("Loading order…")}</div>${Y('<button type="button" data-action="close-overlay" aria-label="Close order">×</button>')}</header><div class="ekmOverlay__content ekmOrder">${Pe()}</div></div></div>`;
+    return `<div class="ekmOverlay ekom-order-drawer ekom-design-drawer" role="dialog" aria-modal="true" aria-label="Order details" aria-busy="true" data-order-opening="${n(this.returnFocusOrderId)}"><div class="ekmOverlay__panel ekmOrderOverlay__panel"><header class="ekom-panel-heading"><div class="ekom-order-heading-copy"><h2>${e ? `#${n(e)}` : "Order"}</h2>${Pe("Loading order…")}</div>${ee('<button type="button" data-action="close-overlay" aria-label="Close order">×</button>')}</header><div class="ekmOverlay__content ekmOrder">${Re()}</div></div></div>`;
   }
   renderOrderOverlay(e) {
-    var i, a, o, d, l, p;
+    var i, o, a, d, l, h;
     const t = this.result.orders.findIndex((c) => c.uniqueId === e.uniqueId);
     return `<div class="ekmOverlay ekom-order-drawer ekom-design-drawer" role="dialog" aria-modal="true" aria-label="Order details"><div class="ekmOverlay__panel ekmOrderOverlay__panel"><header class="ekom-panel-heading"><nav class="ekom-order-navigation" aria-label="Order navigation">${[-1, 1].map((c) => {
-      const v = t >= 0 ? this.result.orders[t + c] : void 0, y = c < 0 ? "Previous order" : "Next order";
-      return `<button type="button" data-action="view-order" data-order-id="${n((v == null ? void 0 : v.uniqueId) || "")}" aria-label="${y}" title="${y} on this page (${c < 0 ? "← / ↑" : "→ / ↓"})" ${!v || this.stateSaving || this.executingActionKey ? "disabled" : ""}>${c < 0 ? "‹" : "›"}</button>`;
-    }).join("")}</nav><div class="ekom-order-heading-copy"><h2>#${n(e.referenceId)} ${q((i = e.status) == null ? void 0 : i.paymentStatus)} ${q((a = e.status) == null ? void 0 : a.fulfillmentStatus)} ${q((o = e.status) == null ? void 0 : o.orderStatus)}</h2><p>${R((l = (d = e.customerInformation) == null ? void 0 : d.customer) == null ? void 0 : l.name)} · ${n($(e.createDate))} · ${n(((p = e.storeInfo) == null ? void 0 : p.alias) || e.storeAlias)} · <span class="ekom-heading-order-id"><span>${n(e.uniqueId)}</span><button type="button" class="ekom-copy-order-id" data-action="copy-order-id" aria-label="Copy order ID" title="Copy order ID"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button></span></p></div>${Y('<button type="button" data-action="close-overlay" aria-label="Close order">×</button>')}</header><div class="ekmOverlay__content ekmOrder">${this.renderOrderDetails(e)}</div></div></div>${this.customerEditorOpen ? this.renderCustomerEditor() : ""}${this.orderLineEditorOpen ? this.renderOrderLineEditor() : ""}${this.shippingProviderEditorOpen ? this.renderShippingProviderEditor() : ""}${this.shipmentTrackingEditorOpen ? this.renderShipmentTrackingEditor() : ""}${this.activeReview ? this.renderReviewDialog() : ""}`;
+      const m = t >= 0 ? this.result.orders[t + c] : void 0, g = c < 0 ? "Previous order" : "Next order";
+      return `<button type="button" data-action="view-order" data-order-id="${n((m == null ? void 0 : m.uniqueId) || "")}" aria-label="${g}" title="${g} on this page (${c < 0 ? "← / ↑" : "→ / ↓"})" ${!m || this.stateSaving || this.executingActionKey ? "disabled" : ""}>${c < 0 ? "‹" : "›"}</button>`;
+    }).join("")}</nav><div class="ekom-order-heading-copy"><h2>#${n(e.referenceId)} ${q((i = e.status) == null ? void 0 : i.paymentStatus)} ${q((o = e.status) == null ? void 0 : o.fulfillmentStatus)} ${q((a = e.status) == null ? void 0 : a.orderStatus)}</h2><p>${R((l = (d = e.customerInformation) == null ? void 0 : d.customer) == null ? void 0 : l.name)} · ${n($(e.createDate))} · ${n(((h = e.storeInfo) == null ? void 0 : h.alias) || e.storeAlias)} · <span class="ekom-heading-order-id"><span>${n(e.uniqueId)}</span><button type="button" class="ekom-copy-order-id" data-action="copy-order-id" aria-label="Copy order ID" title="Copy order ID"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button></span></p></div>${ee('<button type="button" data-action="close-overlay" aria-label="Close order">×</button>')}</header><div class="ekmOverlay__content ekmOrder">${this.renderOrderDetails(e)}</div></div></div>${this.customerEditorOpen ? this.renderCustomerEditor() : ""}${this.orderLineEditorOpen ? this.renderOrderLineEditor() : ""}${this.shippingProviderEditorOpen ? this.renderShippingProviderEditor() : ""}${this.shipmentTrackingEditorOpen ? this.renderShipmentTrackingEditor() : ""}${this.activeReview ? this.renderReviewDialog() : ""}`;
   }
   statusEditBlocked(e = !1) {
     var r, i;
@@ -541,23 +572,23 @@ class Ue extends De(HTMLElement) {
   }
   renderOrderDetails(e) {
     var w, C, I, L, A;
-    const t = ((w = e.customerInformation) == null ? void 0 : w.customer) || {}, r = ((C = e.customerInformation) == null ? void 0 : C.shipping) || {}, i = e.status, a = [{ key: "order", label: "Order" }, { key: "activity", label: "Activity log" }, { key: "tracking", label: "Tracking & consent" }], o = !this.config || !!this.configError || this.stateSaving || !i || i.requiresReview, d = (b, T) => `<section id="ekom-order-panel-${b}" role="tabpanel" aria-labelledby="ekom-order-tab-${b}" ${this.orderTab === b ? "" : "hidden"}>${T}</section>`, l = `<div class="ekom-order-columns"><main class="ekom-order-main">
+    const t = ((w = e.customerInformation) == null ? void 0 : w.customer) || {}, r = ((C = e.customerInformation) == null ? void 0 : C.shipping) || {}, i = e.status, o = [{ key: "order", label: "Order" }, { key: "activity", label: "Activity log" }, { key: "tracking", label: "Tracking & consent" }], a = !this.config || !!this.configError || this.stateSaving || !i || i.requiresReview, d = (b, x) => `<section id="ekom-order-panel-${b}" role="tabpanel" aria-labelledby="ekom-order-tab-${b}" ${this.orderTab === b ? "" : "hidden"}>${x}</section>`, l = `<div class="ekom-order-columns"><main class="ekom-order-main">
       <section class="ekom-detail-card">${this.renderDesignOrderLines(e)}</section>
       ${this.renderPaymentCard(e)}
       ${this.renderShipment(e)}
       ${Object.keys(e.customData || {}).length ? `<section class="ekom-detail-card"><h3>Notes</h3>${this.renderOrderCustomData(e)}</section>` : ""}
-    </main><aside class="ekom-customer-sidebar"><section class="ekom-detail-card"><div class="ekom-card-heading"><h3>Customer</h3>${t.email || t.userName ? '<button type="button" class="ekom-customer-open" data-action="open-customer">Open customer</button>' : ""}</div>${t.email || t.userName ? `<button type="button" class="ekom-customer-open ekom-customer-name" data-action="open-customer">${R(t.name || t.email || t.userName)}</button>` : `<strong>${R(t.name)}</strong>`}<div class="ekom-card-heading"><h4>Contact information</h4><button type="button" class="btn-reset" data-action="open-customer-editor">Edit</button></div><p>${R(t.email)}</p><p>${R(t.phone)}</p><h4>Shipping address</h4>${H(r) ? `${this.renderAddress(r)}${this.renderExtraProperties(r.properties, "shipping")}` : "<p>Same as billing address</p>"}<h4>Billing address</h4>${this.renderAddress(t)}${this.renderExtraProperties(t.properties, "customer")}</section></aside></div>`, p = this.renderStatusEventsToggle(), c = (b) => n((b || "Needs review").replace(/([a-z])([A-Z])/g, "$1 $2")), v = (i == null ? void 0 : i.orderStatus) === "Draft", y = [
+    </main><aside class="ekom-customer-sidebar"><section class="ekom-detail-card"><div class="ekom-card-heading"><h3>Customer</h3>${t.email || t.userName ? '<button type="button" class="ekom-customer-open" data-action="open-customer">Open customer</button>' : ""}</div>${t.email || t.userName ? `<button type="button" class="ekom-customer-open ekom-customer-name" data-action="open-customer">${R(t.name || t.email || t.userName)}</button>` : `<strong>${R(t.name)}</strong>`}<div class="ekom-card-heading"><h4>Contact information</h4><button type="button" class="btn-reset" data-action="open-customer-editor">Edit</button></div><p>${R(t.email)}</p><p>${R(t.phone)}</p><h4>Shipping address</h4>${W(r) ? `${this.renderAddress(r)}${this.renderExtraProperties(r.properties, "shipping")}` : "<p>Same as billing address</p>"}<h4>Billing address</h4>${this.renderAddress(t)}${this.renderExtraProperties(t.properties, "customer")}</section></aside></div>`, h = this.renderStatusEventsToggle(), c = (b) => n((b || "Needs review").replace(/([a-z])([A-Z])/g, "$1 $2")), m = (i == null ? void 0 : i.orderStatus) === "Draft", g = [
       ["Draft", "Draft", "Move to draft"],
-      v ? ["Open", "Open", "Open order"] : ["Open", "Reopen", "Reopen order"],
+      m ? ["Open", "Open", "Open order"] : ["Open", "Reopen", "Reopen order"],
       ["Closed", "Close", "Close order"],
       ["Cancelled", "Cancel", "Cancel order"]
-    ].filter(([b]) => b !== (i == null ? void 0 : i.orderStatus)), k = i ? `<details class="ekom-lifecycle-menu"><summary aria-label="Order status">${this.renderStateDot(i.orderStatus)}${c(i.orderStatus)} ▾</summary><div>${y.map(([, b, T]) => `<button type="button" data-action="order-state-command" data-command="${b}" ${o || this.statusEditBlocked(b === "Open") ? "disabled" : ""}>${T}</button>`).join("")}${p}</div></details>` : q(null), g = o || this.statusEditBlocked(), f = this.statusEditBlocked() && !((I = this.orderLockStatus) != null && I.hasLock) && !this.orderLockLoading && !this.orderLockError ? ((L = this.orderLockStatus) == null ? void 0 : L.attemptState) === "CompletionPending" && v ? "Checkout completion is pending. Check the capture in Payment attempts before choosing Open order. Other status changes are paused." : "A checkout attempt is still active. Review Payment attempts and the activity log before changing statuses." : te(i);
-    return `<div class="ekom-status-controls"><div class="ekom-order-control"><span>Order</span>${k}</div><div class="ekom-payment-control"><span>Payment</span>${this.renderPaymentMenu(e, !0)}</div><div class="ekom-fulfillment-control"><span>Fulfillment</span><details class="ekom-lifecycle-menu ekom-fulfillment-menu"><summary aria-label="Fulfillment status" ${g ? 'aria-disabled="true"' : ""}>${this.renderStateDot(i == null ? void 0 : i.fulfillmentStatus)}<span data-fulfillment-label>${c(i == null ? void 0 : i.fulfillmentStatus)}</span><span class="ekom-status-chevron">▾</span></summary><div>${V.map((b) => `<button type="button" data-action="choose-fulfillment" data-value="${b}" aria-pressed="${(i == null ? void 0 : i.fulfillmentStatus) === b}" ${g ? "disabled" : ""}>${this.renderStateDot(b)}${c(b)}<span class="ekom-status-check">${(i == null ? void 0 : i.fulfillmentStatus) === b ? "✓" : ""}</span></button>`).join("")}${p}</div></details></div>${this.stateSaving ? '<span class="ekom-status-saving" role="status">Saving...</span>' : ""}</div>
-      ${f ? `<p class="status" role="status">${f}</p>` : ""}
+    ].filter(([b]) => b !== (i == null ? void 0 : i.orderStatus)), k = i ? `<details class="ekom-lifecycle-menu"><summary aria-label="Order status">${this.renderStateDot(i.orderStatus)}${c(i.orderStatus)} ▾</summary><div>${g.map(([, b, x]) => `<button type="button" data-action="order-state-command" data-command="${b}" ${a || this.statusEditBlocked(b === "Open") ? "disabled" : ""}>${x}</button>`).join("")}${h}</div></details>` : q(null), f = a || this.statusEditBlocked(), y = this.statusEditBlocked() && !((I = this.orderLockStatus) != null && I.hasLock) && !this.orderLockLoading && !this.orderLockError ? ((L = this.orderLockStatus) == null ? void 0 : L.attemptState) === "CompletionPending" && m ? "Checkout completion is pending. Check the capture in Payment attempts before choosing Open order. Other status changes are paused." : "A checkout attempt is still active. Review Payment attempts and the activity log before changing statuses." : ie(i);
+    return `<div class="ekom-status-controls"><div class="ekom-order-control"><span>Order</span>${k}</div><div class="ekom-payment-control"><span>Payment</span>${this.renderPaymentMenu(e, !0)}</div><div class="ekom-fulfillment-control"><span>Fulfillment</span><details class="ekom-lifecycle-menu ekom-fulfillment-menu"><summary aria-label="Fulfillment status" ${f ? 'aria-disabled="true"' : ""}>${this.renderStateDot(i == null ? void 0 : i.fulfillmentStatus)}<span data-fulfillment-label>${c(i == null ? void 0 : i.fulfillmentStatus)}</span><span class="ekom-status-chevron">▾</span></summary><div>${B.map((b) => `<button type="button" data-action="choose-fulfillment" data-value="${b}" aria-pressed="${(i == null ? void 0 : i.fulfillmentStatus) === b}" ${f ? "disabled" : ""}>${this.renderStateDot(b)}${c(b)}<span class="ekom-status-check">${(i == null ? void 0 : i.fulfillmentStatus) === b ? "✓" : ""}</span></button>`).join("")}${h}</div></details></div>${this.stateSaving ? '<span class="ekom-status-saving" role="status">Saving...</span>' : ""}</div>
+      ${y ? `<p class="status" role="status">${y}</p>` : ""}
       ${i != null && i.requiresReview ? '<p class="status" role="status">Historical payment or fulfillment needs review before updating this order.</p>' : ""}
       ${this.configError ? `<p class="status status--error" role="alert">${n(this.configError)}</p>` : ""}
       <span class="ekom-sr-only">Payment: ${n((A = e.chargedAmount) == null ? void 0 : A.currencyString)}</span>${this.renderOrderLockStatus()}${this.renderOrderActions()}${this.renderGiftcardRecovery()}${this.renderReviews()}
-      <div class="ekom-order-tabs" role="tablist" aria-label="Order sections">${a.map((b) => `<button type="button" id="ekom-order-tab-${b.key}" role="tab" aria-selected="${this.orderTab === b.key}" aria-controls="ekom-order-panel-${b.key}" tabindex="${this.orderTab === b.key ? 0 : -1}" data-action="select-order-tab" data-tab="${b.key}">${b.label}</button>`).join("")}</div>
+      <div class="ekom-order-tabs" role="tablist" aria-label="Order sections">${o.map((b) => `<button type="button" id="ekom-order-tab-${b.key}" role="tab" aria-selected="${this.orderTab === b.key}" aria-controls="ekom-order-panel-${b.key}" tabindex="${this.orderTab === b.key ? 0 : -1}" data-action="select-order-tab" data-tab="${b.key}">${b.label}</button>`).join("")}</div>
       ${d("order", l)}${d("activity", this.renderActivityLogs())}${d("tracking", this.renderTracking(e) + this.renderConsent(e))}`;
   }
   selectOrderTab(e) {
@@ -592,21 +623,21 @@ class Ue extends De(HTMLElement) {
     const t = Object.entries(e.customData || {}).filter(([r, i]) => r.trim() && typeof i == "string" && i.trim());
     return t.length ? `<dl class="ekmOrderCustomData" aria-label="Order custom data">${t.map(([r, i]) => `
       <div class="ekmOrderCustomData__item">
-        <dt class="ekmOrderCustomData__key">${n(ne(r))}</dt>
+        <dt class="ekmOrderCustomData__key">${n(le(r))}</dt>
         <dd class="ekmOrderCustomData__value">${R(i)}</dd>
       </div>`).join("")}</dl>` : "";
   }
   renderPaymentCard(e) {
-    var o, d, l, p, c, v, y, k, g, f, w, C, I;
-    const t = (e.orderLines || []).reduce((L, A) => L + (Number(A.quantity) || 0), 0), r = ((o = e.shippingProvider) == null ? void 0 : o.title) || ((l = (d = e.shippingProvider) == null ? void 0 : d.properties) == null ? void 0 : l.nodeName) || "", i = this.giftcardEligibleValue(e), a = (L, A, b, T = !1) => `<div${T ? ' class="ekom-money-total"' : ""}><dt>${n(L)}</dt><dd class="ekom-money-description">${n(A)}</dd><dd>${n(b || "—")}</dd></div>`;
-    return `<section class="ekom-detail-card ekom-payment-card"><h3>Payment ${q((p = e.status) == null ? void 0 : p.paymentStatus)}</h3><dl class="ekom-money-summary">${a("Subtotal", `${t} ${t === 1 ? "item" : "items"}`, (v = (c = e.subTotal) == null ? void 0 : c.withVat) == null ? void 0 : v.currencyString)}${a("Discount", e.coupon || "—", (y = e.discountAmount) != null && y.currencyString ? `${Number(e.discountAmount.value) ? "-" : ""}${e.discountAmount.currencyString}` : "")}${a("Shipping", r, (f = (g = (k = e.shippingProvider) == null ? void 0 : k.price) == null ? void 0 : g.withVat) == null ? void 0 : f.currencyString)}${i ? a("Gift cards", "Eligible value, already applied to the total", this.formatGiftcardAmount(i, e)) : ""}${a("Tax", "Included in total", (w = e.chargedVat) == null ? void 0 : w.currencyString)}${a("Total", "", (C = e.chargedAmount) == null ? void 0 : C.currencyString, !0)}</dl>${(I = e.giftcards) != null && I.length ? `<div class="ekom-payment-breakdown">${this.renderGiftcards(e)}</div>` : ""}${this.renderPaymentDetails(e)}</section>`;
+    var a, d, l, h, c, m, g, k, f, y, w, C, I;
+    const t = (e.orderLines || []).reduce((L, A) => L + (Number(A.quantity) || 0), 0), r = ((a = e.shippingProvider) == null ? void 0 : a.title) || ((l = (d = e.shippingProvider) == null ? void 0 : d.properties) == null ? void 0 : l.nodeName) || "", i = this.giftcardEligibleValue(e), o = (L, A, b, x = !1) => `<div${x ? ' class="ekom-money-total"' : ""}><dt>${n(L)}</dt><dd class="ekom-money-description">${n(A)}</dd><dd>${n(b || "—")}</dd></div>`;
+    return `<section class="ekom-detail-card ekom-payment-card"><h3>Payment ${q((h = e.status) == null ? void 0 : h.paymentStatus)}</h3><dl class="ekom-money-summary">${o("Subtotal", `${t} ${t === 1 ? "item" : "items"}`, (m = (c = e.subTotal) == null ? void 0 : c.withVat) == null ? void 0 : m.currencyString)}${o("Discount", e.coupon || "—", (g = e.discountAmount) != null && g.currencyString ? `${Number(e.discountAmount.value) ? "-" : ""}${e.discountAmount.currencyString}` : "")}${o("Shipping", r, (y = (f = (k = e.shippingProvider) == null ? void 0 : k.price) == null ? void 0 : f.withVat) == null ? void 0 : y.currencyString)}${i ? o("Gift cards", "Eligible value, already applied to the total", this.formatGiftcardAmount(i, e)) : ""}${o("Tax", "Included in total", (w = e.chargedVat) == null ? void 0 : w.currencyString)}${o("Total", "", (C = e.chargedAmount) == null ? void 0 : C.currencyString, !0)}</dl>${(I = e.giftcards) != null && I.length ? `<div class="ekom-payment-breakdown">${this.renderGiftcards(e)}</div>` : ""}${this.renderPaymentDetails(e)}</section>`;
   }
   renderPaymentDetails(e) {
-    var a, o, d, l, p, c, v, y;
-    const t = (k) => `<dl>${k.map((g) => `<div><dt>${n(g.label)}</dt><dd><span>${n(g.value)}</span>${!["Currency", "Paid date", "Authorised", "Captured"].includes(g.label) && g.value && g.value !== "Not recorded" && g.value !== "—" ? `<button type="button" class="ekom-payment-copy" data-action="copy-provider-value" data-copy="${n(g.value)}" aria-label="Copy ${n(g.label)}" title="Copy ${n(g.label)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button>` : ""}</dd></div>`).join("")}</dl>`, r = (a = this.orderPayments) == null ? void 0 : a.current, i = r ? this.paymentFields(r, e) : [];
-    return i.push(...U((o = e.paymentProvider) == null ? void 0 : o.customData, "custompayment").map(([k, g]) => ({ label: z(x(k)), value: g }))), r || i.push({ label: "Paid date", value: e.paidDate ? $(e.paidDate) : "Not recorded" }), i.push({ label: "Currency", value: (r == null ? void 0 : r.currency) || e.currency || ((l = (d = e.storeInfo) == null ? void 0 : d.currency) == null ? void 0 : l.isoCurrencySymbol) || "Not recorded" }), `<section class="ekom-payment-details" aria-label="Payment details"><div class="ekom-payment-detail-grid"><section class="ekom-payment-detail-box"><header><span class="ekom-payment-kind">Payment</span><h4>${n(((p = e.paymentProvider) == null ? void 0 : p.title) || ((v = (c = e.paymentProvider) == null ? void 0 : c.properties) == null ? void 0 : v.nodeName) || "Not recorded")}</h4>${q((y = e.status) == null ? void 0 : y.paymentStatus)}</header>${t(i)}</section>${(e.giftcards || []).map((k) => {
-      const g = se(k).filter((f) => f.label !== B("code")).map((f) => f.label === B("amount") ? { ...f, value: this.formatGiftcardAmount(k.amount, e) } : f);
-      return `<section class="ekom-payment-detail-box"><header><span class="ekom-payment-kind ekom-payment-kind-gift">Gift card</span><h4>${n(k.code)}</h4><span class="ekom-gift-state">${n(ae(k).status)}</span></header>${t(g)}</section>`;
+    var o, a, d, l, h, c, m, g;
+    const t = (k) => `<dl>${k.map((f) => `<div><dt>${n(f.label)}</dt><dd><span>${n(f.value)}</span>${!["Currency", "Paid date", "Authorised", "Captured"].includes(f.label) && f.value && f.value !== "Not recorded" && f.value !== "—" ? `<button type="button" class="ekom-payment-copy" data-action="copy-provider-value" data-copy="${n(f.value)}" aria-label="Copy ${n(f.label)}" title="Copy ${n(f.label)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button>` : ""}</dd></div>`).join("")}</dl>`, r = (o = this.orderPayments) == null ? void 0 : o.current, i = r ? this.paymentFields(r, e) : [];
+    return i.push(...j((a = e.paymentProvider) == null ? void 0 : a.customData, "custompayment").map(([k, f]) => ({ label: H(D(k)), value: f }))), r || i.push({ label: "Paid date", value: e.paidDate ? $(e.paidDate) : "Not recorded" }), i.push({ label: "Currency", value: (r == null ? void 0 : r.currency) || e.currency || ((l = (d = e.storeInfo) == null ? void 0 : d.currency) == null ? void 0 : l.isoCurrencySymbol) || "Not recorded" }), `<section class="ekom-payment-details" aria-label="Payment details"><div class="ekom-payment-detail-grid"><section class="ekom-payment-detail-box"><header><span class="ekom-payment-kind">Payment</span><h4>${n(((h = e.paymentProvider) == null ? void 0 : h.title) || ((m = (c = e.paymentProvider) == null ? void 0 : c.properties) == null ? void 0 : m.nodeName) || "Not recorded")}</h4>${q((g = e.status) == null ? void 0 : g.paymentStatus)}</header>${t(i)}</section>${(e.giftcards || []).map((k) => {
+      const f = oe(k).filter((y) => y.label !== V("code")).map((y) => y.label === V("amount") ? { ...y, value: this.formatGiftcardAmount(k.amount, e) } : y);
+      return `<section class="ekom-payment-detail-box"><header><span class="ekom-payment-kind ekom-payment-kind-gift">Gift card</span><h4>${n(k.code)}</h4><span class="ekom-gift-state">${n(ne(k).status)}</span></header>${t(f)}</section>`;
     }).join("")}</div>${this.renderPaymentAttempts(e)}</section>`;
   }
   /** The rows of the payment card that come from the order's recorded payment. */
@@ -623,46 +654,46 @@ class Ue extends De(HTMLElement) {
     ].filter((i) => i.value);
   }
   formatPaymentAmount(e, t, r) {
-    var a, o, d, l;
-    const i = ((o = (a = r.storeInfo) == null ? void 0 : a.currency) == null ? void 0 : o.currencyValue) || "en-US";
+    var o, a, d, l;
+    const i = ((a = (o = r.storeInfo) == null ? void 0 : o.currency) == null ? void 0 : a.currencyValue) || "en-US";
     try {
       return new Intl.NumberFormat(i, { style: "currency", currency: t || ((l = (d = r.storeInfo) == null ? void 0 : d.currency) == null ? void 0 : l.isoCurrencySymbol) }).format(e);
     } catch {
-      return [e, t].filter((p) => p != null && p !== "").join(" ");
+      return [e, t].filter((h) => h != null && h !== "").join(" ");
     }
   }
   /** Every payment attempt of the order and manual payment status changes, collapsed by default. */
   renderPaymentAttempts(e) {
-    var l, p;
-    const t = ((l = this.orderPayments) == null ? void 0 : l.attempts) || [], r = ((p = this.orderPayments) == null ? void 0 : p.manualChanges) || [];
+    var l, h;
+    const t = ((l = this.orderPayments) == null ? void 0 : l.attempts) || [], r = ((h = this.orderPayments) == null ? void 0 : h.manualChanges) || [];
     if (!t.length && !r.length) return "";
-    const i = (c, v) => `<button type="button" class="ekom-payment-copy" data-action="copy-provider-value" data-copy="${n(c)}" aria-label="Copy ${n(v)}" title="Copy ${n(v)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button>`, a = (c) => `<table class="ekom-log-table"><thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>By</th><th>Message</th></tr></thead><tbody>${c.map((v) => `<tr><td>${n($(v.occurredUtc))}</td><td>${n(v.type)}</td><td>${n(v.type === "Manual" ? "" : this.formatPaymentAmount(v.amount, v.currency, e))}</td><td>${n(v.actor)}</td><td>${n(v.message)}</td></tr>`).join("")}</tbody></table>`, o = t.map((c) => `<li class="ekom-payment-attempt"><div class="ekom-payment-attempt-head"><span>${n($(c.createdUtc))}</span><strong>${n(c.provider || "Not recorded")}</strong>${q(c.status)}<span class="ekom-payment-attempt-amount">${n(this.formatPaymentAmount(c.amount, c.currency, e))}</span></div>${c.message ? `<p class="ekom-payment-attempt-message">${n(c.message)}</p>` : ""}<details><summary>Events and technical details</summary>${a(c.events || [])}<dl class="ekom-payment-attempt-ids">${c.transactionId ? `<div><dt>Transaction ID</dt><dd><span>${n(c.transactionId)}</span>${i(c.transactionId, "Transaction ID")}</dd></div>` : ""}${c.paymentId ? `<div><dt>Payment ID</dt><dd><span>${n(c.paymentId)}</span>${i(c.paymentId, "Payment ID")}</dd></div>` : ""}${c.attemptId ? `<div><dt>Checkout attempt ID</dt><dd><span>${n(c.attemptId)}</span>${i(c.attemptId, "Checkout attempt ID")}</dd></div>` : ""}</dl></details></li>`).join(""), d = r.length ? `<h5>Manual status changes</h5><ul class="ekom-payment-manual">${r.map((c) => `<li>${n($(c.occurredUtc))} · Set to ${q(c.manualStatus)} by ${n(c.actor || "Unknown user")}</li>`).join("")}</ul>` : "";
-    return `<details class="ekom-payment-attempts"><summary>Payment attempts (${t.length})</summary>${t.length ? `<ul>${o}</ul>` : ""}${d}</details>`;
+    const i = (c, m) => `<button type="button" class="ekom-payment-copy" data-action="copy-provider-value" data-copy="${n(c)}" aria-label="Copy ${n(m)}" title="Copy ${n(m)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button>`, o = (c) => `<table class="ekom-log-table"><thead><tr><th>Date</th><th>Event</th><th>Amount</th><th>By</th><th>Message</th></tr></thead><tbody>${c.map((m) => `<tr><td>${n($(m.occurredUtc))}</td><td>${n(m.type)}</td><td>${n(m.type === "Manual" ? "" : this.formatPaymentAmount(m.amount, m.currency, e))}</td><td>${n(m.actor)}</td><td>${n(m.message)}</td></tr>`).join("")}</tbody></table>`, a = t.map((c) => `<li class="ekom-payment-attempt"><div class="ekom-payment-attempt-head"><span>${n($(c.createdUtc))}</span><strong>${n(c.provider || "Not recorded")}</strong>${q(c.status)}<span class="ekom-payment-attempt-amount">${n(this.formatPaymentAmount(c.amount, c.currency, e))}</span></div>${c.message ? `<p class="ekom-payment-attempt-message">${n(c.message)}</p>` : ""}<details><summary>Events and technical details</summary>${o(c.events || [])}<dl class="ekom-payment-attempt-ids">${c.transactionId ? `<div><dt>Transaction ID</dt><dd><span>${n(c.transactionId)}</span>${i(c.transactionId, "Transaction ID")}</dd></div>` : ""}${c.paymentId ? `<div><dt>Payment ID</dt><dd><span>${n(c.paymentId)}</span>${i(c.paymentId, "Payment ID")}</dd></div>` : ""}${c.attemptId ? `<div><dt>Checkout attempt ID</dt><dd><span>${n(c.attemptId)}</span>${i(c.attemptId, "Checkout attempt ID")}</dd></div>` : ""}</dl></details></li>`).join(""), d = r.length ? `<h5>Manual status changes</h5><ul class="ekom-payment-manual">${r.map((c) => `<li>${n($(c.occurredUtc))} · Set to ${q(c.manualStatus)} by ${n(c.actor || "Unknown user")}</li>`).join("")}</ul>` : "";
+    return `<details class="ekom-payment-attempts"><summary>Payment attempts (${t.length})</summary>${t.length ? `<ul>${a}</ul>` : ""}${d}</details>`;
   }
   renderShipment(e) {
-    var L, A, b, T, _, F, M, N;
-    const t = e.shippingProvider, r = (t == null ? void 0 : t.title) || ((L = t == null ? void 0 : t.properties) == null ? void 0 : L.nodeName) || "No shipping provider", i = ((A = this.orderShipments) == null ? void 0 : A.current) || null, a = U(t == null ? void 0 : t.customData, "customshipping"), o = (P) => {
+    var L, A, b, x, F, M, N, U;
+    const t = e.shippingProvider, r = (t == null ? void 0 : t.title) || ((L = t == null ? void 0 : t.properties) == null ? void 0 : L.nodeName) || "No shipping provider", i = ((A = this.orderShipments) == null ? void 0 : A.current) || null, o = j(t == null ? void 0 : t.customData, "customshipping"), a = (P) => {
       var E;
-      return ((E = a.find(([fe]) => x(fe).replace(/[_ -]/g, "").toLowerCase() === P.toLowerCase())) == null ? void 0 : E[1]) || "";
-    }, d = i ? i.trackingNumber || "" : o("TrackingNumber"), l = i ? i.state : o("ShipmentState"), p = i ? i.trackingUrl || "" : o("TrackingUrl"), c = /^https?:\/\//i.test(p) ? p : "", v = J(i == null ? void 0 : i.carrierAlias) || r, y = ((b = e.customerInformation) == null ? void 0 : b.customer) || {}, k = ((T = e.customerInformation) == null ? void 0 : T.shipping) || {}, g = H(k) ? k : y, f = (P, E) => `<button type="button" class="ekom-shipment-copy" data-action="copy-provider-value" data-copy="${n(P)}" aria-label="Copy ${n(E)}" title="Copy ${n(E)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button>`, w = l ? ` ekom-shipment-state--${oe(l)}` : "", C = i ? Be(i).map(([P, E]) => `<div><dt>${n(P)}</dt><dd>${n(E)}</dd></div>`).join("") : "", I = i ? [...Ke(i, (F = (_ = t == null ? void 0 : t.price) == null ? void 0 : _.withVat) == null ? void 0 : F.currencyString), ...a.filter(([P]) => !je.has(x(P).toLowerCase())).map(([P, E]) => [ne(x(P)), E])] : a.map(([P, E]) => [z(x(P)), E]);
-    return `<section class="ekom-detail-card ekom-shipment"><div class="ekom-shipment-grid"><section class="ekom-shipment-box"><div class="ekom-shipment-heading"><h4>Shipment</h4>${l ? `<span class="ekom-shipment-state${w}">${n(K(l))}</span>` : ""}</div><div class="ekom-shipment-tracking"><span>Tracking number</span><div><strong>${n(d || "Not available")}</strong>${d ? f(d, "tracking number") : ""}${t ? '<button type="button" class="ekom-shipment-copy" data-action="open-shipment-tracking-editor" aria-label="Edit tracking number" title="Edit tracking number"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 20h9M16 3l5 5L7 22l-5 1 1-5Z"/></svg></button>' : ""}${c ? `<a href="${n(c)}" target="_blank" rel="noopener noreferrer">Track at ${n(v)} ↗</a>` : ""}</div></div>${i != null && i.lastError ? `<p class="ekom-shipment-error" role="alert">${n(i.lastError)}</p>` : ""}${C ? `<dl class="ekom-shipment-facts">${C}</dl>` : ""}</section><section class="ekom-shipment-box"><div class="ekom-shipment-heading"><h4>Method</h4><strong>${n(((N = (M = t == null ? void 0 : t.price) == null ? void 0 : M.withVat) == null ? void 0 : N.currencyString) || "—")}</strong></div><h3>${n(r)}</h3><div class="ekom-shipment-address"><span>Deliver to</span><strong>${R([g.address, g.apartment].filter(Boolean).join(", ") || "No address recorded")}</strong><span>${R([g.zipCode, g.city].filter(Boolean).join(" "))}</span><span>${R(g.country)}</span></div><div><button type="button" data-action="open-shipping-provider-editor">${t ? "Change shipping provider" : "Add shipping provider"}</button></div></section></div>${I.length ? `<details class="ekom-shipment-data" open><summary><strong>Provider data</strong><span>${I.length} fields from ${n(r)}</span><span class="ekom-shipment-hide">Hide ▴</span><span class="ekom-shipment-show">Show ▾</span></summary><dl>${I.map(([P, E]) => `<div><dt>${n(P)}</dt><dd><span>${n(E || "—")}</span>${E ? f(E, P) : ""}</dd></div>`).join("")}</dl></details>` : ""}${this.renderShipmentHistory()}</section>`;
+      return ((E = o.find(([be]) => D(be).replace(/[_ -]/g, "").toLowerCase() === P.toLowerCase())) == null ? void 0 : E[1]) || "";
+    }, d = i ? i.trackingNumber || "" : a("TrackingNumber"), l = i ? i.state : a("ShipmentState"), h = i ? i.trackingUrl || "" : a("TrackingUrl"), c = /^https?:\/\//i.test(h) ? h : "", m = Q(i == null ? void 0 : i.carrierAlias) || r, g = ((b = e.customerInformation) == null ? void 0 : b.customer) || {}, k = ((x = e.customerInformation) == null ? void 0 : x.shipping) || {}, f = W(k) ? k : g, y = (P, E) => `<button type="button" class="ekom-shipment-copy" data-action="copy-provider-value" data-copy="${n(P)}" aria-label="Copy ${n(E)}" title="Copy ${n(E)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button>`, w = l ? ` ekom-shipment-state--${de(l)}` : "", C = i ? Ke(i).map(([P, E]) => `<div><dt>${n(P)}</dt><dd>${n(E)}</dd></div>`).join("") : "", I = i ? [...Ge(i, (M = (F = t == null ? void 0 : t.price) == null ? void 0 : F.withVat) == null ? void 0 : M.currencyString), ...o.filter(([P]) => !Be.has(D(P).toLowerCase())).map(([P, E]) => [le(D(P)), E])] : o.map(([P, E]) => [H(D(P)), E]);
+    return `<section class="ekom-detail-card ekom-shipment"><div class="ekom-shipment-grid"><section class="ekom-shipment-box"><div class="ekom-shipment-heading"><h4>Shipment</h4>${l ? `<span class="ekom-shipment-state${w}">${n(K(l))}</span>` : ""}</div><div class="ekom-shipment-tracking"><span>Tracking number</span><div><strong>${n(d || "Not available")}</strong>${d ? y(d, "tracking number") : ""}${t ? '<button type="button" class="ekom-shipment-copy" data-action="open-shipment-tracking-editor" aria-label="Edit tracking number" title="Edit tracking number"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 20h9M16 3l5 5L7 22l-5 1 1-5Z"/></svg></button>' : ""}${c ? `<a href="${n(c)}" target="_blank" rel="noopener noreferrer">Track at ${n(m)} ↗</a>` : ""}</div></div>${i != null && i.lastError ? `<p class="ekom-shipment-error" role="alert">${n(i.lastError)}</p>` : ""}${C ? `<dl class="ekom-shipment-facts">${C}</dl>` : ""}</section><section class="ekom-shipment-box"><div class="ekom-shipment-heading"><h4>Method</h4><strong>${n(((U = (N = t == null ? void 0 : t.price) == null ? void 0 : N.withVat) == null ? void 0 : U.currencyString) || "—")}</strong></div><h3>${n(r)}</h3><div class="ekom-shipment-address"><span>Deliver to</span><strong>${R([f.address, f.apartment].filter(Boolean).join(", ") || "No address recorded")}</strong><span>${R([f.zipCode, f.city].filter(Boolean).join(" "))}</span><span>${R(f.country)}</span></div><div><button type="button" data-action="open-shipping-provider-editor">${t ? "Change shipping provider" : "Add shipping provider"}</button></div></section></div>${I.length ? `<details class="ekom-shipment-data" open><summary><strong>Provider data</strong><span>${I.length} fields from ${n(r)}</span><span class="ekom-shipment-hide">Hide ▴</span><span class="ekom-shipment-show">Show ▾</span></summary><dl>${I.map(([P, E]) => `<div><dt>${n(P)}</dt><dd><span>${n(E || "—")}</span>${E ? y(E, P) : ""}</dd></div>`).join("")}</dl></details>` : ""}${this.renderShipmentHistory()}</section>`;
   }
   /** What happened to the current shipment, and the shipments before it. */
   renderShipmentHistory() {
     const e = this.orderShipments, t = e == null ? void 0 : e.current;
     if (!e || !t) return "";
-    const r = e.shipments.filter((o) => o.shipmentId !== t.shipmentId), i = (o) => o.events.length ? `<ul class="ekom-shipment-events">${o.events.map((d) => `<li><span>${n($(d.occurredUtc))}</span><strong>${n(Ve(d))}</strong><span>${n(d.actor || "")}</span>${d.message ? `<p>${n(d.message)}</p>` : ""}</li>`).join("")}</ul>` : "", a = r.length ? `<h5>Earlier shipments</h5><ul class="ekom-shipment-earlier">${r.map((o) => `<li><div><span>${n($(o.createdUtc))}</span><span class="ekom-shipment-state ekom-shipment-state--${oe(o.state)}">${n(K(o.state))}</span><strong>${n(o.trackingNumber || "No tracking number")}</strong><span>${n(J(o.carrierAlias) || o.provider || "")}</span></div><details><summary>Events</summary>${i(o)}</details></li>`).join("")}</ul>` : "";
-    return `<details class="ekom-shipment-history"><summary>Shipment history (${t.events.length})</summary>${i(t)}${a}</details>`;
+    const r = e.shipments.filter((a) => a.shipmentId !== t.shipmentId), i = (a) => a.events.length ? `<ul class="ekom-shipment-events">${a.events.map((d) => `<li><span>${n($(d.occurredUtc))}</span><strong>${n(Ve(d))}</strong><span>${n(d.actor || "")}</span>${d.message ? `<p>${n(d.message)}</p>` : ""}</li>`).join("")}</ul>` : "", o = r.length ? `<h5>Earlier shipments</h5><ul class="ekom-shipment-earlier">${r.map((a) => `<li><div><span>${n($(a.createdUtc))}</span><span class="ekom-shipment-state ekom-shipment-state--${de(a.state)}">${n(K(a.state))}</span><strong>${n(a.trackingNumber || "No tracking number")}</strong><span>${n(Q(a.carrierAlias) || a.provider || "")}</span></div><details><summary>Events</summary>${i(a)}</details></li>`).join("")}</ul>` : "";
+    return `<details class="ekom-shipment-history"><summary>Shipment history (${t.events.length})</summary>${i(t)}${o}</details>`;
   }
   renderShipmentTrackingEditor() {
     const e = this.shipmentTrackingSaving ? "disabled" : "";
     return `<div class="ekmCustomerInformationModal"><div class="ekmCustomerInformationModal__panel ekom-editor-shipment-tracking" role="dialog" aria-modal="true" aria-label="Tracking number"><div class="ekmOverlay__header"><h3>Tracking number</h3><button class="btn-reset" type="button" aria-label="Close tracking number" data-action="close-shipment-tracking-editor" ${e}>&times;</button></div><div class="ekmOverlay__content"><label class="control-group">Tracking number<input type="text" data-field="shipmentTrackingNumber" value="${n(this.shipmentTrackingNumber)}" maxlength="200" ${e}></label><label class="control-group">Tracking link<input type="url" data-field="shipmentTrackingUrl" value="${n(this.shipmentTrackingUrl)}" placeholder="https://" maxlength="2000" ${e}></label><p>The change is added to the shipment history and the activity log.</p></div><div class="ekmOverlay__footer"><button type="button" data-action="close-shipment-tracking-editor" ${e}>Cancel</button><button type="button" class="btn-primary" data-action="save-shipment-tracking" ${e}>${this.shipmentTrackingSaving ? "Saving…" : "Save"}</button></div></div></div>`;
   }
   async saveShipmentTracking() {
-    var i, a, o, d;
+    var i, o, a, d;
     if (!((i = this.selectedOrder) != null && i.uniqueId) || this.shipmentTrackingSaving)
       return;
-    const e = (((a = this.querySelector('[data-field="shipmentTrackingNumber"]')) == null ? void 0 : a.value) || "").trim(), t = (((o = this.querySelector('[data-field="shipmentTrackingUrl"]')) == null ? void 0 : o.value) || "").trim();
+    const e = (((o = this.querySelector('[data-field="shipmentTrackingNumber"]')) == null ? void 0 : o.value) || "").trim(), t = (((a = this.querySelector('[data-field="shipmentTrackingUrl"]')) == null ? void 0 : a.value) || "").trim();
     if (this.shipmentTrackingNumber = e, this.shipmentTrackingUrl = t, !e && !((d = this.orderShipments) != null && d.current)) {
       this.showError("Enter a tracking number.");
       return;
@@ -682,22 +713,22 @@ class Ue extends De(HTMLElement) {
     }
   }
   renderPrintableOrder(e) {
-    var o, d, l, p, c, v;
-    const t = ((o = e.customerInformation) == null ? void 0 : o.customer) || {}, r = ((d = e.customerInformation) == null ? void 0 : d.shipping) || {}, i = this.getOrderStatusValue(e.orderStatus), a = ((l = m.statusList.find((y) => X(y) === i)) == null ? void 0 : l.label) || i;
+    var a, d, l, h, c, m;
+    const t = ((a = e.customerInformation) == null ? void 0 : a.customer) || {}, r = ((d = e.customerInformation) == null ? void 0 : d.shipping) || {}, i = this.getOrderStatusValue(e.orderStatus), o = ((l = v.statusList.find((g) => te(g) === i)) == null ? void 0 : l.label) || i;
     return `
       <main class="ekmOrder">
         <h1>Order number: ${n(e.referenceId)}</h1>
-        <p>Order status: ${n(((p = e.status) == null ? void 0 : p.orderStatus) || a)}</p>
+        <p>Order status: ${n(((h = e.status) == null ? void 0 : h.orderStatus) || o)}</p>
         ${e.status ? `<p>Payment status: ${n(e.status.paymentStatus.replace(/([a-z])([A-Z])/g, "$1 $2"))} · Fulfillment: ${n(e.status.fulfillmentStatus.replace(/([a-z])([A-Z])/g, "$1 $2"))}</p>` : ""}
         <p>UniqueId: ${n(e.uniqueId)}</p>
         <p>Created date: ${n($(e.createDate))}</p>
         <p>Paid date: ${n($(e.paidDate))}</p>
         <p>Store: ${n(((c = e.storeInfo) == null ? void 0 : c.alias) || e.storeAlias)}</p>
-        <p>Payment: <strong>${n((v = e.chargedAmount) == null ? void 0 : v.currencyString)}</strong></p>
+        <p>Payment: <strong>${n((m = e.chargedAmount) == null ? void 0 : m.currencyString)}</strong></p>
         ${this.renderOrderCustomData(e)}
         <section class="ekmSplit">
           <div class="ekmSplit__column"><h4>Billing</h4>${this.renderAddress(t)}${this.renderExtraProperties(t.properties, "customer")}</div>
-          <div class="ekmSplit__column"><h4>Shipping</h4>${H(r) ? `${this.renderAddress(r)}${this.renderExtraProperties(r.properties, "shipping")}` : "<p>Same as billing address</p>"}</div>
+          <div class="ekmSplit__column"><h4>Shipping</h4>${W(r) ? `${this.renderAddress(r)}${this.renderExtraProperties(r.properties, "shipping")}` : "<p>Same as billing address</p>"}</div>
         </section>
         <section class="ekmSplit">
           <div class="ekmSplit__column">${this.renderProvider("Payment Method", e.paymentProvider, "custompayment")}</div>
@@ -708,33 +739,33 @@ class Ue extends De(HTMLElement) {
       </main>`;
   }
   renderAddress(e) {
-    return ["name", "email", "address", "apartment", "city", "country", "zipCode", "phone"].filter((t) => e[t]).map((t) => `<p>${z(t)}: ${R(e[t])}</p>`).join("");
+    return ["name", "email", "address", "apartment", "city", "country", "zipCode", "phone"].filter((t) => e[t]).map((t) => `<p>${H(t)}: ${R(e[t])}</p>`).join("");
   }
   renderExtraProperties(e, t) {
-    const r = U(e, t);
-    return r.length ? `<h5 style="margin-top:20px; font-weight:bold;">${t === "customshipping" ? "Shipping Provider Custom" : `Extra ${t === "shipping" ? "Shipping" : "Customer"}`} Data</h5><ul>${r.map(([i, a]) => `<li><strong>${n(x(i))}</strong>: ${n(a)}</li>`).join("")}</ul>` : "";
+    const r = j(e, t);
+    return r.length ? `<h5 style="margin-top:20px; font-weight:bold;">${t === "customshipping" ? "Shipping Provider Custom" : `Extra ${t === "shipping" ? "Shipping" : "Customer"}`} Data</h5><ul>${r.map(([i, o]) => `<li><strong>${n(D(i))}</strong>: ${n(o)}</li>`).join("")}</ul>` : "";
   }
   renderProvider(e, t, r) {
-    var a, o;
+    var o, a;
     if (!t)
       return "";
-    const i = typeof t.title == "string" && t.title.trim() ? t.title : (a = t.properties) == null ? void 0 : a.nodeName;
-    return `<h4>${n(e)}</h4><h4><strong>${n(i)}</strong></h4>${t.price ? `<p>Price: ${n((o = t.price.withVat) == null ? void 0 : o.currencyString)}</p>` : ""}${this.renderExtraProperties(t.customData, r)}`;
+    const i = typeof t.title == "string" && t.title.trim() ? t.title : (o = t.properties) == null ? void 0 : o.nodeName;
+    return `<h4>${n(e)}</h4><h4><strong>${n(i)}</strong></h4>${t.price ? `<p>Price: ${n((a = t.price.withVat) == null ? void 0 : a.currencyString)}</p>` : ""}${this.renderExtraProperties(t.customData, r)}`;
   }
   renderGiftcards(e) {
     const t = Array.isArray(e.giftcards) ? e.giftcards : [];
     return t.length ? `<div class="ekmOrderGiftcards"><h4>Gift cards</h4><ul class="ekmOrderGiftcards__list">${t.map((r) => {
-      const i = ae(r), a = se(r);
+      const i = ne(r), o = oe(r);
       return `<li><div class="ekmOrderGiftcards__summary"><strong>${n(r.code)}</strong><strong>${n(this.formatGiftcardAmount(r.amount, e))}</strong><span>${n(i.status)}</span></div>
         <p>${n(i.expiryLabel)}: ${n(i.expiry)}</p>
         ${i.warning ? `<p role="alert">${n(i.warning)}</p>` : ""}
-        <div class="ekmOrderGiftcards__actions">${this.orderActions.filter((o) => o.giftcardCode != null && o.giftcardCode === r.code).map((o) => this.renderAction(o)).join("")}</div>
-        <details><summary>More details</summary><dl>${a.map((o) => `<dt>${n(o.label)}</dt><dd>${n(o.value)}</dd>`).join("")}</dl></details></li>`;
+        <div class="ekmOrderGiftcards__actions">${this.orderActions.filter((a) => a.giftcardCode != null && a.giftcardCode === r.code).map((a) => this.renderAction(a)).join("")}</div>
+        <details><summary>More details</summary><dl>${o.map((a) => `<dt>${n(a.label)}</dt><dd>${n(a.value)}</dd>`).join("")}</dl></details></li>`;
     }).join("")}</ul></div>` : "";
   }
   formatGiftcardAmount(e, t) {
-    var a, o, d, l;
-    const r = ((o = (a = t.storeInfo) == null ? void 0 : a.currency) == null ? void 0 : o.currencyValue) || "en-US", i = ((l = (d = t.storeInfo) == null ? void 0 : d.currency) == null ? void 0 : l.isoCurrencySymbol) || t.currency;
+    var o, a, d, l;
+    const r = ((a = (o = t.storeInfo) == null ? void 0 : o.currency) == null ? void 0 : a.currencyValue) || "en-US", i = ((l = (d = t.storeInfo) == null ? void 0 : d.currency) == null ? void 0 : l.isoCurrencySymbol) || t.currency;
     try {
       return new Intl.NumberFormat(r, { style: "currency", currency: i }).format(e);
     } catch {
@@ -763,11 +794,11 @@ class Ue extends De(HTMLElement) {
       return `<article><h5>Preparation attempt: ${n(r.attemptId)}</h5>
           <dl>${e("Created", $(r.createdUtc))}${e("Recovery state", r.state)}${e("Reason", r.reason)}</dl>
           ${r.hasUnknownEffects ? '<p role="alert">Unknown provider effects need reconciliation. A missing claim reference is not evidence that no hold exists. Do not release by card number or amount.</p>' : ""}
-          ${r.claims.map((a) => {
-        const o = a.canRelease && !!a.releaseToken;
-        return `<div class="ekmGiftcardRecovery__claim"><dl>${e("Masked card", a.cardReference)}${e("Claim reference", a.claimReference)}${e("Provider", a.provider)}${e("Account", a.account)}${e("Requested amount", `${a.requestedAmount} ${a.currency}`)}${e("Raw returned amount", a.rawReturnedAmount)}${e("Returned amount type", a.returnedAmountType)}${e("Raw expiry", a.rawExpiry)}${e("Cleanup status", a.cleanupState)}</dl>
-              ${a.claimReference ? `<button type="button" class="btn-outline" data-action="release-giftcard-recovery" data-attempt-id="${n(r.attemptId)}" data-claim-id="${n(a.id)}" ${!o || this.recoveryBusy ? "disabled" : ""}>Release failed-preparation hold${this.recoveryOperation === `release:${r.attemptId}:${a.id}` ? " (Working...)" : ""}</button>` : "<p>Missing claim reference: needs reconciliation. No release action is available.</p>"}
-              <p>${n(o && a.claimReference ? "Release allowed after confirmation." : a.unavailableReason || "Release unavailable; check reconciliation requirements.")}</p></div>`;
+          ${r.claims.map((o) => {
+        const a = o.canRelease && !!o.releaseToken;
+        return `<div class="ekmGiftcardRecovery__claim"><dl>${e("Masked card", o.cardReference)}${e("Claim reference", o.claimReference)}${e("Provider", o.provider)}${e("Account", o.account)}${e("Requested amount", `${o.requestedAmount} ${o.currency}`)}${e("Raw returned amount", o.rawReturnedAmount)}${e("Returned amount type", o.returnedAmountType)}${e("Raw expiry", o.rawExpiry)}${e("Cleanup status", o.cleanupState)}</dl>
+              ${o.claimReference ? `<button type="button" class="btn-outline" data-action="release-giftcard-recovery" data-attempt-id="${n(r.attemptId)}" data-claim-id="${n(o.id)}" ${!a || this.recoveryBusy ? "disabled" : ""}>Release failed-preparation hold${this.recoveryOperation === `release:${r.attemptId}:${o.id}` ? " (Working...)" : ""}</button>` : "<p>Missing claim reference: needs reconciliation. No release action is available.</p>"}
+              <p>${n(a && o.claimReference ? "Release allowed after confirmation." : o.unavailableReason || "Release unavailable; check reconciliation requirements.")}</p></div>`;
       }).join("")}
           ${!r.claims.length && r.hasUnknownEffects ? "<p>No known claim to release. Reconcile unknown provider effects.</p>" : ""}
           <button type="button" class="btn-outline" data-action="reconcile-giftcard-recovery" data-attempt-id="${n(r.attemptId)}" ${!i || this.recoveryBusy ? "disabled" : ""}>Reconcile failed preparation${this.recoveryOperation === `reconcile:${r.attemptId}` ? " (Working...)" : ""}</button>
@@ -776,32 +807,32 @@ class Ue extends De(HTMLElement) {
     }).join("")}</section>`;
   }
   renderDesignOrderLines(e) {
-    const t = Array.isArray(e.orderLines) ? e.orderLines : [], r = t.reduce((i, a) => i + (Number(a.quantity) || 0), 0);
+    const t = Array.isArray(e.orderLines) ? e.orderLines : [], r = t.reduce((i, o) => i + (Number(o.quantity) || 0), 0);
     return `<div class="ekom-card-heading ekom-lines-heading"><h3>Order lines</h3><span>${t.length} ${t.length === 1 ? "line" : "lines"} · ${r} ${r === 1 ? "item" : "items"}</span><button type="button" data-action="open-order-line-editor">Add order line</button></div><div class="ekom-lines-scroll"><table class="ekom-design-lines"><thead><tr><th>Product</th><th>Quantity</th><th>Unit price</th><th>VAT</th><th>Discount</th><th>Total</th><th><span class="ekom-sr-only">Actions</span></th></tr></thead><tbody>${t.map((i) => {
-      var a, o, d, l, p, c, v, y, k, g, f, w;
-      return `<tr><td><div class="ekmOrderLineProduct">${de(i)}<div>${le(i.product)}<small>${n((a = i.product) == null ? void 0 : a.sku)}</small>${i.variant ? `<small>${n(i.variant.title)}${typeof i.variant.sku == "string" && i.variant.sku.trim() ? ` (${n(i.variant.sku)})` : ""}</small>` : ""}${ce(i)}</div></div></td><td>${n(i.quantity)}</td><td>${n((l = (d = (o = i.product) == null ? void 0 : o.price) == null ? void 0 : d.withVat) == null ? void 0 : l.currencyString)}</td><td>${n((c = (p = i.amount) == null ? void 0 : p.vat) == null ? void 0 : c.currencyString)}</td><td>${n((y = (v = i.amount) == null ? void 0 : v.discountAmount) == null ? void 0 : y.currencyString)}</td><td><strong>${n((g = (k = i.amount) == null ? void 0 : k.withVat) == null ? void 0 : g.currencyString)}</strong></td><td><button type="button" class="btn-reset" data-action="remove-order-line" data-order-line-id="${n(i.key)}" data-product-title="${n((f = i.product) == null ? void 0 : f.title)}" ${this.removingOrderLineId === i.key ? "disabled" : ""} aria-label="Remove ${n((w = i.product) == null ? void 0 : w.title)}">×</button></td></tr>`;
+      var o, a, d, l, h, c, m, g, k, f, y, w;
+      return `<tr><td><div class="ekmOrderLineProduct">${ce(i)}<div>${ue(i.product)}<small>${n((o = i.product) == null ? void 0 : o.sku)}</small>${i.variant ? `<small>${n(i.variant.title)}${typeof i.variant.sku == "string" && i.variant.sku.trim() ? ` (${n(i.variant.sku)})` : ""}</small>` : ""}${he(i)}</div></div></td><td>${n(i.quantity)}</td><td>${n((l = (d = (a = i.product) == null ? void 0 : a.price) == null ? void 0 : d.withVat) == null ? void 0 : l.currencyString)}</td><td>${n((c = (h = i.amount) == null ? void 0 : h.vat) == null ? void 0 : c.currencyString)}</td><td>${n((g = (m = i.amount) == null ? void 0 : m.discountAmount) == null ? void 0 : g.currencyString)}</td><td><strong>${n((f = (k = i.amount) == null ? void 0 : k.withVat) == null ? void 0 : f.currencyString)}</strong></td><td><button type="button" class="btn-reset" data-action="remove-order-line" data-order-line-id="${n(i.key)}" data-product-title="${n((y = i.product) == null ? void 0 : y.title)}" ${this.removingOrderLineId === i.key ? "disabled" : ""} aria-label="Remove ${n((w = i.product) == null ? void 0 : w.title)}">×</button></td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
   renderOrderLines(e) {
-    var a, o, d, l, p, c, v;
+    var o, a, d, l, h, c, m;
     const t = Array.isArray(e.orderLines) ? e.orderLines : [], r = typeof e.coupon == "string" ? e.coupon.trim() : "", i = r ? `Discount (${r})` : "Discount";
     return `
       <div style="align-items:center; display:flex; gap:10px; justify-content:space-between;"><h4>Order Details</h4><button type="button" class="btn-outline" data-action="open-order-line-editor">Add order line</button></div>
       <div class="umb-table">
         <div class="umb-table-head"><div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed">Product</div><div class="umb-table-cell">Quantity</div><div class="umb-table-cell">Unit Price (inc VAT)</div><div class="umb-table-cell">Vat</div><div class="umb-table-cell">Discount</div><div class="umb-table-cell">Total (inc VAT)</div></div></div>
         <div class="umb-table-body">
-          ${t.map((y) => {
-      var k, g, f, w, C, I, L, A, b, T, _, F, M, N;
-      return `<div class="umb-table-row"><div class="umb-table-cell"><button type="button" class="btn-reset" data-action="remove-order-line" data-order-line-id="${n(y.key)}" data-product-title="${n((k = y.product) == null ? void 0 : k.title)}" ${this.removingOrderLineId === y.key ? "disabled" : ""} aria-label="Remove ${n((g = y.product) == null ? void 0 : g.title)}" title="Remove order line">&#128465;</button></div><div class="umb-table-cell not-fixed"><div class="ekmOrderLineProduct">${de(y)}<div class="ekmOrderLineProduct__details"><span>${le(y.product)}${(w = (f = y.product) == null ? void 0 : f.sku) != null && w.trim() ? ` (${n(y.product.sku)})` : ""}</span>${y.variant ? `<small style="display:block; margin-top:3px;">${n(y.variant.title)} ${(C = y.variant.sku) != null && C.trim() ? `(${n(y.variant.sku)})` : ""}</small>` : ""}${ce(y)}</div></div></div><div class="umb-table-cell">${n(y.quantity)}</div><div class="umb-table-cell">${n((A = (L = (I = y.product) == null ? void 0 : I.price) == null ? void 0 : L.withVat) == null ? void 0 : A.currencyString)}</div><div class="umb-table-cell">${n((T = (b = y.amount) == null ? void 0 : b.vat) == null ? void 0 : T.currencyString)}</div><div class="umb-table-cell">-${n((F = (_ = y.amount) == null ? void 0 : _.discountAmount) == null ? void 0 : F.currencyString)}</div><div class="umb-table-cell"><strong>${n((N = (M = y.amount) == null ? void 0 : M.withVat) == null ? void 0 : N.currencyString)}</strong></div></div>`;
+          ${t.map((g) => {
+      var k, f, y, w, C, I, L, A, b, x, F, M, N, U;
+      return `<div class="umb-table-row"><div class="umb-table-cell"><button type="button" class="btn-reset" data-action="remove-order-line" data-order-line-id="${n(g.key)}" data-product-title="${n((k = g.product) == null ? void 0 : k.title)}" ${this.removingOrderLineId === g.key ? "disabled" : ""} aria-label="Remove ${n((f = g.product) == null ? void 0 : f.title)}" title="Remove order line">&#128465;</button></div><div class="umb-table-cell not-fixed"><div class="ekmOrderLineProduct">${ce(g)}<div class="ekmOrderLineProduct__details"><span>${ue(g.product)}${(w = (y = g.product) == null ? void 0 : y.sku) != null && w.trim() ? ` (${n(g.product.sku)})` : ""}</span>${g.variant ? `<small style="display:block; margin-top:3px;">${n(g.variant.title)} ${(C = g.variant.sku) != null && C.trim() ? `(${n(g.variant.sku)})` : ""}</small>` : ""}${he(g)}</div></div></div><div class="umb-table-cell">${n(g.quantity)}</div><div class="umb-table-cell">${n((A = (L = (I = g.product) == null ? void 0 : I.price) == null ? void 0 : L.withVat) == null ? void 0 : A.currencyString)}</div><div class="umb-table-cell">${n((x = (b = g.amount) == null ? void 0 : b.vat) == null ? void 0 : x.currencyString)}</div><div class="umb-table-cell">-${n((M = (F = g.amount) == null ? void 0 : F.discountAmount) == null ? void 0 : M.currencyString)}</div><div class="umb-table-cell"><strong>${n((U = (N = g.amount) == null ? void 0 : N.withVat) == null ? void 0 : U.currencyString)}</strong></div></div>`;
     }).join("")}
         </div>
         <div class="umb-table-footer">
-          <div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">Sub Total (inc VAT)</div><div class="umb-table-cell">${n((o = (a = e.subTotal) == null ? void 0 : a.withVat) == null ? void 0 : o.currencyString)}</div></div>
+          <div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">Sub Total (inc VAT)</div><div class="umb-table-cell">${n((a = (o = e.subTotal) == null ? void 0 : o.withVat) == null ? void 0 : a.currencyString)}</div></div>
           <div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">${n(i)}</div><div class="umb-table-cell">-${n((d = e.discountAmount) == null ? void 0 : d.currencyString)}</div></div>
-          ${e.shippingProvider ? `<div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">Shipping Total</div><div class="umb-table-cell">${n((p = (l = e.shippingProvider.price) == null ? void 0 : l.withVat) == null ? void 0 : p.currencyString)}</div></div>` : ""}
+          ${e.shippingProvider ? `<div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">Shipping Total</div><div class="umb-table-cell">${n((h = (l = e.shippingProvider.price) == null ? void 0 : l.withVat) == null ? void 0 : h.currencyString)}</div></div>` : ""}
           ${this.renderGiftcardTotal(e)}
           <div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">Vat</div><div class="umb-table-cell">${n((c = e.chargedVat) == null ? void 0 : c.currencyString)}</div></div>
-          <div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">Total</div><div class="umb-table-cell"><strong>${n((v = e.chargedAmount) == null ? void 0 : v.currencyString)}</strong></div></div>
+          <div class="umb-table-row"><div class="umb-table-cell"></div><div class="umb-table-cell not-fixed"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell"></div><div class="umb-table-cell">Total</div><div class="umb-table-cell"><strong>${n((m = e.chargedAmount) == null ? void 0 : m.currencyString)}</strong></div></div>
         </div>
       </div>
     `;
@@ -816,30 +847,30 @@ class Ue extends De(HTMLElement) {
   }
   renderTracking(e) {
     const t = e.tracking;
-    return He(t) ? `<div class="ekmOrderTracking"><h4>Tracking</h4>${We(t)}</div>` : '<div class="ekmOrderTracking"><h4>Tracking</h4><p>No tracking data was captured for this order.</p></div>';
+    return We(t) ? `<div class="ekmOrderTracking"><h4>Tracking</h4>${Ze(t)}</div>` : '<div class="ekmOrderTracking"><h4>Tracking</h4><p>No tracking data was captured for this order.</p></div>';
   }
   renderConsent(e) {
     const t = e.consent;
-    return Ze(t) ? `<div class="ekmOrderTracking"><h4>Consent</h4>${S("Resolved", $(t.resolvedAtUtc))}${S("Source", t.source)}${S("Analytics", he(t.analytics))}${S("Marketing", he(t.marketing))}</div>` : '<div class="ekmOrderTracking"><h4>Consent</h4><p>No consent data was captured for this order.</p></div>';
+    return Je(t) ? `<div class="ekmOrderTracking"><h4>Consent</h4>${S("Resolved", $(t.resolvedAtUtc))}${S("Source", t.source)}${S("Analytics", me(t.analytics))}${S("Marketing", me(t.marketing))}</div>` : '<div class="ekmOrderTracking"><h4>Consent</h4><p>No consent data was captured for this order.</p></div>';
   }
   renderActivityLogs() {
     return this.orderLogsLoading ? '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>Loading activity...</p></div>' : this.orderLogsError ? '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>Unable to load activity log.</p></div>' : this.orderLogs.length ? `<div class="ekmOrderActivityLog"><h4>Activity log</h4><div class="ekom-log-scroll"><table class="ekom-log-table"><thead><tr><th>Date</th><th>Type</th><th>Message</th></tr></thead><tbody>${this.orderLogs.map((t, r) => {
-      const i = t.message ?? "", a = this.activityLogExpandedIndexes.has(r), o = this.canExpandActivityLog(i) ? `<button type="button" class="btn-reset ekmOrderActivityLog__toggle" data-action="toggle-activity-log" data-log-index="${r}">${a ? "Show less" : "Show more"}</button>` : "";
-      return `<tr><td class="ekmOrderActivityLog__date">${n($(t.date))}</td><td><span class="ekom-log-type ${this.getActivityLogTypeClass(t)}">${t.logType === re ? "Success" : t.logType === ie ? "Alert" : "Info"}</span></td><td><div class="ekmOrderActivityLog__message${a ? " ekmOrderActivityLog__message--expanded" : ""}">${n(i)}</div>${o}</td></tr>`;
+      const i = t.message ?? "", o = this.activityLogExpandedIndexes.has(r), a = this.canExpandActivityLog(i) ? `<button type="button" class="btn-reset ekmOrderActivityLog__toggle" data-action="toggle-activity-log" data-log-index="${r}">${o ? "Show less" : "Show more"}</button>` : "";
+      return `<tr><td class="ekmOrderActivityLog__date">${n($(t.date))}</td><td><span class="ekom-log-type ${this.getActivityLogTypeClass(t)}">${t.logType === se ? "Success" : t.logType === ae ? "Alert" : "Info"}</span></td><td><div class="ekmOrderActivityLog__message${o ? " ekmOrderActivityLog__message--expanded" : ""}">${n(i)}</div>${a}</td></tr>`;
     }).join("")}</tbody></table></div></div>` : '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>No activity yet.</p></div>';
   }
   getActivityLogTypeClass(e) {
     switch (e.logType) {
-      case re:
+      case se:
         return "ekmOrderActivityLog__icon--success";
-      case ie:
+      case ae:
         return "ekmOrderActivityLog__icon--alert";
       default:
         return "ekmOrderActivityLog__icon--info";
     }
   }
   canExpandActivityLog(e) {
-    return e.length > Ne;
+    return e.length > Ue;
   }
   renderStateDot(e) {
     return `<span class="ekom-state-dot" data-state="${n(e || "")}" aria-hidden="true"></span>`;
@@ -856,8 +887,8 @@ class Ue extends De(HTMLElement) {
     const e = this.orderLockStatus, t = this.orderLockWarning ? `<p role="alert">${n(this.orderLockWarning)}</p>` : "", r = this.orderLockError ? '<p role="alert">We could not check whether checkout is locked. Reopen the order to try again.</p>' : "", i = this.orderLockReleaseError ? `<p role="alert">${n(this.orderLockReleaseError)}</p>` : "";
     if (!(e != null && e.hasLock))
       return `${t}${r}${i}${this.orderLockLoading ? "<p>Checking checkout...</p>" : ""}`;
-    const a = !e.canRelease || !e.releaseToken ? e.releaseUnavailableReason || "This checkout lock cannot be released right now." : "";
-    return `<section class="ekmOrderTracking"><h4>Checkout is locked</h4>${t}${r}${i}<p>${e.reconciliationRequired && !e.paymentOperationLocked && !e.preparationLocked ? "The previous payment needs checking before the customer can pay or edit their basket." : "A previous checkout did not finish. This prevents the customer from paying or editing their basket."}</p><p>If you have checked that no payment is being processed, Release Lock resets checkout and lets the customer try again.</p><button type="button" class="btn-outline" data-action="release-order-lock" ${a || this.orderLockLoading || this.orderLockError || this.releasingOrderLock || this.executingActionKey || this.recoveryOperation ? "disabled" : ""}>Release Lock</button>${a ? `<p>${n(a)}</p>` : ""}<details><summary>Technical details</summary><ul>${e.paymentOperationLocked ? "<li>Payment operation ownership retained.</li>" : ""}${e.preparationLocked ? "<li>Checkout preparation ownership retained.</li>" : ""}${e.reconciliationRequired ? "<li>Reconciliation required.</li>" : ""}</ul><p>Attempt ID: ${n(e.attemptId || "Not available")}</p><p>Attempt state: ${n(e.attemptState || "Not available")}</p></details></section>`;
+    const o = !e.canRelease || !e.releaseToken ? e.releaseUnavailableReason || "This checkout lock cannot be released right now." : "";
+    return `<section class="ekmOrderTracking"><h4>Checkout is locked</h4>${t}${r}${i}<p>${e.reconciliationRequired && !e.paymentOperationLocked && !e.preparationLocked ? "The previous payment needs checking before the customer can pay or edit their basket." : "A previous checkout did not finish. This prevents the customer from paying or editing their basket."}</p><p>If you have checked that no payment is being processed, Release Lock resets checkout and lets the customer try again.</p><button type="button" class="btn-outline" data-action="release-order-lock" ${o || this.orderLockLoading || this.orderLockError || this.releasingOrderLock || this.executingActionKey || this.recoveryOperation ? "disabled" : ""}>Release Lock</button>${o ? `<p>${n(o)}</p>` : ""}<details><summary>Technical details</summary><ul>${e.paymentOperationLocked ? "<li>Payment operation ownership retained.</li>" : ""}${e.preparationLocked ? "<li>Checkout preparation ownership retained.</li>" : ""}${e.reconciliationRequired ? "<li>Reconciliation required.</li>" : ""}</ul><p>Attempt ID: ${n(e.attemptId || "Not available")}</p><p>Attempt state: ${n(e.attemptState || "Not available")}</p></details></section>`;
   }
   renderCustomerEditor() {
     const e = this.customerEditModel;
@@ -885,59 +916,72 @@ class Ue extends De(HTMLElement) {
     });
   }
   bindEvents() {
-    var e, t, r, i, a;
-    (e = this.querySelector("[data-review-comment]")) == null || e.addEventListener("input", (o) => {
-      this.reviewComment = o.target.value;
-    }), (t = this.querySelector(".ekom-review-overlay")) == null || t.addEventListener("click", (o) => {
-      o.target === o.currentTarget && !this.reviewSaving && (this.activeReview = void 0, this.render());
-    }), (r = this.querySelector("[data-review-resolved]")) == null || r.addEventListener("change", (o) => {
+    var e, t, r, i, o;
+    this.querySelectorAll("[data-column-filter]").forEach((a) => {
+      a.addEventListener("toggle", () => {
+        const d = a.dataset.columnFilter || "";
+        a.open ? (this.openColumnFilter = d, this.querySelectorAll("[data-column-filter][open]").forEach((l) => {
+          l !== a && (l.open = !1);
+        })) : this.openColumnFilter === d && (this.openColumnFilter = "");
+      }), a.addEventListener("keydown", (d) => {
+        var l;
+        d.key === "Escape" && (d.preventDefault(), d.stopPropagation(), a.open = !1, (l = a.querySelector("summary")) == null || l.focus());
+      });
+    }), this.querySelectorAll("[data-column-status]").forEach((a) => a.addEventListener("change", () => {
+      const d = a.dataset.columnStatus || "";
+      this.setColumnFilter(d, Array.from(this.querySelectorAll(`[data-column-status="${d}"]:checked`), (l) => l.value));
+    })), (e = this.querySelector("[data-review-comment]")) == null || e.addEventListener("input", (a) => {
+      this.reviewComment = a.target.value;
+    }), (t = this.querySelector(".ekom-review-overlay")) == null || t.addEventListener("click", (a) => {
+      a.target === a.currentTarget && !this.reviewSaving && (this.activeReview = void 0, this.render());
+    }), (r = this.querySelector("[data-review-resolved]")) == null || r.addEventListener("change", (a) => {
       var l;
-      this.reviewResolved = o.target.checked, this.reviewComment = ((l = this.querySelector("[data-review-comment]")) == null ? void 0 : l.value) || "";
+      this.reviewResolved = a.target.checked, this.reviewComment = ((l = this.querySelector("[data-review-comment]")) == null ? void 0 : l.value) || "";
       const d = this.querySelector('[data-action="save-review"]');
       d && (d.textContent = this.reviewResolved ? "Mark as reviewed" : "Save note");
-    }), this.querySelectorAll(".ekom-row-fulfillment").forEach((o) => {
-      o.addEventListener("toggle", () => {
-        if (!o.open) return;
-        const d = o.querySelector(".ekom-row-fulfillment-menu");
+    }), this.querySelectorAll(".ekom-row-fulfillment").forEach((a) => {
+      a.addEventListener("toggle", () => {
+        if (!a.open) return;
+        const d = a.querySelector(".ekom-row-fulfillment-menu");
         d.style.top = "", d.style.bottom = "", d.style.maxHeight = "", d.style.overflowY = "auto";
-        const l = o.getBoundingClientRect(), p = window.innerHeight - l.bottom - 22, c = l.top - 86;
-        d.offsetHeight > p && c > p ? (d.style.top = "auto", d.style.bottom = "calc(100% + 6px)", d.style.maxHeight = `${Math.max(120, c)}px`) : d.style.maxHeight = `${Math.max(120, p)}px`;
-      }), o.addEventListener("keydown", (d) => {
+        const l = a.getBoundingClientRect(), h = window.innerHeight - l.bottom - 22, c = l.top - 86;
+        d.offsetHeight > h && c > h ? (d.style.top = "auto", d.style.bottom = "calc(100% + 6px)", d.style.maxHeight = `${Math.max(120, c)}px`) : d.style.maxHeight = `${Math.max(120, h)}px`;
+      }), a.addEventListener("keydown", (d) => {
         var l;
-        d.key === "Escape" && (d.preventDefault(), d.stopPropagation(), o.open = !1, (l = o.querySelector("summary")) == null || l.focus());
+        d.key === "Escape" && (d.preventDefault(), d.stopPropagation(), a.open = !1, (l = a.querySelector("summary")) == null || l.focus());
       });
-    }), this.querySelectorAll("[data-poll-seconds]").forEach((o) => o.addEventListener("click", () => this.setPolling(Number(o.dataset.pollSeconds)))), (i = this.querySelector(".ekom-polling")) == null || i.addEventListener("keydown", (o) => {
+    }), this.querySelectorAll("[data-poll-seconds]").forEach((a) => a.addEventListener("click", () => this.setPolling(Number(a.dataset.pollSeconds)))), (i = this.querySelector(".ekom-polling")) == null || i.addEventListener("keydown", (a) => {
       var l;
-      if (o.key !== "Escape") return;
-      const d = o.currentTarget;
-      d.open = !1, (l = d.querySelector("summary")) == null || l.focus(), o.stopPropagation();
-    }), Re(this, () => {
+      if (a.key !== "Escape") return;
+      const d = a.currentTarget;
+      d.open = !1, (l = d.querySelector("summary")) == null || l.focus(), a.stopPropagation();
+    }), qe(this, () => {
       this.page = 1, this.loadOrders();
-    }), this.querySelectorAll('[data-action="select-order-tab"]').forEach((o) => {
-      o.addEventListener("keydown", (d) => {
+    }), this.querySelectorAll('[data-action="select-order-tab"]').forEach((a) => {
+      a.addEventListener("keydown", (d) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(d.key)) return;
         d.preventDefault();
-        const l = ["order", "activity", "tracking"], p = l.indexOf(this.orderTab), c = d.key === "Home" ? 0 : d.key === "End" ? l.length - 1 : (p + (d.key === "ArrowRight" ? 1 : -1) + l.length) % l.length;
+        const l = ["order", "activity", "tracking"], h = l.indexOf(this.orderTab), c = d.key === "Home" ? 0 : d.key === "End" ? l.length - 1 : (h + (d.key === "ArrowRight" ? 1 : -1) + l.length) % l.length;
         this.selectOrderTab(l[c]);
       });
-    }), this.querySelectorAll(".ekmOrderLineThumbnail img").forEach((o) => {
+    }), this.querySelectorAll(".ekmOrderLineThumbnail img").forEach((a) => {
       const d = () => {
-        o.hidden = !0;
+        a.hidden = !0;
       };
-      o.addEventListener("error", d, { once: !0 }), o.complete && o.naturalWidth === 0 && d();
-    }), this.overlay === "order" && ((a = this.querySelector(".ekmOverlay")) == null || a.addEventListener("click", (o) => {
-      o.target === o.currentTarget && !this.customerEditorOpen && !this.orderLineEditorOpen && !this.shippingProviderEditorOpen && !this.activeReview && this.closeOverlay();
-    })), this.querySelectorAll("[data-action]").forEach((o) => {
-      o instanceof HTMLSelectElement ? o.addEventListener("change", (d) => void this.handleAction(d)) : o.addEventListener("click", (d) => void this.handleAction(d));
-    }), this.querySelectorAll("[data-field]").forEach((o) => {
-      o.addEventListener("change", (d) => void this.handleFieldChange(d)), o.dataset.field === "query" && o.addEventListener("input", (d) => this.handleSearchInput(d));
+      a.addEventListener("error", d, { once: !0 }), a.complete && a.naturalWidth === 0 && d();
+    }), this.overlay === "order" && ((o = this.querySelector(".ekmOverlay")) == null || o.addEventListener("click", (a) => {
+      a.target === a.currentTarget && !this.customerEditorOpen && !this.orderLineEditorOpen && !this.shippingProviderEditorOpen && !this.activeReview && this.closeOverlay();
+    })), this.querySelectorAll("[data-action]").forEach((a) => {
+      a instanceof HTMLSelectElement ? a.addEventListener("change", (d) => void this.handleAction(d)) : a.addEventListener("click", (d) => void this.handleAction(d));
+    }), this.querySelectorAll("[data-field]").forEach((a) => {
+      a.addEventListener("change", (d) => void this.handleFieldChange(d)), a.dataset.field === "query" && a.addEventListener("input", (d) => this.handleSearchInput(d));
     });
   }
   async handleAction(e) {
-    var i, a, o, d, l, p, c, v, y, k, g;
+    var i, o, a, d, l, h, c, m, g, k, f;
     const t = e.currentTarget, r = t.dataset.action;
     if (r === "open-review") {
-      this.activeReview = this.reviews.find((f) => f.id === t.dataset.reviewId), this.reviewComment = "", this.reviewResolved = !0, this.reviewError = "", this.render(), (i = this.querySelector("[data-review-comment]")) == null || i.focus();
+      this.activeReview = this.reviews.find((y) => y.id === t.dataset.reviewId), this.reviewComment = "", this.reviewResolved = !0, this.reviewError = "", this.render(), (i = this.querySelector("[data-review-comment]")) == null || i.focus();
       return;
     }
     if (r === "close-review") {
@@ -949,11 +993,15 @@ class Ue extends De(HTMLElement) {
       return;
     }
     if (r === "select-order-view") {
-      m.filters.orderStatus = t.dataset.view || "AllOrders", this.page = 1, await this.loadOrders();
+      v.filters.orderStatus = t.dataset.view || T[0].key, v.filters.query = "", this.page = 1, await this.loadOrders();
       return;
     }
     if (r === "clear-order-filters") {
-      m.filters.orderStatus = "AllOrders", m.filters.query = "", this.page = 1, await this.loadOrders();
+      Object.assign(v.filters, { query: "", paymentStatus: "", fulfillmentStatus: "" }), this.page = 1, await this.loadOrders();
+      return;
+    }
+    if (r === "clear-column-filter") {
+      await this.setColumnFilter(t.dataset.column || "", []);
       return;
     }
     if (r === "order-state-command") {
@@ -969,10 +1017,10 @@ class Ue extends De(HTMLElement) {
       return;
     }
     if (r === "copy-order-id") {
-      const f = (a = this.selectedOrder) == null ? void 0 : a.uniqueId;
-      if (!f) return;
+      const y = (o = this.selectedOrder) == null ? void 0 : o.uniqueId;
+      if (!y) return;
       try {
-        await navigator.clipboard.writeText(f), this.showNotification("positive", "Copied", "Order ID copied to clipboard.");
+        await navigator.clipboard.writeText(y), this.showNotification("positive", "Copied", "Order ID copied to clipboard.");
       } catch {
         this.showError("Could not copy the order ID. You can select and copy it from the heading.");
       }
@@ -988,8 +1036,8 @@ class Ue extends De(HTMLElement) {
     }
     if (r === "choose-fulfillment") {
       if (t.disabled) return;
-      const f = t.dataset.value || "";
-      (o = t.closest("details")) == null || o.removeAttribute("open"), f && f !== ((l = (d = this.selectedOrder) == null ? void 0 : d.status) == null ? void 0 : l.fulfillmentStatus) && await this.changeState(f === "Fulfilled" ? "Fulfill" : f);
+      const y = t.dataset.value || "";
+      (a = t.closest("details")) == null || a.removeAttribute("open"), y && y !== ((l = (d = this.selectedOrder) == null ? void 0 : d.status) == null ? void 0 : l.fulfillmentStatus) && await this.changeState(y === "Fulfilled" ? "Fulfill" : y);
       return;
     }
     if (r === "select-order-tab") {
@@ -997,8 +1045,8 @@ class Ue extends De(HTMLElement) {
       return;
     }
     if (r === "open-customer") {
-      const f = (c = (p = this.selectedOrder) == null ? void 0 : p.customerInformation) == null ? void 0 : c.customer;
-      m.pendingCustomer = { email: (f == null ? void 0 : f.email) || "", username: (f == null ? void 0 : f.userName) || "" };
+      const y = (c = (h = this.selectedOrder) == null ? void 0 : h.customerInformation) == null ? void 0 : c.customer;
+      v.pendingCustomer = { email: (y == null ? void 0 : y.email) || "", username: (y == null ? void 0 : y.userName) || "" };
       const w = document.createElement("a");
       w.href = location.pathname.replace(/\/orders\/?$/, "/customers"), this.appendChild(w), w.click(), w.remove();
       return;
@@ -1038,15 +1086,15 @@ class Ue extends De(HTMLElement) {
     if (r === "print-order") {
       if (this.selectedOrder)
         try {
-          await qe(this.renderPrintableOrder(this.selectedOrder), `Order ${this.selectedOrder.referenceId}`);
+          await xe(this.renderPrintableOrder(this.selectedOrder), `Order ${this.selectedOrder.referenceId}`);
         } catch {
           this.showError("Unable to prepare the order for printing. Please try again.");
         }
       return;
     }
     if (r === "toggle-activity-log") {
-      const f = Number(t.dataset.logIndex);
-      this.activityLogExpandedIndexes.has(f) ? this.activityLogExpandedIndexes.delete(f) : this.activityLogExpandedIndexes.add(f), this.renderPreservingOverlayScroll();
+      const y = Number(t.dataset.logIndex);
+      this.activityLogExpandedIndexes.has(y) ? this.activityLogExpandedIndexes.delete(y) : this.activityLogExpandedIndexes.add(y), this.renderPreservingOverlayScroll();
       return;
     }
     if (r === "release-order-lock") {
@@ -1094,11 +1142,11 @@ class Ue extends De(HTMLElement) {
       return;
     }
     if (r === "open-shipment-tracking-editor") {
-      const f = (v = this.orderShipments) == null ? void 0 : v.current, w = U((k = (y = this.selectedOrder) == null ? void 0 : y.shippingProvider) == null ? void 0 : k.customData, "customshipping"), C = (I) => {
+      const y = (m = this.orderShipments) == null ? void 0 : m.current, w = j((k = (g = this.selectedOrder) == null ? void 0 : g.shippingProvider) == null ? void 0 : k.customData, "customshipping"), C = (I) => {
         var L;
-        return ((L = w.find(([A]) => x(A).toLowerCase() === I)) == null ? void 0 : L[1]) || "";
+        return ((L = w.find(([A]) => D(A).toLowerCase() === I)) == null ? void 0 : L[1]) || "";
       };
-      this.shipmentTrackingNumber = f ? f.trackingNumber || "" : C("trackingnumber"), this.shipmentTrackingUrl = f ? f.trackingUrl || "" : C("trackingurl"), this.shipmentTrackingEditorOpen = !0, this.render();
+      this.shipmentTrackingNumber = y ? y.trackingNumber || "" : C("trackingnumber"), this.shipmentTrackingUrl = y ? y.trackingUrl || "" : C("trackingurl"), this.shipmentTrackingEditorOpen = !0, this.render();
       return;
     }
     if (r === "close-shipment-tracking-editor") {
@@ -1114,7 +1162,7 @@ class Ue extends De(HTMLElement) {
       return;
     }
     if (r === "add-shipping-custom-field") {
-      this.readShippingCustomFields(), this.shippingProviderId = ((g = this.querySelector('[data-field="shippingProviderId"]')) == null ? void 0 : g.value) || "", this.shippingCustomFields.push({ key: "", value: "", existing: !1 }), this.render();
+      this.readShippingCustomFields(), this.shippingProviderId = ((f = this.querySelector('[data-field="shippingProviderId"]')) == null ? void 0 : f.value) || "", this.shippingCustomFields.push({ key: "", value: "", existing: !1 }), this.render();
       return;
     }
     r === "remove-order-line" && await this.removeOrderLine(t.dataset.orderLineId || "", t.dataset.productTitle || "this order line");
@@ -1127,30 +1175,29 @@ class Ue extends De(HTMLElement) {
       return;
     }
     if (r === "notifyOrderStatus") {
-      const a = t.checked;
-      this.notifyOrderStatusOverride = a, (i = this.querySelectorAll) == null || i.call(this, '[data-field="notifyOrderStatus"]').forEach((o) => {
-        o.checked = a;
+      const o = t.checked;
+      this.notifyOrderStatusOverride = o, (i = this.querySelectorAll) == null || i.call(this, '[data-field="notifyOrderStatus"]').forEach((a) => {
+        a.checked = o;
       });
       return;
     }
-    r === "orderStatusOverlay" || r === "query" || !r || !(r in m.filters) || (m.filters[r] = t.value, this.page = 1, r === "store" && await this.loadFilterProviders(!0), await this.loadOrders());
+    r === "orderStatusOverlay" || r === "query" || !r || !(r in v.filters) || (v.filters[r] = t.value, this.page = 1, r === "store" && await this.loadFilterProviders(!0), await this.loadOrders());
   }
   handleSearchInput(e) {
     const t = e.currentTarget;
-    m.filters.query = t.value, this.page = 1, window.clearTimeout(this.searchTimer), this.searchTimer = window.setTimeout(() => void this.loadOrders(), 700);
+    v.filters.query = t.value, this.page = 1, window.clearTimeout(this.searchTimer), this.searchTimer = window.setTimeout(() => void this.loadOrders(), 700);
   }
   applyFilterOverlay() {
-    const e = Array.from(this.querySelectorAll("[data-status-dimension]")).map((t) => t.value);
-    e.length === 3 && (m.filters.orderStatus = e.some(Boolean) ? `states:${e.join(";")}` : "AllOrders"), this.querySelectorAll("[data-filter-field]").forEach((t) => {
-      const r = t.dataset.filterField;
-      r && r in m.filters && (m.filters[r] = r === "giftcardCode" ? t.value.trim() : t.value);
+    this.querySelectorAll("[data-filter-field]").forEach((e) => {
+      const t = e.dataset.filterField;
+      t && t in v.filters && (v.filters[t] = t === "giftcardCode" ? e.value.trim() : e.value);
     });
   }
   async exportOrders() {
     if (this.result.count) {
       this.exporting = !0, this.render();
       try {
-        const e = await this.api.exportOrders(m.filters, this.result.count, this.exportIncludeOrderLines);
+        const e = await this.api.exportOrders(v.filters, this.result.count, this.exportIncludeOrderLines);
         Te(e, this.exportIncludeOrderLines ? "orders-with-orderlines.csv" : "orders.csv"), this.overlay = "";
       } catch (e) {
         this.showError(O(e, "Error exporting orders."));
@@ -1160,14 +1207,14 @@ class Ue extends De(HTMLElement) {
     }
   }
   async openOrder(e) {
-    var i, a, o;
+    var i, o, a;
     if (!e)
       return;
     if (this.overlay !== "order") {
-      const d = (i = this.getRootNode) == null ? void 0 : i.call(this), l = d && "host" in d ? d.host : (a = this.closest) == null ? void 0 : a.call(this, "ekom-manager-section");
+      const d = (i = this.getRootNode) == null ? void 0 : i.call(this), l = d && "host" in d ? d.host : (o = this.closest) == null ? void 0 : o.call(this, "ekom-manager-section");
       l && (this.orderListScroll = { section: l, top: l.scrollTop });
     }
-    this.returnFocusOrderId = e, (o = this.hasAttribute) != null && o.call(this, "classic") || ee({ orderId: e }), this.orderTab = "order";
+    this.returnFocusOrderId = e, (a = this.hasAttribute) != null && a.call(this, "classic") || re({ orderId: e }), this.orderTab = "order";
     const t = ++this.orderRequestId;
     ++this.lockRequestId, ++this.recoveryRequestId, this.recoveryAttempts = void 0, this.recoveryLoading = !1, this.recoveryError = !1, this.recoveryOperation = "", this.recoveryMessage = "", this.recoveryActionError = "", this.recoveryRefreshError = !1, this.recoveryScrollTop = void 0, this.notifyOrderStatusOverride = void 0, this.selectedOrder = void 0, this.orderActions = [], this.orderActionsError = !1, this.executingActionKey = "", this.orderLockStatus = void 0, this.releasingOrderLock = !1, this.orderLockWarning = "", this.orderLockReleaseError = "", this.orderLockError = !1, this.orderLockLoading = !1;
     const r = this.overlay;
@@ -1175,8 +1222,8 @@ class Ue extends De(HTMLElement) {
     try {
       const d = await this.api.orderDrawer(e);
       if (t !== this.orderRequestId) return;
-      const l = d.giftcardRecovery, p = Array.isArray(l) && l.every((c) => Array.isArray(c.claims));
-      this.selectedOrder = d.order, this.reviews = d.reviews || [], this.activeReview = void 0, this.reviewError = d.reviews ? "" : "Could not load order reviews.", this.orderLogs = d.logs || [], this.orderPayments = d.payments || null, this.orderShipments = d.shipments || null, this.orderLogsLoading = !1, this.orderLogsError = !d.logs, this.activityLogExpandedIndexes.clear(), this.orderActions = d.actions || [], this.orderActionsLoading = !1, this.orderActionsError = !d.actions, this.orderLockStatus = d.lockStatus || void 0, this.orderLockError = !d.lockStatus, this.recoveryAttempts = p ? l : void 0, this.recoveryError = !p;
+      const l = d.giftcardRecovery, h = Array.isArray(l) && l.every((c) => Array.isArray(c.claims));
+      this.selectedOrder = d.order, this.reviews = d.reviews || [], this.activeReview = void 0, this.reviewError = d.reviews ? "" : "Could not load order reviews.", this.orderLogs = d.logs || [], this.orderPayments = d.payments || null, this.orderShipments = d.shipments || null, this.orderLogsLoading = !1, this.orderLogsError = !d.logs, this.activityLogExpandedIndexes.clear(), this.orderActions = d.actions || [], this.orderActionsLoading = !1, this.orderActionsError = !d.actions, this.orderLockStatus = d.lockStatus || void 0, this.orderLockError = !d.lockStatus, this.recoveryAttempts = h ? l : void 0, this.recoveryError = !h;
     } catch (d) {
       if (t !== this.orderRequestId) return;
       this.selectedOrder || (this.overlay = r === "order" ? "" : r), this.showError(O(d, "Error on getting orderInfo."));
@@ -1234,9 +1281,9 @@ class Ue extends De(HTMLElement) {
     const t = this.orderRequestId;
     this.orderLogsLoading = !0, this.orderLogsError = !1, this.stateSaving || this.render();
     try {
-      const [r, i, a] = await Promise.all([this.api.orderLogs(e), this.api.orderPayments(e).catch(() => this.orderPayments), this.api.orderShipments(e).catch(() => this.orderShipments)]);
+      const [r, i, o] = await Promise.all([this.api.orderLogs(e), this.api.orderPayments(e).catch(() => this.orderPayments), this.api.orderShipments(e).catch(() => this.orderShipments)]);
       if (t !== this.orderRequestId) return;
-      this.orderLogs = r, this.orderPayments = i, this.orderShipments = a;
+      this.orderLogs = r, this.orderPayments = i, this.orderShipments = o;
     } catch {
       if (t !== this.orderRequestId) return;
       this.orderLogs = [], this.orderLogsError = !0;
@@ -1262,13 +1309,13 @@ class Ue extends De(HTMLElement) {
   }
   async loadOrderLockStatus(e) {
     const t = ++this.lockRequestId, r = this.orderRequestId, i = () => {
-      var a;
-      return t === this.lockRequestId && r === this.orderRequestId && e === ((a = this.selectedOrder) == null ? void 0 : a.uniqueId);
+      var o;
+      return t === this.lockRequestId && r === this.orderRequestId && e === ((o = this.selectedOrder) == null ? void 0 : o.uniqueId);
     };
     this.orderLockLoading = !0, this.orderLockError = !1, this.render();
     try {
-      const a = await this.api.orderLockStatus(e);
-      i() && (this.orderLockStatus = a);
+      const o = await this.api.orderLockStatus(e);
+      i() && (this.orderLockStatus = o);
     } catch {
       i() && (this.orderLockError = !0);
     } finally {
@@ -1277,15 +1324,15 @@ class Ue extends De(HTMLElement) {
   }
   async loadGiftcardRecovery(e) {
     const t = ++this.recoveryRequestId, r = this.orderRequestId, i = () => {
-      var a;
-      return t === this.recoveryRequestId && r === this.orderRequestId && e === ((a = this.selectedOrder) == null ? void 0 : a.uniqueId);
+      var o;
+      return t === this.recoveryRequestId && r === this.orderRequestId && e === ((o = this.selectedOrder) == null ? void 0 : o.uniqueId);
     };
     this.recoveryLoading = !0, this.recoveryError = !1, this.render();
     try {
-      const a = await this.api.giftcardRecovery(e);
-      if (!Array.isArray(a) || a.some((o) => !Array.isArray(o.claims)))
+      const o = await this.api.giftcardRecovery(e);
+      if (!Array.isArray(o) || o.some((a) => !Array.isArray(a.claims)))
         throw new Error("Invalid recovery history response.");
-      i() && (this.recoveryAttempts = a);
+      i() && (this.recoveryAttempts = o);
     } catch {
       i() && (this.recoveryError = !0);
     } finally {
@@ -1293,33 +1340,33 @@ class Ue extends De(HTMLElement) {
     }
   }
   async executeGiftcardRecovery(e, t) {
-    var v, y, k;
-    const r = (v = this.selectedOrder) == null ? void 0 : v.uniqueId, i = (y = this.recoveryAttempts) == null ? void 0 : y.find((g) => g.attemptId === e);
+    var m, g, k;
+    const r = (m = this.selectedOrder) == null ? void 0 : m.uniqueId, i = (g = this.recoveryAttempts) == null ? void 0 : g.find((f) => f.attemptId === e);
     if (!r || !i || this.recoveryBusy) return;
-    const a = t !== void 0, o = a ? i.claims.find((g) => g.id === t) : void 0, d = a ? o == null ? void 0 : o.releaseToken : i.reconcileToken;
-    if (!d || (a ? !(o != null && o.canRelease) || !o.claimReference : !i.canReconcile)) return;
-    const l = a ? `Release the failed-preparation hold for masked card ${o.cardReference}, claim ${o.claimReference}? This calls the provider through audited recovery. It does not refund an accepted payment or retry payment or checkout. Unknown effects may still need reconciliation.` : "Reconcile this failed gift-card preparation? The audited backend will check known claims and unknown provider effects. This does not refund an accepted payment or retry payment or checkout. Unresolved effects may remain blocked.";
+    const o = t !== void 0, a = o ? i.claims.find((f) => f.id === t) : void 0, d = o ? a == null ? void 0 : a.releaseToken : i.reconcileToken;
+    if (!d || (o ? !(a != null && a.canRelease) || !a.claimReference : !i.canReconcile)) return;
+    const l = o ? `Release the failed-preparation hold for masked card ${a.cardReference}, claim ${a.claimReference}? This calls the provider through audited recovery. It does not refund an accepted payment or retry payment or checkout. Unknown effects may still need reconciliation.` : "Reconcile this failed gift-card preparation? The audited backend will check known claims and unknown provider effects. This does not refund an accepted payment or retry payment or checkout. Unresolved effects may remain blocked.";
     if (!window.confirm(l)) return;
-    const p = this.orderRequestId, c = () => {
-      var g;
-      return p === this.orderRequestId && r === ((g = this.selectedOrder) == null ? void 0 : g.uniqueId);
+    const h = this.orderRequestId, c = () => {
+      var f;
+      return h === this.orderRequestId && r === ((f = this.selectedOrder) == null ? void 0 : f.uniqueId);
     };
-    this.recoveryOperation = a ? `release:${e}:${t}` : `reconcile:${e}`, this.recoveryScrollTop = (k = this.querySelector(".ekmOverlay")) == null ? void 0 : k.scrollTop, this.recoveryMessage = "", this.recoveryActionError = "", this.render();
+    this.recoveryOperation = o ? `release:${e}:${t}` : `reconcile:${e}`, this.recoveryScrollTop = (k = this.querySelector(".ekmOverlay")) == null ? void 0 : k.scrollTop, this.recoveryMessage = "", this.recoveryActionError = "", this.render();
     try {
-      const g = a ? await this.api.releaseGiftcardRecovery(r, e, o.id, d) : await this.api.reconcileGiftcardRecovery(r, e, d);
+      const f = o ? await this.api.releaseGiftcardRecovery(r, e, a.id, d) : await this.api.reconcileGiftcardRecovery(r, e, d);
       if (!c()) return;
-      this.recoveryMessage = `${g.message} ${g.resolved ? "Failed preparation resolved." : "Recovery remains unresolved; check the updated history."}`;
-    } catch (g) {
+      this.recoveryMessage = `${f.message} ${f.resolved ? "Failed preparation resolved." : "Recovery remains unresolved; check the updated history."}`;
+    } catch (f) {
       if (!c()) return;
-      this.recoveryActionError = O(g, "Recovery could not be confirmed. Check the updated history before trying again.");
+      this.recoveryActionError = O(f, "Recovery could not be confirmed. Check the updated history before trying again.");
     } finally {
       c() && (await Promise.all([
         this.loadGiftcardRecovery(r),
         this.loadOrderLockStatus(r),
         this.loadOrderActions(r),
         this.loadOrderLogs(r),
-        this.api.orderInfo(r).then((g) => {
-          c() && (this.selectedOrder = g);
+        this.api.orderInfo(r).then((f) => {
+          c() && (this.selectedOrder = f);
         }).catch(() => {
           c() && (this.recoveryRefreshError = !0);
         })
@@ -1327,25 +1374,25 @@ class Ue extends De(HTMLElement) {
     }
   }
   async releaseOrderLock() {
-    var o;
-    const e = (o = this.selectedOrder) == null ? void 0 : o.uniqueId, t = this.orderLockStatus;
+    var a;
+    const e = (a = this.selectedOrder) == null ? void 0 : a.uniqueId, t = this.orderLockStatus;
     if (!e || !(t != null && t.hasLock) || !t.canRelease || !t.releaseToken || this.orderLockLoading || this.orderLockError || this.releasingOrderLock || this.executingActionKey || this.recoveryOperation || !window.confirm("Release this checkout lock? Confirm that no payment is currently being processed and the previous checkout has stopped. The customer's basket will be kept, and they can try checkout again. This does not cancel or refund a payment. Any gift-card hold that cannot be released must be checked separately.")) return;
     const r = this.orderRequestId, i = () => {
       var d;
       return r === this.orderRequestId && e === ((d = this.selectedOrder) == null ? void 0 : d.uniqueId);
     };
     this.releasingOrderLock = !0, this.orderLockReleaseError = "";
-    let a = !1;
+    let o = !1;
     this.render();
     try {
       const d = await this.api.releaseOrderLock(e, t.releaseToken);
       if (!i()) return;
-      a = !0, this.orderLockWarning = d.warning || "", this.showSuccess(d.message);
+      o = !0, this.orderLockWarning = d.warning || "", this.showSuccess(d.message);
       const [l] = await Promise.all([this.api.orderInfo(e), this.loadOrderLogs(e), this.loadOrderActions(e), this.loadOrderLockStatus(e), this.loadGiftcardRecovery(e), this.loadOrderReviews(e)]);
       i() && (this.selectedOrder = l);
     } catch (d) {
       if (!i()) return;
-      this.orderLockReleaseError = a ? "Checkout was unlocked, but we could not refresh all order details. Reopen the order to check them." : O(d, "We could not confirm the checkout reset. Check the updated order before trying again."), await Promise.all([
+      this.orderLockReleaseError = o ? "Checkout was unlocked, but we could not refresh all order details. Reopen the order to check them." : O(d, "We could not confirm the checkout reset. Check the updated order before trying again."), await Promise.all([
         this.loadOrderLogs(e),
         this.loadOrderActions(e),
         this.loadOrderLockStatus(e),
@@ -1361,18 +1408,18 @@ class Ue extends De(HTMLElement) {
     }
   }
   async saveOverlayStatus() {
-    var i, a;
+    var i, o;
     if (!this.config || !((i = this.selectedOrder) != null && i.uniqueId))
       return;
     const e = this.querySelector('[data-field="orderStatusOverlay"]'), t = (e == null ? void 0 : e.value) || "", r = this.notifyOrderStatus;
     try {
       await this.api.changeOrderStatus(this.selectedOrder.uniqueId, t, r), this.selectedOrder.orderStatus = t, this.showSuccess("Order status updated."), await this.loadOrders(), await this.loadOrderLogs(this.selectedOrder.uniqueId);
-    } catch (o) {
-      e && (e.value = this.getOrderStatusValue((a = this.selectedOrder) == null ? void 0 : a.orderStatus)), this.showError(O(o, "Error updating order status."));
+    } catch (a) {
+      e && (e.value = this.getOrderStatusValue((o = this.selectedOrder) == null ? void 0 : o.orderStatus)), this.showError(O(a, "Error updating order status."));
     }
   }
   showStatusResult(e, t) {
-    const r = te(e);
+    const r = ie(e);
     r ? this.showNotification("warning", t, r) : this.showSuccess(t);
   }
   showSuccess(e) {
@@ -1402,13 +1449,13 @@ class Ue extends De(HTMLElement) {
   }
   closeOverlay() {
     var t;
-    (t = this.hasAttribute) != null && t.call(this, "classic") || ee({ orderId: void 0 }), this.orderOpening = !1, ++this.orderRequestId, ++this.lockRequestId, ++this.recoveryRequestId, this.recoveryOperation = "", this.recoveryScrollTop = void 0, this.overlay = "", this.selectedOrder = void 0, this.customerEditorOpen = !1, this.customerEditModel = void 0, this.orderLineEditorOpen = !1, this.orderLineEditModel = void 0, this.shippingProviderEditorOpen = !1, this.render();
+    (t = this.hasAttribute) != null && t.call(this, "classic") || re({ orderId: void 0 }), this.orderOpening = !1, ++this.orderRequestId, ++this.lockRequestId, ++this.recoveryRequestId, this.recoveryOperation = "", this.recoveryScrollTop = void 0, this.overlay = "", this.selectedOrder = void 0, this.customerEditorOpen = !1, this.customerEditModel = void 0, this.orderLineEditorOpen = !1, this.orderLineEditModel = void 0, this.shippingProviderEditorOpen = !1, this.render();
     const e = Array.from(this.querySelectorAll('[data-action="view-order"]')).find((r) => r.dataset.orderId === this.returnFocusOrderId);
     e == null || e.focus(), this.returnFocusOrderId = void 0;
   }
   getOrderStatusValue(e) {
-    const t = String(e ?? ""), r = m.statusList.find((i) => String(i.value ?? "") === t || String(i.enumValue ?? "") === t);
-    return r ? X(r) : t;
+    const t = String(e ?? ""), r = v.statusList.find((i) => String(i.value ?? "") === t || String(i.enumValue ?? "") === t);
+    return r ? te(r) : t;
   }
   async changeRowStatus(e) {
     const t = e.dataset.orderId || "";
@@ -1422,29 +1469,29 @@ class Ue extends De(HTMLElement) {
       }
   }
   async executeOrderAction(e) {
-    var a;
-    if (!((a = this.selectedOrder) != null && a.uniqueId) || !e || this.executingActionKey || this.releasingOrderLock || this.recoveryOperation)
+    var o;
+    if (!((o = this.selectedOrder) != null && o.uniqueId) || !e || this.executingActionKey || this.releasingOrderLock || this.recoveryOperation)
       return;
-    const t = this.orderActions.find((o) => o.key === e);
+    const t = this.orderActions.find((a) => a.key === e);
     if (!t || t.enabled === !1) return;
     const r = this.selectedOrder.uniqueId, i = this.orderRequestId;
     if (!(t != null && t.confirmMessage && !window.confirm(t.confirmMessage))) {
       this.executingActionKey = e, this.render();
       try {
-        const o = await this.api.executeOrderAction(r, e), d = await o.blob(), l = o.headers.get("content-disposition") || "", p = o.headers.get("content-type") || "";
-        if (l.toLowerCase().includes("filename=") || p.startsWith("application/pdf") || p.startsWith("application/octet-stream") || p.startsWith("image/"))
+        const a = await this.api.executeOrderAction(r, e), d = await a.blob(), l = a.headers.get("content-disposition") || "", h = a.headers.get("content-type") || "";
+        if (l.toLowerCase().includes("filename=") || h.startsWith("application/pdf") || h.startsWith("application/octet-stream") || h.startsWith("image/"))
           window.open(URL.createObjectURL(d), "_blank");
         else {
-          const v = await d.text();
-          this.showSuccess(Je(v));
+          const m = await d.text();
+          this.showSuccess(Qe(m));
         }
         if (i !== this.orderRequestId) return;
         const [c] = await Promise.all([this.api.orderInfo(r), this.loadOrderLockStatus(r), this.loadGiftcardRecovery(r)]);
         if (i !== this.orderRequestId) return;
         this.selectedOrder = c, await Promise.all([this.loadOrderLogs(r), this.loadOrderActions(r)]);
-      } catch (o) {
+      } catch (a) {
         if (i !== this.orderRequestId) return;
-        this.showError(O(o, "Order action failed."));
+        this.showError(O(a, "Order action failed."));
       } finally {
         if (i !== this.orderRequestId) return;
         this.executingActionKey = "", this.render();
@@ -1452,29 +1499,29 @@ class Ue extends De(HTMLElement) {
     }
   }
   openCustomerEditor() {
-    var i, a;
+    var i, o;
     const e = this.selectedOrder;
     if (!e)
       return;
-    const t = ((i = e.customerInformation) == null ? void 0 : i.customer) || {}, r = ((a = e.customerInformation) == null ? void 0 : a.shipping) || {};
+    const t = ((i = e.customerInformation) == null ? void 0 : i.customer) || {}, r = ((o = e.customerInformation) == null ? void 0 : o.shipping) || {};
     this.customerEditModel = {
-      customer: pe(t, Fe).concat(me(t.properties, "customer")),
-      shipping: pe(r, Me).concat(me(r.properties, "shipping"))
+      customer: ve(t, Me).concat(fe(t.properties, "customer")),
+      shipping: ve(r, Ne).concat(fe(r.properties, "shipping"))
     }, this.customerEditorOpen = !0, this.render();
   }
   async saveCustomerInformation() {
     var e;
     if (!(!((e = this.selectedOrder) != null && e.uniqueId) || !this.customerEditModel || this.customerSaving)) {
       this.querySelectorAll("[data-customer-group]").forEach((t) => {
-        var o;
-        const r = t.dataset.customerGroup, i = t.dataset.customerKey, a = (o = this.customerEditModel) == null ? void 0 : o[r].find((d) => d.key === i);
-        a && (a.value = t.value);
+        var a;
+        const r = t.dataset.customerGroup, i = t.dataset.customerKey, o = (a = this.customerEditModel) == null ? void 0 : a[r].find((d) => d.key === i);
+        o && (o.value = t.value);
       }), this.customerSaving = !0, this.render();
       try {
         this.selectedOrder = await this.api.updateCustomerInformation(
           this.selectedOrder.uniqueId,
-          ve(this.customerEditModel.customer),
-          ve(this.customerEditModel.shipping)
+          ge(this.customerEditModel.customer),
+          ge(this.customerEditModel.shipping)
         ), this.customerEditorOpen = !1, this.customerEditModel = void 0, this.showSuccess("Customer information updated."), await this.loadOrders();
       } catch (t) {
         this.showError(O(t, "Error updating customer information."));
@@ -1484,12 +1531,12 @@ class Ue extends De(HTMLElement) {
     }
   }
   async saveOrderLine() {
-    var a;
-    if (!((a = this.selectedOrder) != null && a.uniqueId) || !this.orderLineEditModel || this.orderLineSaving)
+    var o;
+    if (!((o = this.selectedOrder) != null && o.uniqueId) || !this.orderLineEditModel || this.orderLineSaving)
       return;
-    this.querySelectorAll("[data-order-line-field]").forEach((o) => {
-      const d = o.dataset.orderLineField;
-      d && (this.orderLineEditModel[d] = o.value);
+    this.querySelectorAll("[data-order-line-field]").forEach((a) => {
+      const d = a.dataset.orderLineField;
+      d && (this.orderLineEditModel[d] = a.value);
     });
     const { productId: e, variantId: t, quantity: r } = this.orderLineEditModel, i = Number(r);
     if (!e.trim() || !Number.isFinite(i) || i <= 0) {
@@ -1499,8 +1546,8 @@ class Ue extends De(HTMLElement) {
     this.orderLineSaving = !0, this.render();
     try {
       this.selectedOrder = await this.api.addOrderLine(this.selectedOrder.uniqueId, e.trim(), t.trim() || void 0, i), this.orderLineEditorOpen = !1, this.orderLineEditModel = void 0, this.showSuccess("Order line added."), await this.refreshOrderAfterLineChange();
-    } catch (o) {
-      this.showError(O(o, "Error adding order line."));
+    } catch (a) {
+      this.showError(O(a, "Error adding order line."));
     } finally {
       this.orderLineSaving = !1, this.render();
     }
@@ -1510,35 +1557,35 @@ class Ue extends De(HTMLElement) {
     if (this.selectedOrder)
       try {
         const i = ((e = this.selectedOrder.storeInfo) == null ? void 0 : e.alias) || this.selectedOrder.storeAlias;
-        this.shippingProviders = await this.api.shippingProviders(i), this.shippingProviderId = ((t = this.selectedOrder.shippingProvider) == null ? void 0 : t.key) || "", this.shippingCustomFields = Object.entries(((r = this.selectedOrder.shippingProvider) == null ? void 0 : r.customData) || {}).filter(([a]) => a.toLowerCase().startsWith("customshipping")).map(([a, o]) => ({ key: a, value: Q(o), existing: !0 })), this.shippingProviderEditorOpen = !0, this.render();
+        this.shippingProviders = await this.api.shippingProviders(i), this.shippingProviderId = ((t = this.selectedOrder.shippingProvider) == null ? void 0 : t.key) || "", this.shippingCustomFields = Object.entries(((r = this.selectedOrder.shippingProvider) == null ? void 0 : r.customData) || {}).filter(([o]) => o.toLowerCase().startsWith("customshipping")).map(([o, a]) => ({ key: o, value: Y(a), existing: !0 })), this.shippingProviderEditorOpen = !0, this.render();
       } catch (i) {
         this.showError(O(i, "Error loading shipping providers."));
       }
   }
   async saveShippingProvider() {
-    var i, a;
+    var i, o;
     if (!((i = this.selectedOrder) != null && i.uniqueId) || this.shippingProviderSaving)
       return;
-    const e = ((a = this.querySelector('[data-field="shippingProviderId"]')) == null ? void 0 : a.value) || "";
-    if (!this.shippingProviders.some((o) => o.key === e)) {
+    const e = ((o = this.querySelector('[data-field="shippingProviderId"]')) == null ? void 0 : o.value) || "";
+    if (!this.shippingProviders.some((a) => a.key === e)) {
       this.showError("Select a shipping provider.");
       return;
     }
     this.readShippingCustomFields();
     const t = {}, r = /* @__PURE__ */ new Set();
-    for (const o of this.shippingCustomFields) {
-      const d = o.existing ? o.key : `customshipping${o.key.trim()}`;
-      if (!d.slice(14).trim() || d.length > 100 || o.value.length > 4096 || r.has(d.toLowerCase())) {
+    for (const a of this.shippingCustomFields) {
+      const d = a.existing ? a.key : `customshipping${a.key.trim()}`;
+      if (!d.slice(14).trim() || d.length > 100 || a.value.length > 4096 || r.has(d.toLowerCase())) {
         this.showError("Enter unique shipping custom data keys and valid values.");
         return;
       }
-      r.add(d.toLowerCase()), t[d] = o.value;
+      r.add(d.toLowerCase()), t[d] = a.value;
     }
     this.shippingProviderSaving = !0, this.render();
     try {
       this.selectedOrder = await this.api.updateShippingProvider(this.selectedOrder.uniqueId, e, t), this.shippingProviderEditorOpen = !1, this.showSuccess("Shipping provider updated."), await this.refreshOrderAfterLineChange();
-    } catch (o) {
-      this.showError(O(o, "Error updating shipping provider."));
+    } catch (a) {
+      this.showError(O(a, "Error updating shipping provider."));
     } finally {
       this.shippingProviderSaving = !1, this.render();
     }
@@ -1564,66 +1611,66 @@ class Ue extends De(HTMLElement) {
     await Promise.all([this.loadOrders(), this.loadOrderLogs(e), this.loadOrderActions(e)]);
   }
 }
-function O(s, h) {
-  return s instanceof Error ? s.message : h;
+function O(s, p) {
+  return s instanceof Error ? s.message : p;
 }
-function D(s) {
+function _(s) {
   return s != null && (typeof s != "string" || s.trim() !== "");
 }
-function B(s) {
+function V(s) {
   if (s === "code") return "Gift-card number";
   if (s === "claimId") return "Reservation reference";
   if (s === "transactionId") return "Transaction reference";
   if (s === "usedDate") return "Used on";
   if (s === "validUntil") return "Saved expiry";
   if (s === "claimDate") return "Payment claim date";
-  const h = s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ");
-  return h.charAt(0).toUpperCase() + h.slice(1).toLowerCase().replace(/\bid\b/g, "ID");
+  const p = s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ");
+  return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase().replace(/\bid\b/g, "ID");
 }
-function Z(s) {
-  if (!D(s)) return "Not recorded";
+function J(s) {
+  if (!_(s)) return "Not recorded";
   if (typeof s == "boolean") return s ? "Yes" : "No";
-  if (Array.isArray(s)) return s.length ? s.map(Z).join("; ") : "Empty list";
+  if (Array.isArray(s)) return s.length ? s.map(J).join("; ") : "Empty list";
   if (typeof s == "object") {
-    const h = Object.entries(s);
-    return h.length ? h.map(([e, t]) => `${B(e)}: ${Z(t)}`).join("; ") : "Empty object";
+    const p = Object.entries(s);
+    return p.length ? p.map(([e, t]) => `${V(e)}: ${J(t)}`).join("; ") : "Empty object";
   }
   return String(s);
 }
-function se(s) {
-  const h = ["code", "amount", "claimId", "claimDate", "transactionId", "usedDate", "claimed", "validUntil"];
-  return [...h, ...Object.keys(s).filter((e) => !h.includes(e))].map((e) => ({ label: B(e), value: Z(s[e]) }));
+function oe(s) {
+  const p = ["code", "amount", "claimId", "claimDate", "transactionId", "usedDate", "claimed", "validUntil"];
+  return [...p, ...Object.keys(s).filter((e) => !p.includes(e))].map((e) => ({ label: V(e), value: J(s[e]) }));
 }
-function ae(s, h = Date.now()) {
-  const e = D(s.claimId), t = D(s.validUntil), r = t ? Date.parse(String(s.validUntil)) : NaN, i = r > h, a = s.claimed === !0 || D(s.transactionId) || D(s.claimDate) || D(s.usedDate), o = a ? "Used" : e && i ? "Reserved" : e && r <= h ? "Reservation expired" : e || t ? "Needs checking" : "Selected";
+function ne(s, p = Date.now()) {
+  const e = _(s.claimId), t = _(s.validUntil), r = t ? Date.parse(String(s.validUntil)) : NaN, i = r > p, o = s.claimed === !0 || _(s.transactionId) || _(s.claimDate) || _(s.usedDate), a = o ? "Used" : e && i ? "Reserved" : e && r <= p ? "Reservation expired" : e || t ? "Needs checking" : "Selected";
   let d = "";
-  !a && !e && t ? d = "An expiry time is saved, but the reservation reference is missing. Check the gift-card provider if an amount is still held." : !a && e && r <= h ? d = "The saved reservation expiry has passed. This does not confirm that the provider has released the hold." : !a && e && !t && (d = "No expiry time is saved. Check the gift-card provider if an amount is still held."), t && !Number.isFinite(r) && (d += `${d ? " " : ""}The saved expiry time could not be read. Check the gift-card provider.`);
+  !o && !e && t ? d = "An expiry time is saved, but the reservation reference is missing. Check the gift-card provider if an amount is still held." : !o && e && r <= p ? d = "The saved reservation expiry has passed. This does not confirm that the provider has released the hold." : !o && e && !t && (d = "No expiry time is saved. Check the gift-card provider if an amount is still held."), t && !Number.isFinite(r) && (d += `${d ? " " : ""}The saved expiry time could not be read. Check the gift-card provider.`);
   let l = "Not recorded";
-  if (t && (l = Number.isFinite(r) ? xe() ? $(new Date(r)) : new Intl.DateTimeFormat(void 0, { dateStyle: "medium", timeStyle: "long" }).format(new Date(r)) : String(s.validUntil), i)) {
-    const p = Math.ceil((r - h) / 6e4), c = p < 60 ? p : p < 1440 ? Math.ceil(p / 60) : Math.ceil(p / 1440), v = p < 60 ? "minute" : p < 1440 ? "hour" : "day";
-    l += ` (in about ${c} ${v}${c === 1 ? "" : "s"})`;
+  if (t && (l = Number.isFinite(r) ? De() ? $(new Date(r)) : new Intl.DateTimeFormat(void 0, { dateStyle: "medium", timeStyle: "long" }).format(new Date(r)) : String(s.validUntil), i)) {
+    const h = Math.ceil((r - p) / 6e4), c = h < 60 ? h : h < 1440 ? Math.ceil(h / 60) : Math.ceil(h / 1440), m = h < 60 ? "minute" : h < 1440 ? "hour" : "day";
+    l += ` (in about ${c} ${m}${c === 1 ? "" : "s"})`;
   }
-  return { status: o, warning: d, expiryLabel: !a && e ? "Reservation ends" : "Saved expiry", expiry: l };
+  return { status: a, warning: d, expiryLabel: !o && e ? "Reservation ends" : "Saved expiry", expiry: l };
 }
-const je = /* @__PURE__ */ new Set(["shipmentstate", "shipmentattempts", "shipmentreference", "shipmentid", "trackingnumber", "trackingurl", "shipmentdocuments", "shipmentlasterror", "shipmentupdatedutc", "carrieralias", "accountreference", "serviceid", "servicename", "pickuplocationid", "pickuplocationname", "pickuplocationaddress", "pickuplocationpostalcode", "pickuplocationcity"]);
-function J(s) {
-  return (s || "").split(/[-_ ]+/).filter(Boolean).map((h) => h.length <= 3 ? h.toUpperCase() : h.charAt(0).toUpperCase() + h.slice(1)).join(" ");
+const Be = /* @__PURE__ */ new Set(["shipmentstate", "shipmentattempts", "shipmentreference", "shipmentid", "trackingnumber", "trackingurl", "shipmentdocuments", "shipmentlasterror", "shipmentupdatedutc", "carrieralias", "accountreference", "serviceid", "servicename", "pickuplocationid", "pickuplocationname", "pickuplocationaddress", "pickuplocationpostalcode", "pickuplocationcity"]);
+function Q(s) {
+  return (s || "").split(/[-_ ]+/).filter(Boolean).map((p) => p.length <= 3 ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
 }
 function K(s) {
   return { OutcomeUnknown: "Outcome unknown", DeleteOutcomeUnknown: "Deletion outcome unknown" }[s] || s;
 }
-function oe(s) {
+function de(s) {
   return s === "Failed" || s === "OutcomeUnknown" || s === "DeleteOutcomeUnknown" ? "alert" : s === "Deleted" || s === "Deleting" ? "muted" : s === "Created" ? "ok" : "progress";
 }
 function Ve(s) {
   return s.type === "Tracking" ? [s.carrierStatus, s.location].filter(Boolean).join(" · ") || "Carrier update" : s.type === "Manual" ? "Changed by hand" : s.type === "Note" ? "Note" : K(s.state || "Updated");
 }
-function Be(s) {
-  const h = [s.pickupLocationName, s.pickupLocationAddress, [s.pickupLocationPostalCode, s.pickupLocationCity].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+function Ke(s) {
+  const p = [s.pickupLocationName, s.pickupLocationAddress, [s.pickupLocationPostalCode, s.pickupLocationCity].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return [
-    ["Carrier", J(s.carrierAlias)],
+    ["Carrier", Q(s.carrierAlias)],
     ["Service", s.serviceName || s.serviceId],
-    ["Pickup point", h],
+    ["Pickup point", p],
     ["Carrier status", s.carrierStatusText || s.carrierStatus],
     ["Shipped", s.shippedUtc ? $(s.shippedUtc) : ""],
     ["Estimated delivery", s.estimatedDeliveryUtc && !s.deliveredUtc ? $(s.estimatedDeliveryUtc) : ""],
@@ -1631,7 +1678,7 @@ function Be(s) {
     ["Attempts", s.attempts > 1 ? String(s.attempts) : ""]
   ].filter((t) => !!t[1]);
 }
-function Ke(s, h) {
+function Ge(s, p) {
   return [
     ["Service name", s.serviceName],
     ["Service ID", s.serviceId],
@@ -1642,120 +1689,120 @@ function Ke(s, h) {
     ["Account reference", s.accountReference],
     ["Shipment state", K(s.state)],
     ["Shipment updated", $(s.updatedUtc)],
-    ["Price", h],
+    ["Price", p],
     ...s.details.map((t) => [t.label, t.value])
   ].filter((t) => !!t[1]);
 }
-function z(s) {
+function H(s) {
   return s === "zipCode" ? "Zipcode" : s.charAt(0).toUpperCase() + s.slice(1);
 }
-function Ge(s) {
+function ze(s) {
   return (/* @__PURE__ */ new Set(["shippingname", "shippingaddress", "shippingcity", "shippingcountry", "shippingemail", "shippingapartment", "shippingzipcode", "shippingphone", "customeremail", "customername", "customeraddress", "customerapartment", "customercity", "customercountry", "customerzipcode", "customerphone"])).has(s.toLowerCase());
 }
-function x(s) {
+function D(s) {
   return s.replace(/^customshipping/i, "").replace(/^custompayment/i, "").replace(/^shipping/i, "").replace(/^customer/i, "");
 }
-function U(s, h) {
-  return Object.entries(s || {}).filter(([e, t]) => (!!t || h === "customshipping" && t === "") && e.toLowerCase().startsWith(h) && !Ge(e)).map(([e, t]) => [e, Q(t)]);
+function j(s, p) {
+  return Object.entries(s || {}).filter(([e, t]) => (!!t || p === "customshipping" && t === "") && e.toLowerCase().startsWith(p) && !ze(e)).map(([e, t]) => [e, Y(t)]);
 }
-function H(s) {
+function W(s) {
   return !!(s != null && s.name || s != null && s.email || s != null && s.address || s != null && s.apartment || s != null && s.city || s != null && s.country || s != null && s.zipCode || s != null && s.phone);
 }
-function ne(s) {
-  return s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().replace(/\b[a-z]/g, (h) => h.toUpperCase());
+function le(s) {
+  return s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().replace(/\b[a-z]/g, (p) => p.toUpperCase());
 }
-function W(s, h) {
-  const e = s.indexOf("#"), t = e >= 0 ? s.slice(e) : "", r = e >= 0 ? s.slice(0, e) : s, i = r.indexOf("?"), a = i >= 0 ? r.slice(0, i) : r, o = new URLSearchParams(i >= 0 ? r.slice(i + 1) : "");
-  return o.set("width", String(h)), o.set("format", "webp"), o.set("rmode", "pad"), o.set("rcolor", "ffffff"), `${a}?${o}${t}`.replace(/,/g, "%2C").replace(/ /g, "%20");
+function Z(s, p) {
+  const e = s.indexOf("#"), t = e >= 0 ? s.slice(e) : "", r = e >= 0 ? s.slice(0, e) : s, i = r.indexOf("?"), o = i >= 0 ? r.slice(0, i) : r, a = new URLSearchParams(i >= 0 ? r.slice(i + 1) : "");
+  return a.set("width", String(p)), a.set("format", "webp"), a.set("rmode", "pad"), a.set("rcolor", "ffffff"), `${o}?${a}${t}`.replace(/,/g, "%2C").replace(/ /g, "%20");
 }
-function de(s) {
+function ce(s) {
   var t, r;
   const e = [(t = s.variant) == null ? void 0 : t.images, (r = s.product) == null ? void 0 : r.images].flatMap((i) => Array.isArray(i) ? i : []).map((i) => {
     if (typeof (i == null ? void 0 : i.url) != "string" || !i.url.trim()) return "";
     try {
-      const a = i.url.trim();
-      return ["http:", "https:"].includes(new URL(a, "https://ekom.invalid/").protocol) ? a : "";
+      const o = i.url.trim();
+      return ["http:", "https:"].includes(new URL(o, "https://ekom.invalid/").protocol) ? o : "";
     } catch {
       return "";
     }
   }).find(Boolean);
-  return `<span class="ekmOrderLineThumbnail" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg>${e ? `<picture><source srcset="${n(W(e, 56))} 1x, ${n(W(e, 112))} 2x"><img src="${n(W(e, 56))}" width="56" height="56" alt="" loading="lazy" decoding="async"></picture>` : ""}</span>`;
-}
-function le(s) {
-  const h = n(s == null ? void 0 : s.title), e = typeof (s == null ? void 0 : s.url) == "string" ? s.url.trim() : "";
-  if (!e) return h;
-  try {
-    const t = new URL(e, "https://ekom.invalid/").protocol;
-    if (t !== "http:" && t !== "https:") return h;
-  } catch {
-    return h;
-  }
-  return `<a href="${n(e)}" target="_blank" rel="noopener noreferrer">${h}</a>`;
-}
-function ce(s) {
-  var e;
-  const h = ((e = s.orderLineInfo) == null ? void 0 : e.properties) || {};
-  return Object.entries(h).filter(([, t]) => !!t).map(([t, r]) => `<small style="display:block; margin-top:3px;"><strong>${n(ze(t))}</strong>: ${R(r)}</small>`).join("");
-}
-function ze(s) {
-  const h = s.replace(/^orderline/i, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
-  return h ? h.charAt(0).toUpperCase() + h.slice(1) : s;
-}
-function He(s) {
-  var h, e, t, r;
-  return !!(s && (s.source || s.medium || s.campaign || s.term || s.content || s.clickId || s.clickIdType || s.landingUrl || s.referrer || s.captureMethod || s.capturedAtUtc || s.hasCookieSupport !== null && s.hasCookieSupport !== void 0 || (h = s.ga4) != null && h.clientId || (e = s.ga4) != null && e.sessionId || (t = s.meta) != null && t.fbp || (r = s.meta) != null && r.fbc || ge(s.algolia)));
-}
-function We(s) {
-  var a, o, d, l, p, c;
-  const h = Object.entries(((a = s.ga4) == null ? void 0 : a.data) || {}), e = Object.entries(((o = s.meta) == null ? void 0 : o.data) || {}), t = s.algolia, r = Array.isArray(t == null ? void 0 : t.lines) ? t.lines : [], i = ge(t) ? `<div class="ekmOrderTracking__provider"><h5>Algolia</h5>${S("User token", t.userToken)}${r.length ? `<ul>${r.map((v) => `<li class="ekmOrderTracking__wrap"><strong>Order line key</strong>: ${n(v.orderLineKey)}<br><strong>Query ID</strong>: ${n(v.queryId)}</li>`).join("")}</ul>` : ""}</div>` : "";
-  return `<div class="ekmSplit"><div class="ekmSplit__column">${S("Captured", $(s.capturedAtUtc))}${S("Capture method", s.captureMethod)}${s.hasCookieSupport !== null && s.hasCookieSupport !== void 0 ? `<p>Cookie support: ${s.hasCookieSupport ? "Yes" : "No"}</p>` : ""}${S("Source", s.source)}${S("Medium", s.medium)}${S("Campaign", s.campaign)}${S("Term", s.term)}${S("Content", s.content)}${S("Click ID", s.clickId)}${S("Click ID Type", s.clickIdType)}${S("Landing URL", s.landingUrl)}${S("Referrer", s.referrer)}</div><div class="ekmSplit__column"><h5>GA4</h5>${S("Client ID", (d = s.ga4) == null ? void 0 : d.clientId)}${S("Session ID", (l = s.ga4) == null ? void 0 : l.sessionId)}${ue(h)}<h5>Meta</h5>${S("FBP", (p = s.meta) == null ? void 0 : p.fbp)}${S("FBC", (c = s.meta) == null ? void 0 : c.fbc)}${ue(e)}${i}</div></div>`;
-}
-function ge(s) {
-  return !!(s && (s.userToken || Array.isArray(s.lines) && s.lines.length));
-}
-function S(s, h) {
-  return h ? `<p class="ekmOrderTracking__wrap ekom-tracking-field"><span>${n(s)}</span><strong>${n(h)}</strong></p>` : "";
+  return `<span class="ekmOrderLineThumbnail" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg>${e ? `<picture><source srcset="${n(Z(e, 56))} 1x, ${n(Z(e, 112))} 2x"><img src="${n(Z(e, 56))}" width="56" height="56" alt="" loading="lazy" decoding="async"></picture>` : ""}</span>`;
 }
 function ue(s) {
-  return s.length ? `<ul>${s.map(([h, e]) => `<li><strong>${n(h)}</strong>: ${n(e)}</li>`).join("")}</ul>` : "";
-}
-function Ze(s) {
-  return !!(s && (s.resolvedAtUtc || s.source || s.analytics !== null && s.analytics !== void 0 || s.marketing !== null && s.marketing !== void 0));
+  const p = n(s == null ? void 0 : s.title), e = typeof (s == null ? void 0 : s.url) == "string" ? s.url.trim() : "";
+  if (!e) return p;
+  try {
+    const t = new URL(e, "https://ekom.invalid/").protocol;
+    if (t !== "http:" && t !== "https:") return p;
+  } catch {
+    return p;
+  }
+  return `<a href="${n(e)}" target="_blank" rel="noopener noreferrer">${p}</a>`;
 }
 function he(s) {
+  var e;
+  const p = ((e = s.orderLineInfo) == null ? void 0 : e.properties) || {};
+  return Object.entries(p).filter(([, t]) => !!t).map(([t, r]) => `<small style="display:block; margin-top:3px;"><strong>${n(He(t))}</strong>: ${R(r)}</small>`).join("");
+}
+function He(s) {
+  const p = s.replace(/^orderline/i, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
+  return p ? p.charAt(0).toUpperCase() + p.slice(1) : s;
+}
+function We(s) {
+  var p, e, t, r;
+  return !!(s && (s.source || s.medium || s.campaign || s.term || s.content || s.clickId || s.clickIdType || s.landingUrl || s.referrer || s.captureMethod || s.capturedAtUtc || s.hasCookieSupport !== null && s.hasCookieSupport !== void 0 || (p = s.ga4) != null && p.clientId || (e = s.ga4) != null && e.sessionId || (t = s.meta) != null && t.fbp || (r = s.meta) != null && r.fbc || ye(s.algolia)));
+}
+function Ze(s) {
+  var o, a, d, l, h, c;
+  const p = Object.entries(((o = s.ga4) == null ? void 0 : o.data) || {}), e = Object.entries(((a = s.meta) == null ? void 0 : a.data) || {}), t = s.algolia, r = Array.isArray(t == null ? void 0 : t.lines) ? t.lines : [], i = ye(t) ? `<div class="ekmOrderTracking__provider"><h5>Algolia</h5>${S("User token", t.userToken)}${r.length ? `<ul>${r.map((m) => `<li class="ekmOrderTracking__wrap"><strong>Order line key</strong>: ${n(m.orderLineKey)}<br><strong>Query ID</strong>: ${n(m.queryId)}</li>`).join("")}</ul>` : ""}</div>` : "";
+  return `<div class="ekmSplit"><div class="ekmSplit__column">${S("Captured", $(s.capturedAtUtc))}${S("Capture method", s.captureMethod)}${s.hasCookieSupport !== null && s.hasCookieSupport !== void 0 ? `<p>Cookie support: ${s.hasCookieSupport ? "Yes" : "No"}</p>` : ""}${S("Source", s.source)}${S("Medium", s.medium)}${S("Campaign", s.campaign)}${S("Term", s.term)}${S("Content", s.content)}${S("Click ID", s.clickId)}${S("Click ID Type", s.clickIdType)}${S("Landing URL", s.landingUrl)}${S("Referrer", s.referrer)}</div><div class="ekmSplit__column"><h5>GA4</h5>${S("Client ID", (d = s.ga4) == null ? void 0 : d.clientId)}${S("Session ID", (l = s.ga4) == null ? void 0 : l.sessionId)}${pe(p)}<h5>Meta</h5>${S("FBP", (h = s.meta) == null ? void 0 : h.fbp)}${S("FBC", (c = s.meta) == null ? void 0 : c.fbc)}${pe(e)}${i}</div></div>`;
+}
+function ye(s) {
+  return !!(s && (s.userToken || Array.isArray(s.lines) && s.lines.length));
+}
+function S(s, p) {
+  return p ? `<p class="ekmOrderTracking__wrap ekom-tracking-field"><span>${n(s)}</span><strong>${n(p)}</strong></p>` : "";
+}
+function pe(s) {
+  return s.length ? `<ul>${s.map(([p, e]) => `<li><strong>${n(p)}</strong>: ${n(e)}</li>`).join("")}</ul>` : "";
+}
+function Je(s) {
+  return !!(s && (s.resolvedAtUtc || s.source || s.analytics !== null && s.analytics !== void 0 || s.marketing !== null && s.marketing !== void 0));
+}
+function me(s) {
   return s === !0 ? "Yes" : s === !1 ? "No" : "Unknown";
 }
-function pe(s, h) {
-  return h.map((e) => {
+function ve(s, p) {
+  return p.map((e) => {
     var t;
     return {
       key: e.key,
       label: e.label,
-      value: Q(s[e.property] || ((t = s.properties) == null ? void 0 : t[e.key]) || ""),
+      value: Y(s[e.property] || ((t = s.properties) == null ? void 0 : t[e.key]) || ""),
       isExtra: !1
     };
   });
 }
-function me(s, h) {
-  return U(s, h).map(([e, t]) => ({
+function fe(s, p) {
+  return j(s, p).map(([e, t]) => ({
     key: e,
-    label: x(e).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim() || e,
+    label: D(e).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim() || e,
     value: t,
     isExtra: !0
   }));
 }
-function ve(s) {
-  return Object.fromEntries(s.map((h) => [h.key, h.value || ""]));
+function ge(s) {
+  return Object.fromEntries(s.map((p) => [p.key, p.value || ""]));
 }
-function Je(s) {
+function Qe(s) {
   try {
     return JSON.parse(s).message || s;
   } catch {
     return s;
   }
 }
-customElements.define("ekom-orders-section-view", Ue);
+customElements.define("ekom-orders-section-view", je);
 export {
-  Ue as EkomOrdersSectionViewElement,
-  Ue as default
+  je as EkomOrdersSectionViewElement,
+  je as default
 };

@@ -35,7 +35,8 @@ import {
   renderDateRange,
   bindDateRange,
   orderViews,
-  renderStatusFilterOptions,
+  salesOrderView,
+  isOrderSearch,
   renderOrderRowsLoading,
   renderLoadingLine,
   renderDrawerLoading,
@@ -124,6 +125,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   private stateSaving = false;
   private orderListRequest = 0;
   private viewCounts: Record<string, number> = {};
+  /** The column whose status filter is open, so it stays open while its choices reload the list. */
+  private openColumnFilter = '';
   private returnFocusOrderId?: string;
   private orderListScroll?: { section: Element; top: number };
   private selectedOrder?: OrderInfo;
@@ -176,7 +179,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   private exporting = false;
   private readonly dismissFulfillmentMenus = (event: PointerEvent): void => {
     const path = event.composedPath();
-    this.querySelectorAll<HTMLDetailsElement>('.ekom-row-fulfillment[open], .ekom-fulfillment-menu[open]').forEach(menu => {
+    this.querySelectorAll<HTMLDetailsElement>('.ekom-row-fulfillment[open], .ekom-fulfillment-menu[open], .ekom-column-filter[open]').forEach(menu => {
       if (!path.includes(menu)) menu.open = false;
     });
   };
@@ -281,7 +284,6 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    if (managerState.filters.orderStatus === 'NeedsReview') managerState.filters.orderStatus = 'AllOrders';
     document.removeEventListener('keydown', this.handleKeyDown);
     document.removeEventListener('pointerdown', this.dismissFulfillmentMenus, true);
     window.clearTimeout(this.searchTimer);
@@ -318,17 +320,17 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     const request = ++this.orderListRequest;
     this.loading = true;
     try {
-      const result = await this.api.searchOrders(filters, this.page, 20, this.otherViews(filters));
+      const views = orderViews.map(view => view.key);
+      const result = await this.api.searchOrders(filters, this.page, 20, views);
       if (request !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
       const next = { ...result, orders: result.orders || [] };
-      if (filters.orderStatus === 'NeedsReview' && result.count === 0) {
-        managerState.filters.orderStatus = 'AllOrders'; this.page = 1;
+      if (this.leaveEmptyNeedsReview(filters, result.count)) {
         await this.loadOrders(); return;
       }
       {
-        const counts: Record<string, number> = { [filters.orderStatus]: result.count };
+        const counts: Record<string, number> = {};
         // The search returns the counts itself; an older server needs the separate request.
-        try { for (const item of result.viewCounts ?? await this.api.orderViewCounts(filters, this.otherViews(filters))) counts[item.view] = item.count; }
+        try { for (const item of result.viewCounts ?? await this.api.orderViewCounts(filters, views)) counts[item.view] = item.count; }
         catch { /* Leave unavailable counts blank until the next refresh. */ }
         if (request !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
         if (JSON.stringify(next) !== JSON.stringify(this.result) || orderViews.some(view => counts[view.key] !== this.viewCounts[view.key])) {
@@ -356,8 +358,9 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       managerState.filters.currency = drill.get('currency') || '';
       managerState.filters.dateFrom = drill.get('start') || managerState.filters.dateFrom;
       managerState.filters.dateTo = drill.get('end') || managerState.filters.dateTo;
-      managerState.filters.orderStatus = drill.get('orderStatus') || 'CompletedOrders';
-      for (const key of ['query','paymentProvider','shippingProvider','couponCode','giftcardCode','productSku','trackingSource','trackingMedium','trackingCampaign','trackingTerm','trackingContent','trackingClickId'] as const) managerState.filters[key] = '';
+      // A figure in Analytics counts the Open and Closed orders, so those two statuses are listed together.
+      managerState.filters.orderStatus = salesOrderView;
+      for (const key of ['query','paymentStatus','fulfillmentStatus','paymentProvider','shippingProvider','couponCode','giftcardCode','productSku','trackingSource','trackingMedium','trackingCampaign','trackingTerm','trackingContent','trackingClickId'] as const) managerState.filters[key] = '';
     }
     try {
       const [statuses, stores] = await Promise.all([
@@ -455,8 +458,15 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     this.render();
   }
 
-  private otherViews(filters: ManagerFilters): string[] {
-    return orderViews.map(view => view.key).filter(key => key !== filters.orderStatus);
+  /**
+   * The Needs review view is hidden while no order needs review. When the last one is resolved,
+   * the list moves on to Open. A search or a column filter that finds nothing leaves the view as it is.
+   */
+  private leaveEmptyNeedsReview(filters: ManagerFilters, count: number): boolean {
+    if (filters.orderStatus !== 'NeedsReview' || count !== 0 || isOrderSearch(filters) || filters.paymentStatus || filters.fulfillmentStatus) return false;
+    managerState.filters.orderStatus = orderViews[0].key;
+    this.page = 1;
+    return true;
   }
 
   private async loadOrders(): Promise<void> {
@@ -475,23 +485,23 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     if (!this.stateSaving) this.render();
 
     try {
-      const otherViews = this.otherViews(filters);
-      const result = await this.api.searchOrders(filters, this.page, 20, otherViews);
+      // Every view is counted, the selected one too: its tab counts the status, while the list
+      // may be narrowed by a search or by the payment and fulfillment filters.
+      const views = orderViews.map(view => view.key);
+      const result = await this.api.searchOrders(filters, this.page, 20, views);
       if (listRequest !== this.orderListRequest) return;
       this.shownListKey = listKey;
-      this.viewCounts[filters.orderStatus] = result.count;
-      if (filters.orderStatus === 'NeedsReview' && result.count === 0) {
-        managerState.filters.orderStatus = 'AllOrders'; this.page = 1;
+      if (this.leaveEmptyNeedsReview(filters, result.count)) {
         await this.loadOrders(); return;
       }
       // The search returns the counts itself; an older server needs the separate request.
-      void (result.viewCounts ? Promise.resolve(result.viewCounts) : this.api.orderViewCounts(filters, otherViews).catch(() => [])).then(items => {
+      void (result.viewCounts ? Promise.resolve(result.viewCounts) : this.api.orderViewCounts(filters, views).catch(() => [])).then(items => {
         if (listRequest !== this.orderListRequest) return;
-        otherViews.forEach(view => delete this.viewCounts[view]);
+        views.forEach(view => delete this.viewCounts[view]);
         items.forEach(item => { this.viewCounts[item.view] = item.count; });
       }).then(() => {
         if (listRequest !== this.orderListRequest || !this.isConnected) return;
-        this.querySelectorAll<HTMLButtonElement>('[data-action="select-order-view"]').forEach(button => {
+        this.querySelectorAll<HTMLButtonElement>('.ekom-order-views [data-action="select-order-view"]').forEach(button => {
           const count = this.viewCounts[button.dataset.view || ''];
           if (button.dataset.view === 'NeedsReview') button.hidden = !(count && count > 0);
           let badge = button.querySelector('span');
@@ -522,9 +532,11 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     const selection = focused?.selectionStart != null
       ? { start: focused.selectionStart, end: focused.selectionEnd, direction: focused.selectionDirection } : undefined;
     const scrollPositions = Array.from(this.querySelectorAll<HTMLElement>('.ekmOverlay, .ekmOverlay__content, .ekmCustomerInformationModal .ekmOverlay__content')).map(node => node.scrollTop);
+    const columnStatus = this.querySelector<HTMLInputElement>('[data-column-status]:focus');
+    const columnStatusSelector = columnStatus?.dataset?.columnStatus ? `[data-column-status="${columnStatus.dataset.columnStatus}"][value="${columnStatus.value}"]` : '';
     renderManagerContent(this, `
       <style>${managerStyles}</style>
-      <link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css?v=20261116-drafts-view">
+      <link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css?v=20261216-order-status-tabs">
       <section class="ekmManager ekom-design">
         <div class="ekmManager__body">
           ${this.configError ? `<p class="status status--error" role="alert">${escapeHtml(this.configError)}</p>` : ''}
@@ -536,6 +548,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     `);
 
     this.bindEvents();
+    if (columnStatusSelector) this.querySelector<HTMLInputElement>(columnStatusSelector)?.focus({ preventScroll: true });
     if (selection) {
       const input = this.querySelector<HTMLInputElement | HTMLTextAreaElement>(focusSelector);
       input?.focus({ preventScroll: true });
@@ -561,7 +574,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   private renderOrders(): string {
     const filters = managerState.filters;
     return `${this.renderToolbar()}<section class="ekom-order-list" aria-label="Orders" aria-busy="${this.loading}">
-      <div class="ekom-list-toolbar"><nav class="ekom-order-views" aria-label="Order views">${orderViews.map(view => `<button type="button" data-action="select-order-view" data-view="${escapeHtml(view.key)}" ${view.key === 'NeedsReview' && !(this.viewCounts[view.key] > 0) ? 'hidden' : ''} aria-pressed="${filters.orderStatus === view.key}">${view.label}${this.viewCounts[view.key] === undefined ? '' : `<span>${this.viewCounts[view.key]}</span>`}</button>`).join('')}</nav><div class="ekom-list-search"><label class="ekom-search-field"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input type="search" data-field="query" value="${escapeHtml(filters.query)}" placeholder="Search orders" aria-label="Search orders"></label><button type="button" data-action="open-filter"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>Filter${this.activeFilterCount() ? `<span aria-label="${this.activeFilterCount()} active">${this.activeFilterCount()}</span>` : ''}</button></div></div>
+      <div class="ekom-list-toolbar">${this.renderOrderViews()}<div class="ekom-list-search"><label class="ekom-search-field"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input type="search" data-field="query" value="${escapeHtml(filters.query)}" placeholder="Search orders" aria-label="Search orders"></label><button type="button" data-action="open-filter"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>Filter${this.activeFilterCount() ? `<span aria-label="${this.activeFilterCount()} active">${this.activeFilterCount()}</span>` : ''}</button></div></div>
+      ${this.renderOrderScope()}
       <div class="ekom-inline-totals"><div><span>Orders</span><strong>${escapeHtml(this.result.count || 0)}</strong></div><div><span>Order amount</span><strong>${escapeHtml(this.result.grandTotal || '0')}</strong></div><div><span>Average</span><strong>${escapeHtml(this.result.averageAmount || '0')}</strong></div></div>
       ${this.error ? `<p class="status status--error" role="alert">${escapeHtml(this.error)}</p>` : ''}
       ${this.showOrdersLoading ? this.renderOrderTableHead() + renderOrderRowsLoading() + '</div>' : this.renderOrderTable()}
@@ -569,18 +583,55 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     </section>`;
   }
 
+  private renderOrderViews(): string {
+    const filters = managerState.filters;
+    // A search looks in every status, so no view is selected while one is typed.
+    const searching = isOrderSearch(filters);
+    return `<nav class="ekom-order-views${searching ? ' is-searching' : ''}" aria-label="Order views">${orderViews.map(view => `${view.separated ? '<span class="ekom-order-views-divider" aria-hidden="true"></span>' : ''}<button type="button" data-action="select-order-view" data-view="${escapeHtml(view.key)}" ${view.key === 'NeedsReview' && !(this.viewCounts[view.key] > 0) ? 'hidden' : ''} aria-pressed="${!searching && filters.orderStatus === view.key}">${view.label}${this.viewCounts[view.key] === undefined ? '' : `<span>${this.viewCounts[view.key]}</span>`}</button>`).join('')}</nav>`;
+  }
+
+  /** Says which statuses are listed when it is not the selected view: during a search, and for a figure opened from Analytics. */
+  private renderOrderScope(): string {
+    const filters = managerState.filters;
+    const text = isOrderSearch(filters) ? 'Searching Open, Closed, Cancelled and Drafts.' : filters.orderStatus === salesOrderView ? 'Showing Open and Closed orders.' : '';
+    if (!text) return '';
+    const back = orderViews.find(view => view.key === filters.orderStatus) ?? orderViews[0];
+    return `<p class="ekom-order-scope">${text} <button type="button" data-action="select-order-view" data-view="${escapeHtml(back.key)}">Back to ${back.label}</button></p>`;
+  }
+
+  private renderColumnFilter(column: 'payment' | 'fulfillment'): string {
+    const title = column === 'payment' ? 'Payment' : 'Fulfillment';
+    const selected = managerState.filters[column === 'payment' ? 'paymentStatus' : 'fulfillmentStatus'].split(',').filter(Boolean);
+    const counts = column === 'payment' ? this.result.paymentCounts : this.result.fulfillmentCounts;
+    const count = (value: string): number => counts?.find(item => item.status === value)?.count ?? 0;
+    // Statuses no listed order has are left out. A server that does not count them lists every status.
+    const values = (column === 'payment' ? paymentStatuses : fulfillmentStatuses).filter(value => !counts || selected.includes(value) || count(value) > 0);
+    const options = values.map(value => `<label><input type="checkbox" data-column-status="${column}" value="${value}" ${selected.includes(value) ? 'checked' : ''}><span>${value.replace(/([a-z])([A-Z])/g, '$1 $2')}</span>${counts ? `<small>${count(value)}</small>` : ''}</label>`).join('');
+    return `<details class="ekom-column-filter" data-column-filter="${column}" ${this.openColumnFilter === column ? 'open' : ''}><summary aria-label="Filter by ${title.toLowerCase()} status${selected.length ? `, ${selected.length} selected` : ''}">${title}<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>${selected.length ? `<span>${selected.length}</span>` : ''}</summary><div class="ekom-column-filter-menu">${options || '<p>No orders to filter</p>'}${selected.length ? `<button type="button" data-action="clear-column-filter" data-column="${column}">Clear</button>` : ''}</div></details>`;
+  }
+
+  private async setColumnFilter(column: string, statuses: string[]): Promise<void> {
+    managerState.filters[column === 'payment' ? 'paymentStatus' : 'fulfillmentStatus'] = statuses.join(',');
+    this.page = 1;
+    await this.loadOrders();
+  }
+
   private renderToolbar(): string {
     return `<div class="ekom-shared-filters">${renderDateRange()}<div class="ekom-shared-filter-actions"><details class="ekom-polling${this.pollingSeconds ? ' is-active' : ''}"><summary aria-label="Order polling"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"></path><path d="M21 3v6h-6"></path></svg><span>${this.pollingSeconds ? `Polling every ${this.pollingSeconds}s` : 'Polling off'}</span><span aria-hidden="true">⌄</span></summary><div class="ekom-poll-options" role="group" aria-label="Polling interval">${[0, 2, 5, 10, 20, 30].map(seconds => `<button type="button" data-poll-seconds="${seconds}" aria-pressed="${seconds === this.pollingSeconds}"><span aria-hidden="true">•</span>${seconds ? `Every ${seconds} seconds` : 'Off'}</button>`).join('')}</div></details><button type="button" data-action="open-export">Export</button></div></div>`;
   }
 
   private renderOrderTable(): string {
-    if (!this.result.orders.length) return '<div class="ekom-list-message"><h3>No orders match these filters</h3><p>Try a wider date range, another view, or clear the filters.</p><button type="button" data-action="clear-order-filters">Clear filters</button></div>';
+    if (!this.result.orders.length) {
+      const message = '<div class="ekom-list-message"><h3>No orders match these filters</h3><p>Try a wider date range, another view, or clear the filters.</p><button type="button" data-action="clear-order-filters">Clear filters</button></div>';
+      // The column filters live in the table head, so it stays while one of them is why the list is empty.
+      return managerState.filters.paymentStatus || managerState.filters.fulfillmentStatus ? `${this.renderOrderTableHead()}</div>${message}` : message;
+    }
     return `${this.renderOrderTableHead()}${this.result.orders.map(order => this.renderOrderRow(order)).join('')}</div>`;
   }
 
   /** Opens the orders table; the caller closes it after the rows. */
   private renderOrderTableHead(): string {
-    return `<div class="ekom-list-table" role="table" aria-label="Orders"><div class="ekom-list-row ekom-list-head" role="row"><span role="columnheader">Order</span><span role="columnheader">Date</span><span role="columnheader">Customer</span><span role="columnheader" class="ekom-align-right">Total</span><span role="columnheader">Payment</span><span role="columnheader">Fulfillment</span><span role="columnheader"><span class="ekom-sr-only">Open order</span></span></div>`;
+    return `<div class="ekom-list-table" role="table" aria-label="Orders"><div class="ekom-list-row ekom-list-head" role="row"><span role="columnheader">Order</span><span role="columnheader">Date</span><span role="columnheader">Customer</span><span role="columnheader" class="ekom-align-right">Total</span><span role="columnheader">${this.renderColumnFilter('payment')}</span><span role="columnheader">${this.renderColumnFilter('fulfillment')}</span><span role="columnheader"><span class="ekom-sr-only">Open order</span></span></div>`;
   }
 
   /** Placeholder rows while a different list is on its way; a refresh of the list on screen keeps its rows. */
@@ -627,13 +678,11 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     return '';
   }
 
-  /** How many of the filter dialog's fields are set. A status picked through a tab is not counted: the tab already shows it. */
+  /** How many of the filter dialog's fields are set. */
   private activeFilterCount(): number {
     const filters = managerState.filters;
-    const status = filters.orderStatus.startsWith('states:') && !orderViews.some(view => view.key === filters.orderStatus)
-      ? filters.orderStatus.slice(7).split(';').filter(Boolean).length : 0;
     const fields = ['paymentProvider', 'shippingProvider', 'giftcardCode', 'productSku', 'couponCode', 'trackingSource', 'trackingMedium', 'trackingCampaign', 'trackingTerm', 'trackingContent', 'trackingClickId'] as const;
-    return status + fields.filter(field => filters[field]).length;
+    return fields.filter(field => filters[field]).length;
   }
 
   private renderFilterOverlay(): string {
@@ -641,9 +690,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     return `
       <div class="ekmOverlay ekom-filter-overlay">
         <div class="ekmOverlay__panel ekom-filter-panel" role="dialog" aria-modal="true" aria-label="Filter orders">
-          <div class="ekmOverlay__header"><div><h2>Filter orders</h2><p>Status filters also apply to Analytics and Customers</p></div><button class="btn-reset" type="button" data-action="close-overlay" aria-label="Close filters">&times;</button></div>
+          <div class="ekmOverlay__header"><div><h2>Filter orders</h2></div><button class="btn-reset" type="button" data-action="close-overlay" aria-label="Close filters">&times;</button></div>
           <div class="ekmOverlay__content">
-            <h3>Status</h3><div class="ekom-status-filter-grid">${[['Order', ['Draft', 'Open', 'Closed', 'Cancelled']], ['Payment', paymentStatuses], ['Fulfillment', fulfillmentStatuses]].map(([label, values], index) => `<label class="control-group">${label}<select data-status-dimension="${index}">${renderStatusFilterOptions(index, values as string[], filters.orderStatus.startsWith('states:') ? filters.orderStatus.slice(7).split(';')[index] || '' : '')}</select></label>`).join('')}</div>
             <h3>Payment &amp; shipping</h3><div class="ekom-filter-fields">
             <label class="control-group">Payment provider
               <select data-filter-field="paymentProvider" ${this.filterProvidersLoading ? 'disabled' : ''}>
@@ -1295,6 +1343,23 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   }
 
   private bindEvents(): void {
+    this.querySelectorAll<HTMLDetailsElement>('[data-column-filter]').forEach(menu => {
+      menu.addEventListener('toggle', () => {
+        const column = menu.dataset.columnFilter || '';
+        if (menu.open) {
+          this.openColumnFilter = column;
+          this.querySelectorAll<HTMLDetailsElement>('[data-column-filter][open]').forEach(other => { if (other !== menu) other.open = false; });
+        } else if (this.openColumnFilter === column) this.openColumnFilter = '';
+      });
+      menu.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault(); event.stopPropagation(); menu.open = false; menu.querySelector('summary')?.focus();
+      });
+    });
+    this.querySelectorAll<HTMLInputElement>('[data-column-status]').forEach(input => input.addEventListener('change', () => {
+      const column = input.dataset.columnStatus || '';
+      void this.setColumnFilter(column, Array.from(this.querySelectorAll<HTMLInputElement>(`[data-column-status="${column}"]:checked`), checked => checked.value));
+    }));
     this.querySelector<HTMLTextAreaElement>('[data-review-comment]')?.addEventListener('input', event => {
       this.reviewComment = (event.target as HTMLTextAreaElement).value;
     });
@@ -1383,8 +1448,10 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     if (action === 'close-review') { if (!this.reviewSaving) { this.activeReview = undefined; this.render(); } return; }
     if (action === 'save-review') { await this.saveReview(); return; }
 
-    if (action === 'select-order-view') { managerState.filters.orderStatus = target.dataset.view || 'AllOrders'; this.page = 1; await this.loadOrders(); return; }
-    if (action === 'clear-order-filters') { managerState.filters.orderStatus = 'AllOrders'; managerState.filters.query = ''; this.page = 1; await this.loadOrders(); return; }
+    // Picking a view ends a search: the search lists every status, not the view's.
+    if (action === 'select-order-view') { managerState.filters.orderStatus = target.dataset.view || orderViews[0].key; managerState.filters.query = ''; this.page = 1; await this.loadOrders(); return; }
+    if (action === 'clear-order-filters') { Object.assign(managerState.filters, { query: '', paymentStatus: '', fulfillmentStatus: '' }); this.page = 1; await this.loadOrders(); return; }
+    if (action === 'clear-column-filter') { await this.setColumnFilter(target.dataset.column || '', []); return; }
     if (action === 'order-state-command') { await this.changeState(target.dataset.command || ''); return; }
     if (action === 'copy-provider-value') {
       try {
@@ -1647,8 +1714,6 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   }
 
   private applyFilterOverlay(): void {
-    const dimensions = Array.from(this.querySelectorAll<HTMLSelectElement>('[data-status-dimension]')).map(select => select.value);
-    if (dimensions.length === 3) managerState.filters.orderStatus = dimensions.some(Boolean) ? `states:${dimensions.join(';')}` : 'AllOrders';
     this.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-filter-field]').forEach(input => {
       const field = input.dataset.filterField;
 

@@ -1,12 +1,12 @@
-var S = Object.defineProperty;
-var w = (m, h, e) => h in m ? S(m, h, { enumerable: !0, configurable: !0, writable: !0, value: e }) : m[h] = e;
-var n = (m, h, e) => w(m, typeof h != "symbol" ? h + "" : h, e);
-import { E, m as i, e as q, u as L, c as o, l as C, v as O, r as A, a as D, b as R, d as P, g as j, h as N, i as U, w as p, x as F, y as k, z, A as v, q as T } from "./manager-shared.js";
-import { UmbElementMixin as M } from "@umbraco-cms/backoffice/element-api";
-class I extends M(HTMLElement) {
+var w = Object.defineProperty;
+var E = (m, h, e) => h in m ? w(m, h, { enumerable: !0, configurable: !0, writable: !0, value: e }) : m[h] = e;
+var n = (m, h, e) => E(m, typeof h != "symbol" ? h + "" : h, e);
+import { E as q, m as i, e as L, n as k, u as C, c as o, j as O, v as A, r as D, a as R, b as P, d as j, g as N, w as p, x as U, y as S, z, A as v, q as F } from "./manager-shared.js";
+import { UmbElementMixin as T } from "@umbraco-cms/backoffice/element-api";
+class M extends T(HTMLElement) {
   constructor() {
     super(...arguments);
-    n(this, "api", new E());
+    n(this, "api", new q());
     n(this, "result");
     n(this, "detail");
     n(this, "query", "");
@@ -32,7 +32,7 @@ class I extends M(HTMLElement) {
         this.toggleAttribute("data-ekom-dark", a === "umb-dark-theme");
       }, "ekom-manager-theme");
     }), (t = this.ownerDocument) == null || t.addEventListener("keydown", this.dismissOnEscape, !0), this.classic = this.hasAttribute("classic"), this.classic)
-      for (const s of ["store", "dateFrom", "dateTo", "orderStatus"]) {
+      for (const s of ["store", "dateFrom", "dateTo"]) {
         const a = this.getAttribute(s.toLowerCase());
         a && (i.filters[s] = a);
       }
@@ -48,7 +48,7 @@ class I extends M(HTMLElement) {
     e.get("customer") && e.get("store") && (i.filters.store = e.get("store")), this.busy = !0, this.render();
     try {
       const [d, l] = await Promise.all([this.api.stores(), this.classic ? Promise.resolve(!1) : this.api.printingEnabled()]);
-      i.stores = d, i.printingEnabled = l, i.stores.some((f) => f.alias === i.filters.store) || (i.filters.store = ((t = i.stores[0]) == null ? void 0 : t.alias) || ""), this.classic || q(), await this.load();
+      i.stores = d, i.printingEnabled = l, i.stores.some((f) => f.alias === i.filters.store) || (i.filters.store = ((t = i.stores[0]) == null ? void 0 : t.alias) || ""), this.classic || L(), await this.load();
       const c = i.pendingCustomer;
       i.pendingCustomer = void 0;
       const g = ((a = ((s = this.result) == null ? void 0 : s.identityField) === "CustomerUsername" ? c == null ? void 0 : c.username : c == null ? void 0 : c.email) == null ? void 0 : a.trim()) || e.get("customer");
@@ -59,7 +59,7 @@ class I extends M(HTMLElement) {
   }
   params() {
     const e = i.filters;
-    return new URLSearchParams({ store: e.store, currency: e.currency || "", start: e.dateFrom, end: e.dateTo, orderStatus: e.orderStatus, query: this.query, segment: this.segment, sort: this.sort, page: String(this.page) });
+    return new URLSearchParams({ store: e.store, currency: e.currency || "", start: e.dateFrom, end: e.dateTo, orderStatus: k, query: this.query, segment: this.segment, sort: this.sort, page: String(this.page) });
   }
   async get(e, t) {
     const s = await fetch(`/ekom/manager/customers${e}?${t}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
@@ -87,7 +87,7 @@ class I extends M(HTMLElement) {
     const s = ++this.detailRequest;
     this.opener = e, this.link(e), this.error = "", this.detail || (this.detailOpening = e, this.render(), (a = this.querySelector("[data-close]")) == null || a.focus());
     try {
-      const l = await this.get("/detail", new URLSearchParams({ store: i.filters.store, currency: i.filters.currency || "", identity: e, orderStatus: i.filters.orderStatus, page: String(t), other: String(this.other) }));
+      const l = await this.get("/detail", new URLSearchParams({ store: i.filters.store, currency: i.filters.currency || "", identity: e, orderStatus: k, page: String(t), other: String(this.other) }));
       if (s !== this.detailRequest || !this.isConnected) return;
       this.detail = l, this.detailOpening = void 0, this.render(), (d = this.querySelector("[data-close]")) == null || d.focus();
     } catch (l) {
@@ -100,7 +100,7 @@ class I extends M(HTMLElement) {
   }
   /** Puts the open customer in the address bar, or takes it out when none is open. */
   link(e) {
-    this.classic || L({ customer: e, store: e ? i.filters.store : void 0 });
+    this.classic || C({ customer: e, store: e ? i.filters.store : void 0 });
   }
   async export() {
     this.busy = !0, this.render();
@@ -132,10 +132,10 @@ class I extends M(HTMLElement) {
     return e == null ? "—" : o(e.toLocaleString(void 0, { maximumFractionDigits: 1 }));
   }
   date(e) {
-    return e ? o(C(new Date(e))) : "—";
+    return e ? o(O(new Date(e))) : "—";
   }
   avatar(e) {
-    const t = O(e).trim().split(/\s+/).slice(0, 2).map((s) => Array.from(s)[0] || "").join("").toUpperCase();
+    const t = A(e).trim().split(/\s+/).slice(0, 2).map((s) => Array.from(s)[0] || "").join("").toUpperCase();
     return this.classic ? "" : `<span class="customer-avatar" aria-hidden="true">${o(t)}</span>`;
   }
   card(e, t) {
@@ -143,7 +143,7 @@ class I extends M(HTMLElement) {
   }
   render() {
     const e = i.filters, t = this.result;
-    A(this, `<style>${D}${this.classic ? `
+    D(this, `<style>${R}${this.classic ? `
       ekom-customers-section-view { display:block; color:var(--uui-color-text,#20232e) }
       .customers { padding:24px; background:var(--uui-color-background,#f3f4f7); min-height:80vh }
       .customer-cards { display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:18px 0 }
@@ -177,13 +177,12 @@ class I extends M(HTMLElement) {
       .customer-snapshot dd { margin:4px 0;overflow-wrap:anywhere }
       @media(max-width:800px) { .customer-detail-grid { grid-template-columns:1fr } .customers { padding:12px } }
     ` : ""}</style>${this.classic ? "" : '<link rel="stylesheet" href="/App_Plugins/Ekom/dist/manager-layout.css"><link rel="stylesheet" href="/App_Plugins/Ekom/dist/customers-layout.css?v=20261111-esc-close">'}<section class="customers ekom-design" aria-busy="${this.busy}">
-      ${this.classic ? "" : R("customers", "data-filter")}
+      ${this.classic ? "" : P("customers", "data-filter")}
       <div class="customer-toolbar ekom-shared-filters">
         ${this.classic ? `<label>Store<select data-filter="store">${i.stores.map((s) => `<option value="${o(s.alias)}" ${s.alias === e.store ? "selected" : ""}>${o(s.title)}</option>`).join("")}</select></label>` : ""}
-        ${this.classic ? `<label>Order view<select data-filter="orderStatus">${P(e.orderStatus)}</select></label>` : j()}
         ${this.classic ? `        <label>Date From<input type="date" data-filter="dateFrom" value="${o(e.dateFrom)}"></label>
         <label>Date To<input type="date" data-filter="dateTo" value="${o(e.dateTo)}"></label>
-` : N()}
+` : j()}
         <button data-reload ${this.busy ? "disabled" : ""}>Refresh</button>
       </div>
       <p class="customer-muted">Customers who ordered in the selected period. Lifetime metrics include all qualifying orders in the selected store and currency. </p>
@@ -191,7 +190,7 @@ class I extends M(HTMLElement) {
       ${this.busy && t ? '<p role="status">Preparing export...</p>' : ""}
       ${t ? `<div class="customer-cards">${this.card("Customers", this.number(t.totals.customers))}${this.card("Returning", this.number(t.totals.returningPercent) + "%")}${this.card("Average lifetime spend", this.amount(t.spend, "averageLifetime"))}${this.card("Average orders per customer", this.number(t.totals.averageOrders))}${this.card("Average days between orders", this.number(t.totals.averageReorderDays))}</div>
       <p class="customer-muted">${t.missingIdentifiers} qualifying orders in this period have no ${t.identityField === "CustomerUsername" ? "username" : "email"} and are excluded. Spend uses recorded charged amounts, without refund adjustment.</p>` : ""}
-      ${this.busy && !t ? U("Customers", 5, 220) : ""}
+      ${this.busy && !t ? N("Customers", 5, 220) : ""}
       <div class="customer-panel" ${this.busy && !t ? "hidden" : ""}><div class="customer-toolbar" role="search">
         <label>Search<input name="query" value="${o(this.query)}" placeholder="Name, email or username"></label>
         <button type="button" data-search>Search</button>
@@ -207,12 +206,12 @@ class I extends M(HTMLElement) {
   renderDetailOpening(e) {
     var a;
     const t = (a = this.result) == null ? void 0 : a.customers.find((d) => d.identity === e), s = (t == null ? void 0 : t.name) || (t == null ? void 0 : t.email) || (t == null ? void 0 : t.username) || e;
-    return `<div class="customer-overlay"><section role="dialog" aria-modal="true" aria-label="Customer details" aria-busy="true" class="customer-dialog"><header class="customer-heading">${this.avatar(s)}<div><h2>${p(s)}</h2>${F("Loading customer…")}</div>${this.classic ? '<button data-close aria-label="Close customer details">Close</button>' : k('<button data-close aria-label="Close customer details">×</button>')}</header>
+    return `<div class="customer-overlay"><section role="dialog" aria-modal="true" aria-label="Customer details" aria-busy="true" class="customer-dialog"><header class="customer-heading">${this.avatar(s)}<div><h2>${p(s)}</h2>${U("Loading customer…")}</div>${this.classic ? '<button data-close aria-label="Close customer details">Close</button>' : S('<button data-close aria-label="Close customer details">×</button>')}</header>
       <div class="customer-opening">${z()}</div></section></div>`;
   }
   renderDetail(e) {
     const t = e.customer;
-    return `<div class="customer-overlay"><section role="dialog" aria-modal="true" aria-label="Customer details" class="customer-dialog"><header class="customer-heading">${this.avatar(t.name || t.identity)}<div><h2>${p(t.name || t.identity)} <span class="customer-badge">${t.orders > 1 ? "Returning" : "New"}</span></h2><p>${p([t.email, t.username].filter(Boolean).join(" · "))}</p></div>${this.classic ? '<button data-close aria-label="Close customer details">Close</button>' : k('<button data-close aria-label="Close customer details">×</button>')}</header>
+    return `<div class="customer-overlay"><section role="dialog" aria-modal="true" aria-label="Customer details" class="customer-dialog"><header class="customer-heading">${this.avatar(t.name || t.identity)}<div><h2>${p(t.name || t.identity)} <span class="customer-badge">${t.orders > 1 ? "Returning" : "New"}</span></h2><p>${p([t.email, t.username].filter(Boolean).join(" · "))}</p></div>${this.classic ? '<button data-close aria-label="Close customer details">Close</button>' : S('<button data-close aria-label="Close customer details">×</button>')}</header>
       <div class="customer-cards">${this.card("Lifetime spend", this.amount(t.spend, "total"))}${this.card("Orders", String(t.orders))}${this.card("Average order", this.amount(t.spend, "averageOrder"))}${this.card("First order", this.date(t.firstOrder))}${this.card("Days since last order", String(t.daysSinceLastOrder))}${this.card("Average reorder interval (days)", this.number(t.averageReorderDays))}</div>
       <div class="customer-detail-grid"><div><h3>Orders <small>(${e.count})</small></h3><label><input type="checkbox" data-other ${this.other ? "checked" : ""}> Show other orders (excluded from lifetime metrics)</label><div class="customer-table-wrap"><table class="customer-table"><thead><tr><th>Order</th>${this.classic ? "<th>Status</th>" : "<th>Order status</th><th>Payment</th><th>Fulfillment</th>"}<th>Created</th><th>Paid</th><th>Total</th></tr></thead><tbody>${e.orders.map((s) => {
       var a, d, l;
@@ -222,7 +221,7 @@ class I extends M(HTMLElement) {
   }
   bind() {
     var t, s, a, d, l, c, g, f, $, x;
-    this.classic || T(this, () => {
+    this.classic || F(this, () => {
       this.page = 1, this.dispatchEvent(new CustomEvent("customer-filters-changed", { bubbles: !0, detail: { ...i.filters } })), this.load();
     }), this.querySelectorAll("[data-filter]").forEach((r) => r.addEventListener("change", () => {
       const u = r.dataset.filter;
@@ -264,8 +263,8 @@ class I extends M(HTMLElement) {
     });
   }
 }
-customElements.define("ekom-customers-section-view", I);
+customElements.define("ekom-customers-section-view", M);
 export {
-  I as EkomCustomersSectionViewElement,
-  I as default
+  M as EkomCustomersSectionViewElement,
+  M as default
 };

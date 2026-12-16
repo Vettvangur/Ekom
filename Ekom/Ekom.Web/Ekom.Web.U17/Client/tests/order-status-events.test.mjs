@@ -324,14 +324,14 @@ test('polling preserves unchanged rows and pauses for editing, hidden pages and 
   view.api.orderViewCounts = async (filters, views) => {
     requests++;
     assert.equal(filters.currency, 'USD');
-    assert.deepEqual(views, shared.orderViews.map(view => view.key).filter(key => key !== filters.orderStatus));
+    assert.deepEqual(views, shared.orderViews.map(view => view.key));
     return views.map(view => ({ view, count: 0 }));
   };
   view.viewCounts = Object.fromEntries(shared.orderViews.map(view => [view.key, 0]));
   view.setPolling(2);
   assert.equal(timers[0].ms, 2000);
   await view.pollOrders();
-  assert.equal(requests, 2, 'one list search plus one request for every other view count');
+  assert.equal(requests, 2, 'one list search plus one request for the view counts');
   assert.equal(renders, 1, 'unchanged results must not redraw');
   view.overlay = 'order'; await view.pollOrders();
   view.overlay = ''; page.hidden = true; await view.pollOrders();

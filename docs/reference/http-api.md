@@ -363,6 +363,8 @@ Relative to `/ekom/manager`. Guide: [Manager orders](../manager/orders.md).
 - `couponCode` matches the coupon saved on the order, trimmed and without regard to case. Coupons on single lines are not searched.
 - `shippingProvider` is the provider's key, not its title.
 - An empty value adds no filter.
+- `orderStatus` is a legacy status name, `AllOrders` (Open and Closed orders), or a filter on the three statuses: `states:<order>;<payment>;<fulfillment>`, each part a comma separated list of status names or empty, as in `states:Open;Paid,Authorized;`. An empty order part means Open and Closed. `NeedsReview` selects the orders with an open review, whatever their order status, and can be narrowed the same way: `NeedsReview;Paid;Unfulfilled`.
+- `statusCounts=true` also counts the orders by payment and by fulfillment status, as `paymentCounts` and `fulfillmentCounts`, each a list of `status` and `count`. The counts cover the order statuses of `orderStatus`. The payment counts apply its fulfillment statuses and the fulfillment counts its payment statuses, so each count is the number of orders the search would return with that status selected. `orderStatus` must be a `states:` or `NeedsReview` filter.
 - `views` (repeatable) asks for the order count of other views, as `OrderViewCounts` does. The counts come back as `viewCounts`, read in the same pass as the totals. They ignore `orderStatus` and `needsReview`.
 - `query` is searched in the customer's name, email and username and in the order number. It is matched against the reference ID and the customer ID only when it consists of digits.
 - `AllOrders`, which returned every order with its full content, has been removed. Use `SearchOrders`, or `ExportOrders` for a whole period.
