@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.2...Ekom-v1.6.0) (2026-12-16)
+
+
+### Features
+
+* **orders:** add opt-in per-line VAT rounding and charged amount rounding ([#1363](https://github.com/Vettvangur/Ekom/issues/1363)) ([f6b5ed9](https://github.com/Vettvangur/Ekom/commit/f6b5ed99d07b71a20ea1cc6031b82740b29438a5))
+
 ## [1.5.2](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.1...Ekom-v1.5.2) (2026-12-15)
 
 
