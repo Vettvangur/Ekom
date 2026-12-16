@@ -6,6 +6,13 @@
 
 * Allow checkout customers to select email marketing, SMS marketing, or both using channel-specific fields. Include the customer's phone number in subscription requests. The legacy combined consent field remains an additional opt-in that subscribes both channels regardless of channel-specific values; clear it on existing carts when migrating to separate choices.
 
+## [0.2.111](https://github.com/Vettvangur/Ekom/compare/Ekom.Klaviyo-v0.2.110...Ekom.Klaviyo-v0.2.111) (2026-12-16)
+
+
+### Miscellaneous Chores
+
+* **Ekom.Klaviyo:** Synchronize Ekom.Klaviyo versions
+
 ## [0.2.110](https://github.com/Vettvangur/Ekom/compare/Ekom.Klaviyo-v0.2.109...Ekom.Klaviyo-v0.2.110) (2026-12-13)
 
 
