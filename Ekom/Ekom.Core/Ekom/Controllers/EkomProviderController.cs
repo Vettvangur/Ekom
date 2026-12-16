@@ -99,7 +99,10 @@ public class EkomProviderController : ControllerBase
 
         var order = await API.Order.Instance.GetOrderAsync(ct);
 
-        var orderAmount = order != null ? order.ChargedAmount.Value - (order.ShippingProvider != null ? order.ShippingProvider.Price.Value : 0) : 0;
+        var orderAmount = order != null
+            ? order.ChargedAmount.Value - (order.ChargedAmountRounding?.Value ?? 0)
+                - (order.ShippingProvider != null ? order.ShippingProvider.Price.Value : 0)
+            : 0;
 
         var providers = await API.Providers.Instance.GetShippingProvidersAsync(store.Alias, countryCode, orderAmount, ct);
 

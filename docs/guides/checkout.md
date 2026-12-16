@@ -181,7 +181,7 @@ Ekom runs these steps in order. A step that fails stops the rest.
 
 The payment title is the store's `paymentOrderTitle` property followed by ` - ` and the order number. A value that starts with `#` is read as an Umbraco dictionary key. When the property is empty, Ekom uses a built-in Icelandic title.
 
-By default the provider gets one payment item: the payment title, the amount still to pay (`ChargedAmount`), its VAT, and quantity 1. Change the items in `CheckoutEvents.PaymentOrderItemsPreparingAsync`.
+By default the provider gets one payment item: the payment title, the amount still to pay (`ChargedAmount`, already rounded when `ChargedAmountRounding` is set), its VAT, and quantity 1. Change the items in `CheckoutEvents.PaymentOrderItemsPreparingAsync`.
 
 ### Offline payment
 

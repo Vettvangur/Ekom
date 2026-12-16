@@ -72,10 +72,13 @@ Use `true` or `false` for settings that turn something on or off.
 | Setting | Default | Values |
 | --- | --- | --- |
 | `VatCalcRounding` | `AwayFromZero` | `None`, `RoundDown`, `RoundUp`, `RoundToEven`, `AwayFromZero` |
-| `VatRoundingScope` | `PerUnit` | `PerUnit`, `PerTotal` |
+| `VatRoundingScope` | `PerUnit` | `PerUnit`, `PerTotal`, `PerLineVat` |
 | `VatIncludedPerUnitPolicy` | `PreserveStickerGross` | `PreserveStickerGross`, `LineLevelVat` |
+| `ChargedAmountRounding` | `None` | `None`, `RoundDown`, `RoundUp`, `RoundToEven`, `AwayFromZero` |
 
 An unknown value is ignored and the default is used.
+
+`PerLineVat` is for ISK stores whose prices exclude VAT and whose ERP rounds VAT per invoice line. Each line's net is rounded to 2 decimals and its VAT to whole ISK with `VatCalcRounding` (left unrounded when `VatCalcRounding` is `None`). `ChargedAmountRounding` then rounds only the amount to pay; the difference is `IOrderInfo.ChargedAmountRounding` and is not VAT. For other currencies, and for prices that include VAT, `PerLineVat` works as `PerTotal`. Write `PerLineVat` by name: the number `2` keeps working as `PerTotal`.
 
 `VatIncludedPerUnitPolicy` matters when prices include VAT. `PreserveStickerGross` keeps the line total equal to the shelf price times the quantity. `LineLevelVat` works out the VAT again from the line's net amount; the VAT of each unit and the VAT of the order total can then differ slightly.
 

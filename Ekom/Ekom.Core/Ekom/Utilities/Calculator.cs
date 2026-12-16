@@ -109,4 +109,13 @@ public static class Calculator
         var vat = withoutVatVal * vatVal; // vatVal = 0.24m for 24%
         return PerformVatRounding(vat, currency); // ISK → round to 0 with configured mode
     }
+
+    /// <summary>Line net for VatRoundingScope.PerLineVat: 2 decimals, half away from zero, ISK only.</summary>
+    /// <remarks>Math.Round directly, not EkomRounding: EkomRounding first rounds to 5 decimals, which would turn
+    /// 1.00499995 into 1.01.</remarks>
+    internal static decimal RoundLineNet(decimal net, string currency)
+        => IsIsk(currency) ? Math.Round(net, 2, MidpointRounding.AwayFromZero) : net;
+
+    internal static bool IsIsk(string? currency)
+        => string.Equals(currency, "ISK", StringComparison.OrdinalIgnoreCase);
 }

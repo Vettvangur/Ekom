@@ -299,7 +299,7 @@ Gift cards change what the customer pays, not what the order is worth.
 | --- | --- |
 | `GrandTotal` | The order value after discounts, including VAT and shipping and payment fees, before gift cards. |
 | `GrandTotalWithOutVat` | The same value without VAT. On `OrderInfo` only. |
-| `ChargedAmount` | What is left to pay: `GrandTotal` minus the gift cards that apply, never below zero. |
+| `ChargedAmount` | What is left to pay: `GrandTotal` minus the gift cards that apply, never below zero, and then rounded by `Ekom:ChargedAmountRounding` when that is set (ISK). |
 
 A gift card applies when its amount is above zero and it is claimed, has no `ValidUntil`, or has not expired. An order worth 5,000 that is paid entirely with gift cards has `GrandTotal.Value == 5000` and `ChargedAmount.Value == 0`.
 
@@ -307,7 +307,7 @@ Use `ChargedAmount` for the amount to pay. The built-in checkout fills the payme
 
 Orders saved by Ekom versions before this split can hold an old `GrandTotal` value in their stored JSON. `OrderInfo` calculates the properties again when it loads an order, but the stored JSON is not rewritten. Reports that read stored JSON directly cannot assume every saved `GrandTotal` has the current meaning.
 
-Checkout compares the saved purchase JSON, including the calculated totals. Deploy the same Ekom version to every server, save open baskets through the normal update methods before payment, and do not re-save submitted purchases in bulk. A purchase saved again with different totals can cause a checkout conflict or a payment review, even when only the calculation changed. Keep the submitted copy and settle it through the payment attempt.
+Checkout compares the saved purchase JSON, including the calculated totals. Deploy the same Ekom version to every server, save open baskets through the normal update methods before payment, and do not re-save submitted purchases in bulk. A purchase saved again with different totals can cause a checkout conflict or a payment review, even when only the calculation changed. Keep the submitted copy and settle it through the payment attempt. Changing `VatRoundingScope` or `ChargedAmountRounding` changes the calculated totals of open baskets. The built-in pay flow saves the order before it compares the purchase; a custom flow must save the basket first.
 
 ## Order status and the basket lifecycle
 

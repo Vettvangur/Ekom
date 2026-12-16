@@ -56,7 +56,7 @@ Each provider can have a zone (a list of countries) and an amount range: a start
 
 When a store has more than one currency, the start and end of range are read for the currency in the customer's `EkomCurrency-{storeAlias}` cookie. Otherwise Ekom uses the first value.
 
-Pass the amount the customer will see the range against. The built-in shipping list endpoint uses the order's `ChargedAmount` minus the price of the shipping provider already chosen.
+Pass the amount the customer will see the range against. The built-in shipping list endpoint uses the order's `ChargedAmount` before `ChargedAmountRounding`, minus the price of the shipping provider already chosen.
 
 ### When the basket changes
 
