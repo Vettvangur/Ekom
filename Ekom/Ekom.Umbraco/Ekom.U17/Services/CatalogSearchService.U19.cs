@@ -35,6 +35,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
     private readonly IIdKeyMap _idKeyMap;
     private readonly IDocumentNavigationQueryService _navigation;
     private readonly Configuration _config;
+    private readonly CatalogProductMatchCache? _matches;
 
     public CatalogSearchService(
         ILogger<CatalogSearchService> logger,
@@ -44,7 +45,8 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
         IContentTypeService contentTypeService,
         IIdKeyMap idKeyMap,
         IDocumentNavigationQueryService navigation,
-        Configuration config)
+        Configuration config,
+        CatalogProductMatchCache? matches = null)
     {
         _logger = logger;
         _searcherResolver = searcherResolver;
@@ -54,6 +56,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
         _idKeyMap = idKeyMap;
         _navigation = navigation;
         _config = config;
+        _matches = matches;
     }
 
     public async Task<(IEnumerable<SearchResultEntity> Results, long Total)> PublicQueryAsync(
@@ -143,15 +146,23 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
 
     public async Task<IReadOnlyList<int>?> GetProductMatchesAsync(SearchRequest request, CancellationToken ct)
     {
-        var ids = new List<int>();
         if (!UsesProductPaging(request))
         {
+            var ids = new List<int>();
             var take = request.PageSize is > 0 ? request.PageSize.Value : DefaultMaxResults;
             var count = await CollectAsync(request, Math.Max(0, request.Page ?? 0), take, false,
                 item => ids.Add(item.Id), ct).ConfigureAwait(false);
             return count.HasValue ? ids : null;
         }
 
+        if (_matches == null) return await LoadProductIdsAsync(request, ct).ConfigureAwait(false);
+        return await _matches.GetAsync(request, _variationContextAccessor.VariationContext?.Culture,
+            () => LoadProductIdsAsync(request, ct), ct).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<int>?> LoadProductIdsAsync(SearchRequest request, CancellationToken ct)
+    {
+        var ids = new List<int>();
         var seen = new HashSet<int>();
         var total = await CollectAsync(request, 0, DefaultMaxResults, true, item =>
         {
@@ -210,37 +221,35 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
             var culture = _variationContextAccessor.VariationContext?.Culture;
             var useCatalogRanking = indexAlias == UmbracoSearchConstants.IndexAliases.PublishedContent
                 && req.NodeTypeAlias is { Length: > 0 } && req.NodeTypeAlias.All(CatalogContentIndexer.IsCatalogItem);
-            while (true)
+            if (allMatches)
+                return await CatalogProductMatches.CollectAsync(searcher, req.SearchQuery, useCatalogRanking,
+                    filters, culture, Collect, ct).ConfigureAwait(false);
+
+            var result = useCatalogRanking
+                ? await CatalogSearch.SearchAsync(searcher, indexAlias, req.SearchQuery, filters, culture,
+                    AccessContext.BypassProtection(), skip, take, ct).ConfigureAwait(false)
+                : await searcher.SearchAsync(
+                    indexAlias,
+                    query: query,
+                    filters: filters,
+                    culture: string.IsNullOrWhiteSpace(culture) ? null : culture,
+                    accessContext: AccessContext.BypassProtection(),
+                    skip: skip,
+                    take: take,
+                    cancellationToken: ct)
+                .ConfigureAwait(false);
+
+            ct.ThrowIfCancellationRequested();
+            foreach (var document in result.Documents)
             {
-                var result = useCatalogRanking
-                    ? await CatalogSearch.SearchAsync(searcher, indexAlias, req.SearchQuery, filters, culture,
-                        AccessContext.BypassProtection(), skip, take, ct).ConfigureAwait(false)
-                    : await searcher.SearchAsync(
-                        indexAlias,
-                        query: query,
-                        filters: filters,
-                        culture: string.IsNullOrWhiteSpace(culture) ? null : culture,
-                        accessContext: AccessContext.BypassProtection(),
-                        skip: skip,
-                        take: take,
-                        cancellationToken: ct)
-                    .ConfigureAwait(false);
-
                 ct.ThrowIfCancellationRequested();
-                var count = 0;
-                foreach (var document in result.Documents)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    count++;
-                    if (document.ObjectType == UmbracoObjectTypes.Document &&
-                        _publishedContentCache.GetById(document.Id) is { } item)
-                        collect(item);
-                }
+                if (document.ObjectType == UmbracoObjectTypes.Document) Collect(document.Id);
+            }
+            return result.Total;
 
-                if (!allMatches || count == 0 || (long)skip + count >= result.Total) return result.Total;
-                skip = checked(skip + count);
-                // Keep broad searches bounded without repeatedly sorting deep pages of 500 hits.
-                take = (int)Math.Min(result.Total - skip, 4096);
+            void Collect(Guid key)
+            {
+                if (_publishedContentCache.GetById(key) is { } item) collect(item);
             }
         }
         catch (OperationCanceledException)

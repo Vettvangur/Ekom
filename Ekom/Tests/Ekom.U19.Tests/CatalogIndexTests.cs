@@ -202,6 +202,52 @@ public sealed class CatalogIndexTests
         }
     }
 
+    [Fact]
+    public async Task PublishedCatalogRecoversBeyondExamineWindow()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            await using var provider = CreateProvider(root);
+            var index = provider.GetRequiredService<IIndexer>();
+            var searcher = provider.GetRequiredService<ISearcher>();
+            var keys = new HashSet<Guid>();
+            for (var id = 1; id <= 10_025; id++)
+            {
+                var key = Guid.NewGuid();
+                keys.Add(key);
+                await index.AddOrUpdateAsync(IndexAliases.PublishedContent, key, UmbracoObjectTypes.Document,
+                    [new Variation(null, null)],
+                    [
+                        Field(FieldNames.Id, key),
+                        Field(FieldNames.ContentTypeId, _productType),
+                        new IndexField(CatalogContentIndexer.Identifier, new IndexValue { TextsR1 = ["running"] }, null, null),
+                        new IndexField(CatalogProductMatches.Partition,
+                            new IndexValue { Keywords = CatalogProductMatches.PartitionKeys(id) }, null, null),
+                    ], null, default);
+            }
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            while ((await searcher.SearchAsync(IndexAliases.PublishedContent, "running", take: 1)).Total != keys.Count)
+                await Task.Delay(50, timeout.Token);
+
+            var type = new KeywordFilter(FieldNames.ContentTypeId, [_productType.ToString()], false);
+            var first = await searcher.SearchAsync(IndexAliases.PublishedContent, "running", [type], take: 24);
+            var matches = new List<Guid>();
+            var total = await CatalogProductMatches.CollectAsync(searcher, "running", true, [type],
+                null, matches.Add, timeout.Token);
+
+            Assert.Equal(keys.Count, total);
+            Assert.Equal(first.Documents.Select(doc => doc.Id), matches.Take(24));
+            Assert.Equal(keys.Count, matches.Count);
+            Assert.True(keys.SetEquals(matches));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     private CatalogSearchService CreateStorefront(ISearcher searcher, Guid live, Guid prefix, out Mock<IContentTypeService> types)
     {
         types = new Mock<IContentTypeService>();

@@ -80,6 +80,10 @@ internal sealed class CatalogContentIndexer : IContentIndexer
                     fields.Add(new IndexField("Ekom_SearchTags", new IndexValue { TextsR2 = synonyms }, culture, null));
             }
 
+            if (published)
+                fields.Add(new IndexField(CatalogProductMatches.Partition,
+                    new IndexValue { Keywords = CatalogProductMatches.PartitionKeys(document.Id) }, culture, null));
+
             var live = culture == null ? document.Published : document.IsCulturePublished(culture);
             fields.Add(new IndexField(Published, new IndexValue { Integers = [live ? 1 : 0] }, culture, null));
         }

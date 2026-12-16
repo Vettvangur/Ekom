@@ -141,7 +141,7 @@ public sealed class CatalogSearchTests
 
         Assert.Equal([123], ids);
         Assert.Equal(1, total);
-        Assert.Equal(500, Assert.Single(fixture.Searcher.Invocations).Arguments[9]);
+        Assert.Equal(1024, Assert.Single(fixture.Searcher.Invocations).Arguments[9]);
         fixture.PublishedCache.Verify(x => x.GetById(mediaKey), Times.Never);
     }
 
@@ -214,6 +214,12 @@ public sealed class CatalogSearchTests
         fixture.Batch = skip => skip == 0
             ? new SearchResult(2, [new Document(key, UmbracoObjectTypes.Document)], [], [])
             : throw new InvalidOperationException("Provider unavailable");
+        Assert.Null(await fixture.Service.GetProductMatchesAsync(request, default));
+        // A stale pre-upgrade index has no partition keywords. Never cache or return just the first hit.
+        var calls = 0;
+        fixture.Batch = _ => ++calls == 1
+            ? new SearchResult(2, [new Document(key, UmbracoObjectTypes.Document)], [], [])
+            : new SearchResult(0, [], [], []);
         Assert.Null(await fixture.Service.GetProductMatchesAsync(request, default));
         fixture.Batch = _ => throw new OperationCanceledException();
         await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Service.GetProductMatchesAsync(request, default));

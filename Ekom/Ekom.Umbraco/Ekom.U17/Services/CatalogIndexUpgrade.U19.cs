@@ -26,7 +26,7 @@ internal sealed class CatalogIndexUpgrade(
     private const string Pending = "pending";
     internal const string Complete = "complete";
 
-    internal static string Key(string alias) => "Ekom.CatalogSearch.v2." + alias;
+    internal static string Key(string alias) => "Ekom.CatalogSearch.v3." + alias;
 
     public override async Task RunJobAsync(CancellationToken cancellationToken)
     {

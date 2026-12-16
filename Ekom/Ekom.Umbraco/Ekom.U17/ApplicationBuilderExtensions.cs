@@ -43,6 +43,9 @@ public static class ApplicationBuilderExtensions
         services.AddScoped<BackofficeUserAccessor>();
         services.AddScoped<ISecurityService, SecurityService>();
         services.AddScoped<IManagerAccessService, ManagerAccessService>();
+#if UMBRACO_19
+        services.AddSingleton<CatalogProductMatchCache>();
+#endif
         services.AddScoped<ICatalogSearchService, CatalogSearchService>();
 
         return services;
