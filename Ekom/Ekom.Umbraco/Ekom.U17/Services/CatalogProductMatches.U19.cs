@@ -31,7 +31,8 @@ internal static class CatalogProductMatches
     private static string Key(int node) => $"p{node}";
 
     internal static async Task<long> CollectAsync(ISearcher searcher, string query, bool rankIdentifiers,
-        IReadOnlyCollection<Filter> filters, string? culture, Action<Guid> collect, CancellationToken ct)
+        IReadOnlyCollection<Filter> filters, string? culture, Action<Guid> collect, CancellationToken ct,
+        CatalogExamineReader? reader = null)
     {
         long exact = 0;
         var text = rankIdentifiers
@@ -103,11 +104,20 @@ internal static class CatalogProductMatches
                     + await ReadPartitionAsync(node * 2 + 1).ConfigureAwait(false);
             }
 
-            Task<SearchResult> SearchAsync(IEnumerable<Filter> constraints, int offset, int size)
+            async Task<SearchResult> SearchAsync(IReadOnlyCollection<Filter> constraints, int offset, int size)
             {
                 ct.ThrowIfCancellationRequested();
-                return searcher.SearchAsync(IndexAliases.PublishedContent, value, constraints, culture: culture,
-                    accessContext: AccessContext.BypassProtection(), skip: offset, take: size, cancellationToken: ct);
+                // Only optimize follow-up batches of known large, catalog-only searches.
+                // Keep the provider's first page and normal offset-limit handling.
+                if (reader != null && rankIdentifiers && expected.HasValue && offset < Window && size > 1024)
+                {
+                    var batch = await reader.TryReadAsync(searcher, value, constraints, culture,
+                        offset, Math.Min(size, Window - offset), expected.Value, ct).ConfigureAwait(false);
+                    if (batch != null) return batch;
+                }
+                return await searcher.SearchAsync(IndexAliases.PublishedContent, value, constraints, culture: culture,
+                    accessContext: AccessContext.BypassProtection(), skip: offset, take: size, cancellationToken: ct)
+                    .ConfigureAwait(false);
             }
         }
 

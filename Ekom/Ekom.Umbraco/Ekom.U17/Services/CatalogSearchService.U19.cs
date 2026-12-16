@@ -36,6 +36,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
     private readonly IDocumentNavigationQueryService _navigation;
     private readonly Configuration _config;
     private readonly CatalogProductMatchCache? _matches;
+    private readonly CatalogExamineReader? _reader;
 
     public CatalogSearchService(
         ILogger<CatalogSearchService> logger,
@@ -46,7 +47,8 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
         IIdKeyMap idKeyMap,
         IDocumentNavigationQueryService navigation,
         Configuration config,
-        CatalogProductMatchCache? matches = null)
+        CatalogProductMatchCache? matches = null,
+        CatalogExamineReader? reader = null)
     {
         _logger = logger;
         _searcherResolver = searcherResolver;
@@ -57,6 +59,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
         _navigation = navigation;
         _config = config;
         _matches = matches;
+        _reader = reader;
     }
 
     public async Task<(IEnumerable<SearchResultEntity> Results, long Total)> PublicQueryAsync(
@@ -223,7 +226,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatc
                 && req.NodeTypeAlias is { Length: > 0 } && req.NodeTypeAlias.All(CatalogContentIndexer.IsCatalogItem);
             if (allMatches)
                 return await CatalogProductMatches.CollectAsync(searcher, req.SearchQuery, useCatalogRanking,
-                    filters, culture, Collect, ct).ConfigureAwait(false);
+                    filters, culture, Collect, ct, _reader).ConfigureAwait(false);
 
             var result = useCatalogRanking
                 ? await CatalogSearch.SearchAsync(searcher, indexAlias, req.SearchQuery, filters, culture,

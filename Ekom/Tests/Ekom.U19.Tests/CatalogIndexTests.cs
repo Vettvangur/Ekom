@@ -241,6 +241,66 @@ public sealed class CatalogIndexTests
             Assert.Equal(first.Documents.Select(doc => doc.Id), matches.Take(24));
             Assert.Equal(keys.Count, matches.Count);
             Assert.True(keys.SetEquals(matches));
+
+            var reader = new CatalogExamineReader(provider, NullLogger<CatalogExamineReader>.Instance);
+            var page = await reader.TryReadAsync(searcher, "running", [type], null, 1024, 8976, total, timeout.Token);
+            Assert.NotNull(page);
+            Assert.Equal(matches.Skip(1024).Take(8976), page.Documents.Select(x => x.Id));
+
+            var optimized = new List<Guid>();
+            var count = await CatalogProductMatches.CollectAsync(searcher, "running", true, [type],
+                null, optimized.Add, timeout.Token, reader);
+            Assert.Equal(total, count);
+            Assert.Equal(matches, optimized);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExamineReaderUsesTheProviderCulturePathAndIdentifierFilters()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            await using var provider = CreateProvider(root);
+            var index = provider.GetRequiredService<IIndexer>();
+            var searcher = provider.GetRequiredService<ISearcher>();
+            var keys = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToArray();
+            for (var i = 0; i < keys.Length; i++)
+            {
+                await index.AddOrUpdateAsync(IndexAliases.PublishedContent, keys[i], UmbracoObjectTypes.Document,
+                    [new Variation(i == 4 ? "en-US" : "is-IS", null)],
+                    [
+                        Field(FieldNames.Id, keys[i]),
+                        Field(FieldNames.ContentTypeId, _productType),
+                        Field(FieldNames.PathIds, i == 3 ? Guid.NewGuid() : _catalog),
+                        new IndexField(CatalogContentIndexer.Identifier, new IndexValue
+                        {
+                            TextsR1 = ["running"],
+                            Keywords = [CatalogContentIndexer.IdentifierKey(i == 2 ? "skip" : "shoe")],
+                        }, null, null),
+                    ], null, default);
+            }
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while ((await searcher.SearchAsync(IndexAliases.PublishedContent, "running", culture: "is-IS")).Total != 4)
+                await Task.Delay(50, timeout.Token);
+
+            var reader = new CatalogExamineReader(provider, NullLogger<CatalogExamineReader>.Instance);
+            Filter[] filters =
+            [
+                new KeywordFilter(FieldNames.ContentTypeId, [_productType.ToString()], false),
+                new KeywordFilter(FieldNames.PathIds, [_catalog.ToString()], false),
+                new KeywordFilter(CatalogContentIndexer.Identifier, [CatalogContentIndexer.IdentifierKey("skip")], true),
+            ];
+            var result = await reader.TryReadAsync(searcher, "runn", filters, "is-IS", 0, 10, 2, timeout.Token);
+            Assert.NotNull(result);
+            Assert.Equal(2, result.Total);
+            Assert.Equal(keys.Take(2).Order(), result.Documents.Select(x => x.Id).Order());
+            Assert.Null(await reader.TryReadAsync(Mock.Of<ISearcher>(), "runn", filters, "is-IS", 0, 10, 2, timeout.Token));
         }
         finally
         {

@@ -45,6 +45,7 @@ public static class ApplicationBuilderExtensions
         services.AddScoped<IManagerAccessService, ManagerAccessService>();
 #if UMBRACO_19
         services.AddSingleton<CatalogProductMatchCache>();
+        services.AddScoped<CatalogExamineReader>();
 #endif
         services.AddScoped<ICatalogSearchService, CatalogSearchService>();
 
