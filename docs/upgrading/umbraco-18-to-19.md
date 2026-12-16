@@ -46,7 +46,7 @@ What this means for search results:
 - Built-in storefront searches scoped to Ekom catalog types on the published content index put exact SKU and barcode matches first. The search provider ranks the remaining text matches. Umbraco's default provider, Examine, also matches prefixes. Algolia and custom index aliases keep their own ranking.
 - Ekom indexes the document name, localized title and identifiers with accents removed for text matching. Exact identifiers ignore case and surrounding whitespace, preserving punctuation and leading zeros. The recognized property aliases are `sku`, `barcode`, `barcodes` (comma, semicolon or newline separated), `ean` and `gtin`.
 - Product searches also resolve the legacy `ekmVariant` alias to `ekmProductVariant` when needed. A matching variant returns its owning product once per result page. The search service total still counts matching documents.
-- Ekom language/store text properties (including rich text) are indexed by the U19 property-value handler. Embedded language/store values belong to the owning Umbraco content variant. Rebuild `Umb_PublishedContent` and `Umb_Content` in the backoffice Search dashboard after upgrading. If the site already ran on U19 without these fields, first clear the persisted index-document cache as described below.
+- Ekom language/store text properties (including rich text) are indexed by the U19 property-value handler. Embedded language/store values belong to the owning Umbraco content variant. Ekom refreshes the two standard content indexes automatically when installing the new catalog fields.
 - `SearchRequest.SearchFields` is not used. Per-field boosts, wildcard and fuzzy settings have no effect.
 - `Ekom:ExamineSearchNormalizedFields` has no effect.
 - `Ekom:ExamineSearchIndex` and `SearchRequest.ExamineIndex` name a search index alias. An empty value, or the old default `ExternalIndex`, means Umbraco's published content index.
@@ -63,15 +63,21 @@ Ekom only adapts Umbraco's standard `IIndexedEntitySearchService`. Remove any si
 
 ### Existing U19 index documents
 
-Umbraco 19 caches extracted fields in its index-document store. An index rebuild can reuse these cached fields, so installing a new property-value handler alone does not refresh previously indexed documents.
+Umbraco 19 stores extracted fields in a shared database cache. Rebuilding an index can reuse stale fields. Ekom now clears this derived cache once per catalog search schema revision and requests distributed rebuilds of `Umb_Content` and `Umb_PublishedContent`. Site content and saved picker values stay intact. Custom indexes have their own rebuild schedules.
 
-For a site that already ran on U19 before these catalog fields were added, perform this one-time operation from trusted maintenance code using an injected `Umbraco.Cms.Core.Search.Indexing.IIndexDocumentService`:
+The background job runs on a single server or the scheduling publisher after Umbraco starts. The default initial delay is three minutes. It skips empty catalogs and waits if either index is rebuilding. Ekom stores a separate completion marker for each index in Umbraco's key-value store. Ordinary restarts and releases with the same search fields skip completed work. The job checks outstanding requests every five minutes and can retry a request after an hour without clearing the cache again.
+
+For large sites, plan for the cost of rebuilding both indexes. In a rolling deployment, ensure all servers have the new indexers before refreshing the shared cache. To defer the job, set `Ekom:AutoRebuildCatalogIndexes` to `false` before deployment. Set it back to `true` and restart the scheduling publisher or single server when ready. If you manage indexing yourself, leave it disabled and follow the manual procedure below.
+
+#### Manual refresh
+
+Use trusted maintenance code with an injected `Umbraco.Cms.Core.Search.Indexing.IIndexDocumentService` to clear the cached fields once before rebuilding.
 
 ```csharp
 await indexDocumentService.DeleteAllAsync(cancellationToken);
 ```
 
-This clears derived search documents, not content. Then rebuild `Umb_PublishedContent` and `Umb_Content` in the backoffice Search dashboard and wait for both to report healthy. Rebuild any other populated content indexes too. Verify both the storefront and a nested product picker with an existing SKU and an unaccented word from a localized product title. Do not expose the maintenance operation as a public endpoint.
+Then rebuild `Umb_PublishedContent` and `Umb_Content` in the backoffice Search dashboard and wait for both to report healthy. Rebuild any custom indexes that use the changed fields too. Verify both the storefront and a nested product picker with an existing SKU and an unaccented word from a localized product title. Do not expose the maintenance operation as a public endpoint.
 
 When the search fails, Ekom logs an error that starts with `Failed to query search service` and returns no results. When no searcher is registered for the index, it logs a warning that starts with `No searcher is registered for the search index` and returns no results. The storefront gets an empty result in both cases, not an exception.
 

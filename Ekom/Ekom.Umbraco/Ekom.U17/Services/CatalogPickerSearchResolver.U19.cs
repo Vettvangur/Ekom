@@ -10,6 +10,7 @@ using Umbraco.Cms.Core.Search.Querying.Faceting;
 using Umbraco.Cms.Core.Search.Querying.Filtering;
 using Umbraco.Cms.Core.Search.Querying.Sorting;
 using Umbraco.Cms.Core.Services;
+using Umbraco.Extensions;
 using static Umbraco.Cms.Core.Constants.Search;
 
 namespace Ekom.Umb.Services;
@@ -19,6 +20,8 @@ internal sealed class CatalogSearchRegistration : ICollectionBuilder
     public void RegisterWith(IServiceCollection services)
     {
         services.AddTransient<IContentIndexer, CatalogContentIndexer>();
+        if (services.Any(d => d.ServiceType == typeof(IDistributedContentIndexRebuilder)))
+            services.AddRecurringBackgroundJob<CatalogIndexUpgrade>();
 
         // Only customize the built-in backoffice entity service. Leave custom services,
         // the global resolver and direct-child collection queries alone.

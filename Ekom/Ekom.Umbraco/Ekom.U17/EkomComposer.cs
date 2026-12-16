@@ -52,6 +52,7 @@ public sealed class EkomComposer : IComposer
 #if UMBRACO_19
         // Defer until all composers (including Umbraco Search) have registered their services.
         builder.WithCollectionBuilder<Services.CatalogSearchRegistration>();
+        builder.AddNotificationAsyncHandler<IndexRebuildCompletedNotification, Services.CatalogIndexUpgradeCompleted>();
 #endif
     }
 }
