@@ -17,7 +17,10 @@ public sealed class OrderSearchQuery
     /// <summary>Alias of the store whose orders are searched.</summary>
     public string? Store { get; set; }
 
-    /// <summary>An order status name, a <c>states:</c> filter, or <c>AllOrders</c>.</summary>
+    /// <summary>
+    /// An order status name, a <c>states:</c> filter, <c>AllOrders</c>, or <c>NeedsReview</c>. <c>NeedsReview</c>
+    /// may be followed by payment and fulfillment statuses, as in <c>NeedsReview;Paid;Unfulfilled,Picking</c>.
+    /// </summary>
     public string? OrderStatus { get; set; } = "AllOrders";
 
     public string? PaymentProvider { get; set; }
@@ -51,6 +54,9 @@ public sealed class OrderSearchQuery
 
     /// <summary>Only orders with (true) or without (false) an open review. Null does not filter.</summary>
     public bool? NeedsReview { get; set; }
+
+    /// <summary>Also count the orders by payment and by fulfillment status. Needs a <c>states:</c> or <c>NeedsReview</c> order status.</summary>
+    public bool StatusCounts { get; set; }
 
     /// <summary>Manager views to count alongside the search. Null counts none.</summary>
     public IReadOnlyCollection<string>? Views { get; set; }

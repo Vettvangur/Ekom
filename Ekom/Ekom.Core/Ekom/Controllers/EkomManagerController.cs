@@ -544,14 +544,38 @@ public partial class EkomManagerController : ControllerBase
     [HttpGet]
     [Route("SearchOrders")]
     [UmbracoUserAuthorize]
-    public async Task<IActionResult> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null, [FromQuery] string[]? views = null)
+    public async Task<IActionResult> SearchOrdersAsync(DateTime start, DateTime end, string query, string store, string orderStatus, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string page, string pageSize, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null, bool? needsReview = null, [FromQuery] string[]? views = null, bool statusCounts = false)
     {
         if (!CanAccessStore(store))
         {
             return ForbidStore(store);
         }
 
-        return Ok(await _repo.SearchOrdersAsync(start, end, query, store, orderStatus, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, page, pageSize, couponCode, shippingProvider, giftcardCode, currency, needsReview, views));
+        return Ok(await _repo.SearchOrdersAsync(new OrderSearchQuery
+        {
+            Start = start,
+            End = end,
+            Query = query,
+            Store = store,
+            OrderStatus = orderStatus,
+            PaymentProvider = paymentProvider,
+            ProductSku = productSku,
+            TrackingSource = trackingSource,
+            TrackingMedium = trackingMedium,
+            TrackingCampaign = trackingCampaign,
+            TrackingTerm = trackingTerm,
+            TrackingContent = trackingContent,
+            TrackingClickId = trackingClickId,
+            Page = int.TryParse(page, out int parsedPage) ? parsedPage : 1,
+            PageSize = int.TryParse(pageSize, out int parsedPageSize) ? parsedPageSize : 30,
+            CouponCode = couponCode,
+            ShippingProvider = shippingProvider,
+            GiftcardCode = giftcardCode,
+            Currency = currency,
+            NeedsReview = needsReview,
+            Views = views,
+            StatusCounts = statusCounts,
+        }));
     }
 
     /// <summary>

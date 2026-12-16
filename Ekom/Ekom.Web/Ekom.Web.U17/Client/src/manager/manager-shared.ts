@@ -6,7 +6,12 @@ export type ManagerConfig = {
 export type ManagerFilters = {
   dateFrom: string;
   dateTo: string;
+  /** The order view shown in Orders: a key of `orderViews`, or `salesOrderView`. Analytics and Customers do not use it. */
   orderStatus: string;
+  /** Payment statuses the order list is narrowed to, comma separated. Empty is any. */
+  paymentStatus: string;
+  /** Fulfillment statuses the order list is narrowed to, comma separated. Empty is any. */
+  fulfillmentStatus: string;
   store: string;
   currency?: string;
   paymentProvider: string;
@@ -108,6 +113,15 @@ export type OrderSearchResult = {
   averageAmount?: string;
   /** The counts of the views asked for with the search. Absent from servers that do not return them. */
   viewCounts?: OrderViewCount[];
+  /** Orders by payment status, with the fulfillment filter applied. Absent from servers that do not count them. */
+  paymentCounts?: OrderStatusCount[];
+  /** Orders by fulfillment status, with the payment filter applied. */
+  fulfillmentCounts?: OrderStatusCount[];
+};
+
+export type OrderStatusCount = {
+  status: string;
+  count: number;
 };
 
 export type OrderViewCount = {
@@ -346,7 +360,9 @@ export const managerState: ManagerState = {
   filters: {
     dateFrom: toDateInputValue(januaryFirstCurrentYear),
     dateTo: toDateInputValue(currentDate),
-    orderStatus: 'AllOrders',
+    orderStatus: 'Open',
+    paymentStatus: '',
+    fulfillmentStatus: '',
     store: '',
     paymentProvider: '',
     shippingProvider: '',
@@ -413,16 +429,19 @@ export class EkomManagerApi {
     return this.getJson('/ekom/backoffice/Config');
   }
 
-  /** `views` asks for the counts of other order views in the same request, so the orders are read once for both. */
+  /**
+   * `views` asks for the counts of order views in the same request, so the orders are read once for both.
+   * The orders are also counted by payment and by fulfillment status, for the filters of those two columns.
+   */
   async searchOrders(filters: ManagerFilters, page: number, pageSize = 20, views: string[] = []): Promise<OrderSearchResult> {
-    return this.getJson('/ekom/manager/SearchOrders', {
-      ...filters,
-      start: filters.dateFrom,
-      end: filters.dateTo,
+    const result = await this.getJson<OrderSearchResult>('/ekom/manager/SearchOrders', {
+      ...orderListQuery(filters),
       page,
       pageSize,
-      ...(views.length ? { views } : {}),
+      statusCounts: true,
+      ...(views.length ? { views: views.map(orderViewFilter) } : {}),
     });
+    return result?.viewCounts ? { ...result, viewCounts: viewCountsByKey(result.viewCounts, views) } : result;
   }
 
   /** A value that changes whenever an order or order review changes; empty when the server has none. */
@@ -434,20 +453,16 @@ export class EkomManagerApi {
   /** Counts for several order views in one request, so the view tabs do not each run a search. */
   async orderViewCounts(filters: ManagerFilters, views: string[]): Promise<OrderViewCount[]> {
     if (!views.length) return [];
-    const { orderStatus: _orderStatus, ...shared } = filters;
-    return this.getJson('/ekom/manager/OrderViewCounts', {
+    const { orderStatus: _orderStatus, ...shared } = orderListQuery(filters);
+    return viewCountsByKey(await this.getJson<OrderViewCount[]>('/ekom/manager/OrderViewCounts', {
       ...shared,
-      start: filters.dateFrom,
-      end: filters.dateTo,
-      views,
-    });
+      views: views.map(orderViewFilter),
+    }), views);
   }
 
   async exportOrders(filters: ManagerFilters, pageSize: number, includeOrderLines: boolean): Promise<Blob> {
     return this.getBlob('/ekom/manager/ExportOrders', {
-      ...filters,
-      start: filters.dateFrom,
-      end: filters.dateTo,
+      ...orderListQuery(filters),
       page: 1,
       pageSize,
       includeOrderLines,
@@ -584,7 +599,7 @@ export class EkomManagerApi {
     return this.getJson('/ekom/manager/charts', {
       start: filters.dateFrom,
       end: filters.dateTo,
-      orderStatus: filters.orderStatus,
+      orderStatus: analyticsOrderStatus,
       store: filters.store,
       currency: filters.currency,
     }, signal);
@@ -595,7 +610,7 @@ export class EkomManagerApi {
     return this.getJson('/ekom/manager/customerInsights', {
       start: filters.dateFrom,
       end: filters.dateTo,
-      orderStatus: filters.orderStatus,
+      orderStatus: analyticsOrderStatus,
       store: filters.store,
       currency: filters.currency,
     }, signal);
@@ -605,7 +620,7 @@ export class EkomManagerApi {
     return this.getJson('/ekom/manager/MostSoldProducts', {
       start: filters.dateFrom,
       end: filters.dateTo,
-      orderStatus: filters.orderStatus,
+      orderStatus: analyticsOrderStatus,
       store: filters.store,
       currency: filters.currency,
       page,
@@ -1466,34 +1481,50 @@ export function renderLineChart(canvas: HTMLCanvasElement, series: ChartSeries, 
   draw();
 }
 
-export const orderViews = [
-  // Drafts are not orders yet and cancelled orders are not sales, so this is the Open and Closed orders
-  // while the filter's "All" is every status.
-  { key: 'AllOrders', label: 'All orders' },
+/** The order views, in the order of their tabs. `separated` sets a view apart from the ones before it. */
+export const orderViews: Array<{ key: string; label: string; separated?: boolean }> = [
+  { key: 'Open', label: 'Open' },
+  // Orders with an open review, whatever their status: each is also listed in the view of its status.
   { key: 'NeedsReview', label: 'Needs review' },
-  { key: 'states:Open;;Unfulfilled,Picking,Picked,Packed,PartiallyFulfilled', label: 'Unfulfilled' },
-  { key: 'states:Open;Pending,Authorized,PartiallyPaid,Failed;', label: 'Unpaid' },
-  { key: 'states:Open;;', label: 'Open' },
-  { key: 'states:Closed;;', label: 'Closed' },
-  // "All orders" and its totals leave cancelled orders out, so they get a view of their own.
-  { key: 'states:Cancelled;;', label: 'Cancelled' },
-  // Unfinished checkouts. Every other view leaves them out, so they get a view of their own.
-  { key: 'states:Draft;;', label: 'Drafts' },
+  { key: 'Closed', label: 'Closed' },
+  { key: 'Cancelled', label: 'Cancelled' },
+  // Unfinished checkouts are not orders yet.
+  { key: 'Draft', label: 'Drafts', separated: true },
 ];
 
-/** Every order state. Without an order status the server lists Open and Closed: drafts and cancelled orders are opt-in. */
-export const allOrderStatesIncludingDrafts = 'Draft,Open,Closed,Cancelled';
+/** The Open and Closed orders together: what Analytics counts. Orders shows it for a figure opened from there; it has no tab. */
+export const salesOrderView = 'Sales';
 
-/**
- * The options of one status filter. Payment and fulfillment are not narrowed when empty, so "Any" is true there.
- * The order status is: its empty option names what the server lists, and drafts and cancelled orders can be asked for.
- */
-export function renderStatusFilterOptions(dimension: number, values: string[], selected: string): string {
-  const option = (value: string, label: string) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${label}</option>`;
-  return (dimension === 0
-    ? option('', 'Open and closed') + option(allOrderStatesIncludingDrafts, 'All')
-    : option('', 'Any'))
-    + values.map(value => option(value, value.replace(/([a-z])([A-Z])/g, '$1 $2'))).join('');
+/** Analytics and Customers always report on Open and Closed orders, which is what the server selects for this value. */
+export const analyticsOrderStatus = 'AllOrders';
+
+const everyOrderStatus = 'Draft,Open,Closed,Cancelled';
+
+/** The filter the server counts an order view with. The payment and fulfillment filters do not narrow the counts of the tabs. */
+export function orderViewFilter(view: string): string {
+  return view === 'NeedsReview' ? view : `states:${view === salesOrderView ? 'Open,Closed' : view};;`;
+}
+
+/** Whether the order list is a search: a search looks in every order status, whichever view is selected. */
+export function isOrderSearch(filters: ManagerFilters): boolean {
+  return !!filters.query?.trim();
+}
+
+/** The status filter of the order list: the selected view, or every status while searching, narrowed by payment and fulfillment. */
+export function orderStatusFilter(filters: ManagerFilters): string {
+  const columns = `;${filters.paymentStatus || ''};${filters.fulfillmentStatus || ''}`;
+  if (isOrderSearch(filters)) return `states:${everyOrderStatus}${columns}`;
+  if (filters.orderStatus === 'NeedsReview') return columns === ';;' ? 'NeedsReview' : `NeedsReview${columns}`;
+  return `states:${filters.orderStatus === salesOrderView ? 'Open,Closed' : filters.orderStatus}${columns}`;
+}
+
+function orderListQuery(filters: ManagerFilters): Record<string, unknown> {
+  const { paymentStatus: _paymentStatus, fulfillmentStatus: _fulfillmentStatus, ...shared } = filters;
+  return { ...shared, orderStatus: orderStatusFilter(filters), start: filters.dateFrom, end: filters.dateTo };
+}
+
+function viewCountsByKey(counts: OrderViewCount[], views: string[]): OrderViewCount[] {
+  return (counts || []).map(item => ({ ...item, view: views.find(view => orderViewFilter(view) === item.view) ?? item.view }));
 }
 
 export function ensureManagerCurrency(): void {
@@ -1528,13 +1559,6 @@ export function renderManagerHeader(active: string, storeAttribute = 'data-field
   const sections = ['orders', 'analytics', 'customers', ...(managerState.printingEnabled || active === 'printing' ? ['printing'] : [])];
   const route = typeof location === 'undefined' ? '/umbraco/section/ekommanager' : location.pathname.replace(/\/view\/(orders|analytics|customers|printing)\/?$/, '').replace(/\/$/, '');
   return `<header class="ekom-design-header"><img src="/App_Plugins/Ekom/dist/ekom-logo.svg" alt="Ekom" class="ekom-design-logo"><nav aria-label="Ekom sections" class="ekom-section-switch">${sections.map(section => `<a href="${escapeHtml(route + '/view/' + section)}" ${section === active ? 'aria-current="page"' : ''}>${section[0].toUpperCase() + section.slice(1)}</a>`).join('')}</nav>${showStore ? renderStoreCurrencySelector(storeAttribute) : '<span class="ekom-store-switch">Accessible stores</span>'}</header>`;
-}
-
-/** Preserve custom status filters when changing sections instead of silently selecting another scope. */
-export function renderOrderViewOptions(value: string): string {
-  const views = [...orderViews];
-  if (!views.some(view => view.key === value)) views.push({ key: value, label: value.startsWith('states:') ? 'Custom status filters' : managerState.statusList.find(status => getStatusValue(status) === value)?.label || value });
-  return views.map(view => `<option value="${escapeHtml(view.key)}" ${view.key === value ? 'selected' : ''}>${escapeHtml(view.label)}</option>`).join('');
 }
 
 export function dateRangePresets(now = new Date()): Array<{ label: string; from: string; to: string }> {
@@ -1648,11 +1672,6 @@ export function bindDateRange(host: HTMLElement | ShadowRoot, apply: () => void)
     button.closest('details')?.removeAttribute('open');
     select.value = button.dataset.headerStore || '';
     select.dispatchEvent(new Event('change', { bubbles: true }));
-  }));
-  host.querySelectorAll<HTMLInputElement>('[data-shared-status]').forEach(input => input.addEventListener('change', () => {
-    const groups = [0, 1, 2].map(index => Array.from(host.querySelectorAll<HTMLInputElement>(`[data-shared-status="${index}"]:checked`), checkbox => checkbox.value).join(','));
-    managerState.filters.orderStatus = groups.some(Boolean) ? 'states:' + groups.join(';') : 'AllOrders';
-    apply();
   }));
   host.querySelector('ekom-date-range')?.addEventListener('date-range-apply', event => {
     const range = (event as CustomEvent<{ from: string; to: string }>).detail;
@@ -1770,20 +1789,6 @@ export function registerDateRange(): void {
     }
   }
   customElements.define('ekom-date-range', EkomDateRange);
-}
-
-export function renderStatusFilters(): string {
-  const values = managerState.filters.orderStatus.startsWith('states:') ? managerState.filters.orderStatus.slice(7).split(';') : ['', '', ''];
-  const groups = [
-    { label: 'Order', values: ['Draft','Open','Closed','Cancelled'] },
-    { label: 'Payment', values: ['Pending','Authorized','Paid','PartiallyPaid','Failed','Voided'] },
-    { label: 'Fulfillment', values: ['Unfulfilled','Picking','Picked','Packed','PartiallyFulfilled','Fulfilled'] },
-  ];
-  return groups.map((group,index) => {
-    const selected = (values[index] || '').split(',').filter(Boolean);
-    const label = selected.length === 1 ? selected[0].replace(/([a-z])([A-Z])/g, '$1 $2') : selected.length ? `${selected.length} selected` : index === 0 ? 'Open and closed' : 'Any';
-    return `<div class="ekom-status-filter"><span>${group.label}</span><details class="ekom-dropdown"><summary>${escapeHtml(label)}<span>▾</span></summary><div class="ekom-dropdown-options">${group.values.map(value => `<label><input type="checkbox" data-shared-status="${index}" value="${value}" ${selected.includes(value) ? 'checked' : ''}>${value.replace(/([a-z])([A-Z])/g, '$1 $2')}</label>`).join('')}</div></details></div>`;
-  }).join('');
 }
 
 let managerVersionRequest: Promise<string | undefined> | undefined;

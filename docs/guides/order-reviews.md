@@ -24,9 +24,9 @@ In the Umbraco 17, 18 and 19 manager, open reviews appear in three places:
 - beside the order number in the list,
 - above the tabs in the order details.
 
-The **Needs review** view lists every order with an open review, whatever its status, drafts included. An order that was paid but whose checkout did not complete is still a draft, so it appears here. Every other view leaves drafts out.
+The **Needs review** view lists every order with an open review, whatever its status, drafts included. An order that was paid but whose checkout did not complete is still a draft, so it appears here. Each order is also listed in the view of its own status.
 
-The view is hidden when no order matching the current filters needs review. When you resolve the last review in the view, the manager goes back to **All orders**. Counts, totals and exports use the same filtered orders as the list.
+The view is hidden when no order matching the current filters needs review. When you resolve the last review in the view, the manager goes back to **Open**. Counts, totals and exports use the same filtered orders as the list.
 
 ## Raise a review from your integration
 

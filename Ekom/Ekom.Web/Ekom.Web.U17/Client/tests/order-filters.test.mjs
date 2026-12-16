@@ -137,9 +137,13 @@ test('search and both export modes forward the same new filters', async () => {
 
   assert.equal(calls.length, 3);
   assert.equal('views' in calls[0].parameters, false, 'a search asks for view counts only when given views');
-  await api.searchOrders(state.filters, 1, 20, ['states:Open;;', 'NeedsReview']);
+  await api.searchOrders(state.filters, 1, 20, ['Open', 'NeedsReview']);
   assert.deepEqual(calls.pop().parameters.views, ['states:Open;;', 'NeedsReview']);
+  assert.equal(calls[0].parameters.statusCounts, true, 'a search asks for the counts of the column filters');
   for (const { parameters } of calls) {
+    assert.equal(parameters.orderStatus, 'states:Open;;');
+    assert.equal('paymentStatus' in parameters, false);
+    assert.equal('fulfillmentStatus' in parameters, false);
     assert.equal(parameters.couponCode, 'SPRING10');
     assert.equal(parameters.giftcardCode, '001234567890');
     assert.equal(parameters.shippingProvider, 'shipping-key');
@@ -402,55 +406,172 @@ test('view counts are fetched in one request that repeats the views parameter', 
   state.filters.couponCode = 'SPRING10';
   const api = new shared.EkomManagerApi();
   const calls = [];
-  api.getJson = async (url, parameters) => { calls.push(url + shared.buildQueryString(parameters)); return []; };
-  const views = shared.orderViews.map(view => view.key).filter(key => key !== state.filters.orderStatus);
+  api.getJson = async (url, parameters) => { calls.push(url + shared.buildQueryString(parameters)); return [{ view: 'states:Draft;;', count: 3 }, { view: 'NeedsReview', count: 1 }]; };
+  const views = shared.orderViews.map(view => view.key);
 
-  await api.orderViewCounts(state.filters, views);
+  const counts = await api.orderViewCounts(state.filters, views);
   await api.orderViewCounts(state.filters, []);
 
   assert.equal(calls.length, 1);
   const request = new URL(calls[0], 'https://example.test');
   assert.equal(request.pathname, '/ekom/manager/OrderViewCounts');
-  assert.deepEqual(request.searchParams.getAll('views'), Array.from(views));
+  assert.deepEqual(request.searchParams.getAll('views'), ['states:Open;;', 'NeedsReview', 'states:Closed;;', 'states:Cancelled;;', 'states:Draft;;']);
+  // The counts come back under the keys of the views, not the filters the server counted them with.
+  assert.deepEqual(Array.from(counts, item => [item.view, item.count]), [['Draft', 3], ['NeedsReview', 1]]);
   assert.equal(request.searchParams.get('couponCode'), 'SPRING10');
   assert.equal(request.searchParams.get('store'), 'main');
   assert.equal(request.searchParams.has('orderStatus'), false);
 });
 
-test('the order status filter names what it lists and offers drafts, while payment and fulfillment keep Any', () => {
-  const { shared } = createFixture();
-  const labels = html => [...html.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(match => [match[1], match[2]]);
+test('the views are Open, Needs review, Closed and Cancelled, with Drafts set apart, and Orders opens on Open', () => {
+  const { shared, state, element } = createFixture();
+  assert.deepEqual(Array.from(shared.orderViews, view => view.label), ['Open', 'Needs review', 'Closed', 'Cancelled', 'Drafts']);
+  assert.deepEqual(Array.from(shared.orderViews.filter(view => view.separated), view => view.key), ['Draft']);
+  assert.equal(state.filters.orderStatus, 'Open');
 
-  const order = labels(shared.renderStatusFilterOptions(0, ['Draft', 'Open', 'Closed', 'Cancelled'], ''));
-  // Without an order status the server lists Open and Closed: "Any" would be untrue.
-  assert.deepEqual(order.slice(0, 2), [['', 'Open and closed'], ['Draft,Open,Closed,Cancelled', 'All']]);
-  // Cancelled orders are left out by default, so they must stay selectable.
-  assert.ok(order.some(([value, label]) => value === 'Cancelled' && label === 'Cancelled'));
-  assert.ok(!order.some(([, label]) => label === 'Any'));
-  assert.deepEqual(labels(shared.renderStatusFilterOptions(1, ['Pending', 'PartiallyPaid'], ''))
-    , [['', 'Any'], ['Pending', 'Pending'], ['PartiallyPaid', 'Partially Paid']]);
-  assert.match(shared.renderStatusFilterOptions(0, ['Draft'], 'Draft,Open,Closed,Cancelled'),
-    /value="Draft,Open,Closed,Cancelled" selected/);
+  element.viewCounts = { Open: 9, NeedsReview: 2, Closed: 4, Cancelled: 2, Draft: 3 };
+  const dom = new JSDOM(element.renderOrderViews());
+  const nav = dom.window.document.querySelector('nav');
+  assert.deepEqual([...nav.querySelectorAll('button')].map(button => button.textContent), ['Open9', 'Needs review2', 'Closed4', 'Cancelled2', 'Drafts3']);
+  assert.equal(nav.querySelector('[aria-pressed=true]').dataset.view, 'Open');
+  assert.equal(nav.querySelector('.ekom-order-views-divider').nextElementSibling.dataset.view, 'Draft');
+  dom.window.close();
 });
 
-test('drafts have a view of their own, last, and All still leaves them out', () => {
-  const { shared } = createFixture();
-  const last = shared.orderViews.at(-1);
-  assert.equal(last.key, 'states:Draft;;');
-  assert.equal(last.label, 'Drafts');
-  assert.equal(shared.orderViews[0].key, 'AllOrders');
-  // The filter's "All" includes drafts; this view does not, so it is named differently.
-  assert.equal(shared.orderViews[0].label, 'All orders');
-});
-
-test('cancelled orders have a view of their own, since All orders leaves them out', () => {
+test('each view, a search and a figure from Analytics send their own status filter', () => {
   const { shared, state } = createFixture();
-  const cancelled = shared.orderViews.find(view => view.label === 'Cancelled');
-  assert.equal(cancelled?.key, 'states:Cancelled;;');
-  assert.ok(shared.orderViews.indexOf(cancelled) < shared.orderViews.length - 1);
-  // The shared status filter names the same default for the order status, and keeps Any for the others.
-  state.filters.orderStatus = 'AllOrders';
-  const summaries = [...shared.renderStatusFilters().matchAll(/<summary>([^<]*)</g)].map(match => match[1]);
-  assert.deepEqual(summaries, ['Open and closed', 'Any', 'Any']);
-  assert.match(shared.renderStatusFilters(), /data-shared-status="0" value="Cancelled"/);
+  const filter = changes => shared.orderStatusFilter({ ...state.filters, ...changes });
+
+  assert.equal(filter({}), 'states:Open;;');
+  assert.equal(filter({ orderStatus: 'Draft' }), 'states:Draft;;');
+  assert.equal(filter({ orderStatus: 'NeedsReview' }), 'NeedsReview');
+  assert.equal(filter({ orderStatus: shared.salesOrderView }), 'states:Open,Closed;;');
+  // The column filters narrow every view, the orders that need review included.
+  assert.equal(filter({ orderStatus: 'Closed', paymentStatus: 'Paid,Authorized', fulfillmentStatus: 'Picking' }), 'states:Closed;Paid,Authorized;Picking');
+  assert.equal(filter({ orderStatus: 'NeedsReview', paymentStatus: 'Paid' }), 'NeedsReview;Paid;');
+  // A search looks in every status, whichever view is selected, and keeps the column filters.
+  for (const orderStatus of ['Open', 'NeedsReview', 'Draft', shared.salesOrderView]) {
+    assert.equal(filter({ orderStatus, query: 'soph', fulfillmentStatus: 'Picking' }), 'states:Draft,Open,Closed,Cancelled;;Picking');
+  }
+  assert.equal(filter({ query: '   ' }), 'states:Open;;', 'blank text is not a search');
+});
+
+test('a search selects no view and says what it searches, and going back to a view ends it', async () => {
+  const { state, element } = createFixture();
+  state.filters.store = 'main';
+  state.filters.orderStatus = 'Closed';
+  assert.equal(element.renderOrderScope(), '');
+
+  state.filters.query = 'soph';
+  assert.match(element.renderOrderViews(), /class="ekom-order-views is-searching"/);
+  assert.doesNotMatch(element.renderOrderViews(), /aria-pressed="true"/);
+  const scope = element.renderOrderScope();
+  assert.match(scope, /Searching Open, Closed, Cancelled and Drafts\./);
+  assert.match(scope, /data-action="select-order-view" data-view="Closed">Back to Closed</);
+
+  const searches = [];
+  element.api.searchOrders = async filters => { searches.push({ ...filters }); return { orders: [], count: 0, totalPages: 0, viewCounts: [] }; };
+  await element.handleAction({ currentTarget: { dataset: { action: 'select-order-view', view: 'Closed' } } });
+  assert.equal(state.filters.query, '');
+  assert.equal(state.filters.orderStatus, 'Closed');
+  assert.equal(searches.at(-1).query, '');
+});
+
+test('orders opened from Analytics list Open and Closed together until a view is picked', () => {
+  const { shared, state, element } = createFixture();
+  state.filters.orderStatus = shared.salesOrderView;
+  assert.doesNotMatch(element.renderOrderViews(), /aria-pressed="true"/);
+  assert.match(element.renderOrderScope(), /Showing Open and Closed orders\..*data-view="Open">Back to Open</);
+});
+
+test('the Payment and Fulfillment headers filter by status, with counts, and list only statuses that have orders', () => {
+  const { state, element } = createFixture();
+  state.filters.paymentStatus = 'Refunded';
+  element.result = {
+    orders: [{ uniqueId: 'a' }], count: 1, totalPages: 1,
+    paymentCounts: [{ status: 'Paid', count: 5 }, { status: 'Authorized', count: 1 }, { status: 'PartiallyPaid', count: 1 }, { status: 'Refunded', count: 0 }, { status: 'Voided', count: 0 }],
+    fulfillmentCounts: [{ status: 'Unfulfilled', count: 4 }, { status: 'Picking', count: 0 }],
+  };
+  const dom = new JSDOM(element.renderOrderTableHead() + '</div>');
+  const options = column => [...dom.window.document.querySelectorAll(`[data-column-status="${column}"]`)]
+    .map(input => [input.value, input.checked, input.closest('label').textContent]);
+
+  // In the order of the statuses; a selected status stays listed when no order has it, so it can be unticked.
+  assert.deepEqual(options('payment'), [['Authorized', false, 'Authorized1'], ['Paid', false, 'Paid5'], ['PartiallyPaid', false, 'Partially Paid1'], ['Refunded', true, 'Refunded0']]);
+  assert.deepEqual(options('fulfillment'), [['Unfulfilled', false, 'Unfulfilled4']]);
+  const [payment, fulfillment] = dom.window.document.querySelectorAll('[data-column-filter]');
+  assert.equal(payment.querySelector('summary').getAttribute('aria-label'), 'Filter by payment status, 1 selected');
+  assert.ok(payment.querySelector('[data-action="clear-column-filter"][data-column="payment"]'));
+  assert.equal(fulfillment.querySelector('[data-action="clear-column-filter"]'), null);
+  dom.window.close();
+
+  // A server that does not count the statuses lists them all, without counts.
+  element.result = { orders: [], count: 0, totalPages: 0 };
+  assert.equal(element.renderColumnFilter('fulfillment').match(/data-column-status/g).length, 6);
+  assert.doesNotMatch(element.renderColumnFilter('fulfillment'), /<small>/);
+});
+
+test('a column filter reloads the first page, stays open, and can be cleared from an empty list', async () => {
+  const { state, element } = createFixture();
+  state.filters.store = 'main';
+  element.page = 3;
+  const searches = [];
+  element.api.searchOrders = async filters => { searches.push(filters.paymentStatus + '|' + filters.fulfillmentStatus); return { orders: [], count: 0, totalPages: 0, viewCounts: [] }; };
+
+  element.openColumnFilter = 'payment';
+  await element.setColumnFilter('payment', ['Paid', 'Authorized']);
+  assert.equal(state.filters.paymentStatus, 'Paid,Authorized');
+  assert.equal(element.page, 1);
+  assert.match(element.renderColumnFilter('payment'), /data-column-filter="payment" open/);
+
+  // The filters are in the table head, so an empty list keeps it while one of them is set.
+  assert.match(element.renderOrderTable(), /data-column-filter="payment"[\s\S]*No orders match these filters/);
+  await element.handleAction({ currentTarget: { dataset: { action: 'clear-column-filter', column: 'payment' } } });
+  assert.equal(state.filters.paymentStatus, '');
+  assert.doesNotMatch(element.renderOrderTable(), /data-column-filter/);
+
+  state.filters.fulfillmentStatus = 'Picking';
+  state.filters.query = 'soph';
+  await element.handleAction({ currentTarget: { dataset: { action: 'clear-order-filters' } } });
+  assert.deepEqual(searches, ['Paid,Authorized|', '|', '|']);
+  assert.equal(state.filters.query, '');
+  assert.equal(state.filters.orderStatus, 'Open', 'clearing the filters keeps the view');
+});
+
+test('the filter overlay has no status filters and the Filter button counts only its own fields', () => {
+  const { state, element } = createFixture();
+  Object.assign(state.filters, { orderStatus: 'Closed', paymentStatus: 'Paid', fulfillmentStatus: 'Picking,Picked', couponCode: 'SPRING10' });
+  const html = element.renderFilterOverlay();
+  assert.doesNotMatch(html, /data-status-dimension|<h3>Status<\/h3>|Analytics and Customers/);
+  assert.equal(element.activeFilterCount(), 1);
+
+  element.querySelectorAll = () => [{ dataset: { filterField: 'couponCode' }, value: '' }];
+  element.applyFilterOverlay();
+  assert.equal(state.filters.orderStatus, 'Closed');
+  assert.equal(state.filters.paymentStatus, 'Paid');
+  assert.equal(state.filters.fulfillmentStatus, 'Picking,Picked');
+});
+
+test('the Needs review view moves on to Open when its last order is resolved, not when a filter finds nothing', () => {
+  const { state, element } = createFixture();
+  state.filters.orderStatus = 'NeedsReview';
+  assert.equal(element.leaveEmptyNeedsReview({ ...state.filters }, 2), false);
+  assert.equal(element.leaveEmptyNeedsReview({ ...state.filters, paymentStatus: 'Paid' }, 0), false);
+  assert.equal(element.leaveEmptyNeedsReview({ ...state.filters, query: 'soph' }, 0), false);
+  assert.equal(state.filters.orderStatus, 'NeedsReview');
+  assert.equal(element.leaveEmptyNeedsReview({ ...state.filters }, 0), true);
+  assert.equal(state.filters.orderStatus, 'Open');
+});
+
+test('Analytics always reports on Open and Closed orders, whatever view Orders shows', async () => {
+  const { shared, state } = createFixture();
+  Object.assign(state.filters, { store: 'main', orderStatus: 'Cancelled', paymentStatus: 'Paid' });
+  const api = new shared.EkomManagerApi();
+  const sent = [];
+  api.getJson = async (url, parameters) => { sent.push(parameters); return {}; };
+  await api.charts(state.filters);
+  await api.customerInsights(state.filters);
+  await api.mostSoldProducts(state.filters, 1);
+  assert.deepEqual(sent.map(parameters => parameters.orderStatus), ['AllOrders', 'AllOrders', 'AllOrders']);
+  assert.ok(sent.every(parameters => !('paymentStatus' in parameters)));
 });

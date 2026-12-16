@@ -25,16 +25,19 @@ function fixture() {
 }
 const emptyResult = { customers: [], totals: { customers: 0 }, spend: [], missingIdentifiers: 0, totalPages: 0 };
 
-test('Customers uses the exact shared store, date range and status without clearing order filters', async () => {
+test('Customers uses the shared store and date range, always reports on Open and Closed orders, and keeps the order filters', async () => {
   const { view, state } = fixture();
-  Object.assign(state.filters, { store: 'Iceland', dateFrom: '2026-03-01', dateTo: '2026-03-31', orderStatus: 'Dispatched', query: 'order query', couponCode: 'SAVE' });
+  Object.assign(state.filters, { store: 'Iceland', dateFrom: '2026-03-01', dateTo: '2026-03-31', orderStatus: 'Cancelled', paymentStatus: 'Paid', query: 'order query', couponCode: 'SAVE' });
   const calls = [];
   view.get = async (path, params) => { calls.push(params); return emptyResult; };
   await view.load();
   assert.equal(calls[0].get('store'), 'Iceland');
   assert.equal(calls[0].get('start'), '2026-03-01');
   assert.equal(calls[0].get('end'), '2026-03-31');
-  assert.equal(calls[0].get('orderStatus'), 'Dispatched');
+  // The order view selected in Orders does not narrow the customers; the server reads this value as Open and Closed.
+  assert.equal(calls[0].get('orderStatus'), 'AllOrders');
+  assert.equal(state.filters.orderStatus, 'Cancelled');
+  assert.equal(state.filters.paymentStatus, 'Paid');
   assert.equal(state.filters.query, 'order query');
   assert.equal(state.filters.couponCode, 'SAVE');
 });
@@ -202,12 +205,16 @@ test('customer list shows loading until a slow request completes, and distinguis
 });
 
 
-test('canonical custom status scope remains selected in the shared filter', () => {
-  const shared = module('../src/manager/manager-shared.ts');
-  const value = 'states:Open;Paid;Picked,Packed';
-  const document = new JSDOM(`<select>${shared.renderOrderViewOptions(value)}</select>`).window.document;
-  assert.equal(document.querySelector('select').value, value);
-  assert.equal(document.querySelector('option:checked').textContent, 'Custom status filters');
+test('Customers has no status filter in either backoffice', () => {
+  for (const classic of [false, true]) {
+    const { view } = fixture();
+    delete view.render;
+    view.bind = () => {};
+    view.classic = classic;
+    view.render();
+    assert.match(view.innerHTML, /customer-toolbar/);
+    assert.doesNotMatch(view.innerHTML, /Order view|data-shared-status|data-filter="orderStatus"/);
+  }
 });
 
 test('modern customer history shows independent statuses including evidence gaps', () => {

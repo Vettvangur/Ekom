@@ -667,7 +667,7 @@
           if (disposed) return;
           var view = document.createElement("ekom-analytics-section-view");
           view.setAttribute("classic", "");
-          ["store", "dateFrom", "dateTo", "orderStatus"].forEach(function (key) {
+          ["store", "dateFrom", "dateTo"].forEach(function (key) {
             var value = scope.filters[key];
             if (value instanceof Date) value = value.getFullYear() + "-" + String(value.getMonth() + 1).padStart(2, "0") + "-" + String(value.getDate()).padStart(2, "0");
             if (value) view.setAttribute(key.toLowerCase(), value);
@@ -679,7 +679,7 @@
           }
           view.addEventListener("analytics-filters-changed", function (event) {
             scope.$evalAsync(function () {
-              ["store", "dateFrom", "dateTo", "orderStatus"].forEach(function (key) {
+              ["store", "dateFrom", "dateTo"].forEach(function (key) {
                 var value = event.detail[key];
                 scope.filters[key] = key === "dateFrom" || key === "dateTo" ? new Date(value + "T00:00:00") : value;
               });
@@ -704,7 +704,7 @@
           if (disposed) return;
           var view = document.createElement("ekom-customers-section-view");
           view.setAttribute("classic", "");
-          ["store", "dateFrom", "dateTo", "orderStatus"].forEach(function (key) {
+          ["store", "dateFrom", "dateTo"].forEach(function (key) {
             var value = scope.filters[key];
             if (value instanceof Date) {
               value = value.getFullYear() + "-" + String(value.getMonth() + 1).padStart(2, "0") + "-" + String(value.getDate()).padStart(2, "0");

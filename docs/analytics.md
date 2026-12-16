@@ -18,11 +18,11 @@ On this page:
 
 ## Choose what to analyse
 
-Analytics uses the same store, currency, date range and status filters as Orders and Customers. When you change them in one view, the others follow. The other Orders filters (search, providers, SKU, coupon, gift card and tracking) do not affect Analytics.
+Analytics uses the same store, currency and date range as Orders and Customers. When you change them in one view, the others follow. The other Orders filters (the view, search, payment and fulfillment status, providers, SKU, coupon, gift card and tracking) do not affect Analytics.
 
 - **Store and currency**: only orders of that store in that currency are counted.
 - **Date range**: includes the first and the last day, and is matched against the date each order was created.
-- **Order**, **Payment** and **Fulfillment**: the status filters at the top. With no status chosen, the figures include Open, Closed and **Cancelled** orders. Drafts are left out unless you select them. To leave Cancelled orders out, select Open and Closed in the **Order** filter.
+- **Order status**: the figures always count Open and Closed orders, whatever their payment and fulfillment status. Drafts and Cancelled orders are left out. There is no status filter.
 
 **Compare to same dates last year** compares the selected range with the same calendar dates one year earlier. For example, 1 January to 4 December 2026 is compared with 1 January to 4 December 2025, and 26 October is paired with 26 October. February 29 falls back to February 28 when the previous year has no leap day. Weekly and monthly buckets sum their matching date ranges from last year. Changes are shown as a percentage, and for the returning customer rate in percentage points.
 
@@ -42,7 +42,7 @@ The order amount is what was charged on each order after gift cards. It is not r
 
 Below the cards is a chart of one figure over time. Choose **Order amount**, **Orders** or **Average order value** above it, and **Group by** **Daily**, **Weekly** or **Monthly**. Weeks start on Monday. With a comparison, the previous period is drawn as a dashed line.
 
-- Click a point in the chart, or **Open orders** in the data table, to open those orders in Orders, with that date range and the same store, currency and status filters. The other Orders filters are cleared.
+- Click a point in the chart, or **Open orders** in the data table, to open those orders in Orders, with that date range and the same store and currency. Orders then lists the Open and Closed orders together, as the figure counts them, until you pick a view. The other Orders filters are cleared.
 - **Show data table** shows the same figures as a table, with the previous period when you compare.
 - **Download CSV** saves `analytics.csv` with one row per day, week or month: `From`, `To`, `Orders`, `Order amount`, `Average order`, `Currency`, and the same figures for the previous period.
 
@@ -82,7 +82,7 @@ Orders without an email (or username) cannot be linked to a customer. They are l
 
 ## Most sold products
 
-Click **Load product breakdown** to list the most sold products for the selected store, currency, dates and status filters. It can take a minute for long date ranges. Click **Hide products** to close it.
+Click **Load product breakdown** to list the most sold products for the selected store, currency and dates. It can take a minute for long date ranges. Click **Hide products** to close it.
 
 The list shows each product's name, SKU, quantity sold and total, 20 products per page, with the highest quantity first. Variants are counted under their product. The total is the sum of the line totals, including VAT and discounts, without shipping and payment fees.
 

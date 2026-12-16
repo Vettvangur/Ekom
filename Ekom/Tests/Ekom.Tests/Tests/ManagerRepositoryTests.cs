@@ -164,6 +164,72 @@ public class ManagerRepositoryTests
     }
 
     [Fact]
+    public async Task StatusCountsAreTheOrdersEachPaymentAndFulfillmentFilterWouldList()
+    {
+        using var f = new OrderDatabase();
+        var reviewed = new List<Guid>();
+        foreach (var order in new[] {
+            ("Pending", (string?)"Open", (string?)"Paid", (string?)"Unfulfilled", false), ("Pending", "Open", "Paid", "Picking", true),
+            ("Pending", "Open", "Authorized", "Unfulfilled", false), ("Closed", "Closed", "Paid", "Fulfilled", false),
+            ("Incomplete", "Draft", "NotStarted", "Unfulfilled", true),
+            // Predates the states: its legacy status makes it an open, paid and unfulfilled order.
+            ("ReadyForDispatch", null, null, null, false) })
+        {
+            var id = f.Add(null, Guid.Empty, 10m);
+            f.SetState(id, order.Item1, order.Item2, order.Item3, order.Item4);
+            if (order.Item5) { f.AddReview(id); reviewed.Add(id); }
+        }
+        Task<OrderListData> Search(string status, bool counts = true) => f.Repository.SearchOrdersAsync(new OrderSearchQuery
+        {
+            Start = f.Date, End = f.Date, Store = "main", Currency = "USD", OrderStatus = status, StatusCounts = counts, PageSize = 20,
+        });
+        static Dictionary<string, int> Listed(IReadOnlyList<OrderStatusCount>? counts) => counts!.Where(x => x.Count > 0).ToDictionary(x => x.Status, x => x.Count);
+
+        var open = await Search("states:Open;;");
+        Assert.Equal(4, open.Count);
+        Assert.Equal(new Dictionary<string, int> { ["Authorized"] = 1, ["Paid"] = 3 }, Listed(open.PaymentCounts));
+        Assert.Equal(new Dictionary<string, int> { ["Unfulfilled"] = 3, ["Picking"] = 1 }, Listed(open.FulfillmentCounts));
+        // Every status is counted, also the ones no order has.
+        Assert.Equal(Enum.GetNames<Ekom.Models.Orders.PaymentStatus>(), open.PaymentCounts!.Select(x => x.Status));
+        Assert.Equal(Enum.GetNames<Ekom.Models.Orders.FulfillmentStatus>(), open.FulfillmentCounts!.Select(x => x.Status));
+
+        // A column's own selection does not narrow its counts; the other column's does.
+        var paid = await Search("states:Open;Paid;");
+        Assert.Equal(3, paid.Count);
+        Assert.Equal(Listed(open.PaymentCounts), Listed(paid.PaymentCounts));
+        Assert.Equal(new Dictionary<string, int> { ["Unfulfilled"] = 2, ["Picking"] = 1 }, Listed(paid.FulfillmentCounts));
+
+        // Each count is what selecting that status alone in its column lists, in every view and in a search of all statuses.
+        foreach (string order in new[] { "states:Open", "states:Open,Closed", "states:Draft,Open,Closed,Cancelled", "NeedsReview" })
+        {
+            foreach (var (payment, fulfillment) in new[] { ("", ""), ("Paid", ""), ("", "Unfulfilled,Picking"), ("Paid,Authorized", "Picking") })
+            {
+                var result = await Search($"{order};{payment};{fulfillment}");
+                foreach (var count in result.PaymentCounts!) Assert.Equal((await Search($"{order};{count.Status};{fulfillment}", false)).Count, count.Count);
+                foreach (var count in result.FulfillmentCounts!) Assert.Equal((await Search($"{order};{payment};{count.Status}", false)).Count, count.Count);
+            }
+        }
+
+        // The orders that need review, whatever their status, narrowed like any other view.
+        var review = await Search("NeedsReview");
+        Assert.Equal(reviewed.Order(), review.Orders.Select(x => x.UniqueId).Order());
+        Assert.Equal(new Dictionary<string, int> { ["Paid"] = 1, ["NotStarted"] = 1 }, Listed(review.PaymentCounts));
+        Assert.Equal(reviewed[0], Assert.Single((await Search("NeedsReview;Paid;")).Orders).UniqueId);
+        Assert.Equal(0, (await Search("NeedsReview;Paid;Fulfilled")).Count);
+        Assert.Equal(0, (await Search("NeedsReview;Paid' OR 1 = 1 --;")).Count);
+        Assert.Equal(reviewed[0], Assert.Single(await f.Repository.GetOrdersForExportAsync(f.Date, f.Date, "", "main", "NeedsReview;Paid;",
+            "", "", "", "", "", "", "", "", false, currency: "USD")).UniqueId);
+        var views = await f.Repository.GetOrderViewCountsAsync(f.Date, f.Date, "", "main", new[] { "NeedsReview", "NeedsReview;Paid;" },
+            "", "", "", "", "", "", "", "", currency: "USD");
+        Assert.Equal(new[] { 2, 1 }, views.Select(x => x.Count));
+
+        // Counted only when asked for, and only for a filter on the three statuses.
+        Assert.Null((await Search("states:Open;;", false)).PaymentCounts);
+        Assert.Null((await Search("ReadyForDispatch")).PaymentCounts);
+        Assert.Null((await Search("ReadyForDispatch")).FulfillmentCounts);
+    }
+
+    [Fact]
     public async Task CurrencySelectionScopesOrdersExportAndCharts()
     {
         using var f = new OrderDatabase();
@@ -765,10 +831,10 @@ public class ManagerRepositoryTests
             db.OrderData.Where(x => x.UniqueId == orderId).Set(x => x.UpdateDate, updateDate).Update();
         }
 
-        public void SetState(Guid id, string legacy, string? state, string? payment = "Pending")
+        public void SetState(Guid id, string legacy, string? state, string? payment = "Pending", string? fulfillment = "Unfulfilled")
         {
             using var db = _factory.GetDatabase();
-            db.Execute("UPDATE EkomOrders SET OrderStatusCol = @legacy, OrderStateCol = @state, PaymentStateCol = @payment, FulfillmentStateCol = 'Unfulfilled' WHERE UniqueId = @id", new { id, legacy, state, payment });
+            db.Execute("UPDATE EkomOrders SET OrderStatusCol = @legacy, OrderStateCol = @state, PaymentStateCol = @payment, FulfillmentStateCol = @fulfillment WHERE UniqueId = @id", new { id, legacy, state, payment, fulfillment });
         }
 
         public void AddChartOrders(string status, bool dropOrderInfo = true)
