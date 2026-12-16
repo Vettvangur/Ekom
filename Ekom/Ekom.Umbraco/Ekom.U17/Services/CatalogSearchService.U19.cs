@@ -10,6 +10,7 @@ using Umbraco.Cms.Core.Search;
 using Umbraco.Cms.Core.Search.Querying;
 using Umbraco.Cms.Core.Search.Querying.Filtering;
 using Umbraco.Cms.Core.Services;
+using Umbraco.Cms.Core.Services.Navigation;
 using Umbraco.Extensions;
 using UmbracoSearchConstants = Umbraco.Cms.Core.Constants.Search;
 
@@ -32,6 +33,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService
     private readonly IVariationContextAccessor _variationContextAccessor;
     private readonly IContentTypeService _contentTypeService;
     private readonly IIdKeyMap _idKeyMap;
+    private readonly IDocumentNavigationQueryService _navigation;
     private readonly Configuration _config;
 
     public CatalogSearchService(
@@ -41,6 +43,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService
         IVariationContextAccessor variationContextAccessor,
         IContentTypeService contentTypeService,
         IIdKeyMap idKeyMap,
+        IDocumentNavigationQueryService navigation,
         Configuration config)
     {
         _logger = logger;
@@ -49,6 +52,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService
         _variationContextAccessor = variationContextAccessor;
         _contentTypeService = contentTypeService;
         _idKeyMap = idKeyMap;
+        _navigation = navigation;
         _config = config;
     }
 
@@ -71,8 +75,8 @@ internal sealed class CatalogSearchService : ICatalogSearchService
                 Path = item.Path,
                 DocType = item.ContentType.Alias,
                 ParentName = item.Parent()?.Name ?? string.Empty,
-                ParentId = item.IsDocumentType("ekmVariant")
-                    ? item.Parent()?.Parent()?.Id ?? item.Id
+                ParentId = item.ContentType.Alias is "ekmVariant" or "ekmProductVariant"
+                    ? VariantProduct(item.Key)?.Id ?? item.Id
                     : item.Id,
                 SKU = item.HasProperty("sku") ? item.Value<string>("sku") ?? string.Empty : string.Empty,
                 Url = item.Url(),
@@ -121,14 +125,34 @@ internal sealed class CatalogSearchService : ICatalogSearchService
         CancellationToken ct = default)
     {
         var (content, total) = await SearchAsync(req, ct).ConfigureAwait(false);
+        if (content.Count == 0 || ResolveIndexAlias(req.ExamineIndex) != UmbracoSearchConstants.IndexAliases.PublishedContent)
+            return (content.Select(item => item.Id), total);
+
         var ids = new List<int>(content.Count);
 
         foreach (var item in content)
         {
-            ids.Add(item.Id);
+            if (item.ContentType?.Alias is "ekmProductVariant" or "ekmVariant")
+            {
+                if (VariantProduct(item.Key) is { } product) ids.Add(product.Id);
+            }
+            else
+            {
+                ids.Add(item.Id);
+            }
         }
 
-        return (ids, total);
+        return (ids.Distinct(), total);
+    }
+
+    private IPublishedContent? VariantProduct(Guid variant)
+    {
+        if (!_navigation.TryGetParentKey(variant, out var group) || group == null ||
+            !_navigation.TryGetParentKey(group.Value, out var key) || key == null)
+            return null;
+
+        var product = _publishedContentCache.GetById(key.Value);
+        return product?.ContentType.Alias == "ekmProduct" ? product : null;
     }
 
     private async Task<(IReadOnlyList<IPublishedContent> Content, long Total)> SearchAsync(
@@ -159,7 +183,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService
                 return (Array.Empty<IPublishedContent>(), 0);
             }
 
-            if (!TryBuildFilters(req, out var filters))
+            if (!TryBuildFilters(req, indexAlias, out var filters))
             {
                 return (Array.Empty<IPublishedContent>(), 0);
             }
@@ -168,7 +192,12 @@ internal sealed class CatalogSearchService : ICatalogSearchService
             var skip = req.Page is > 0 ? req.Page.Value : 0;
             var culture = _variationContextAccessor.VariationContext?.Culture;
 
-            var result = await searcher.SearchAsync(
+            var useCatalogRanking = indexAlias == UmbracoSearchConstants.IndexAliases.PublishedContent
+                && req.NodeTypeAlias is { Length: > 0 } && req.NodeTypeAlias.All(CatalogContentIndexer.IsCatalogItem);
+            var result = useCatalogRanking
+                ? await CatalogSearch.SearchAsync(searcher, indexAlias, req.SearchQuery, filters, culture,
+                    AccessContext.BypassProtection(), skip, take, ct).ConfigureAwait(false)
+                : await searcher.SearchAsync(
                     indexAlias,
                     query: query,
                     filters: filters,
@@ -225,7 +254,7 @@ internal sealed class CatalogSearchService : ICatalogSearchService
         return SearchHelper.RemoveDiacritics(searchQuery).Trim();
     }
 
-    private bool TryBuildFilters(SearchRequest req, out List<Filter> filters)
+    private bool TryBuildFilters(SearchRequest req, string indexAlias, out List<Filter> filters)
     {
         filters = [];
 
@@ -235,6 +264,9 @@ internal sealed class CatalogSearchService : ICatalogSearchService
             foreach (var alias in req.NodeTypeAlias)
             {
                 var contentType = string.IsNullOrWhiteSpace(alias) ? null : _contentTypeService.Get(alias);
+                // Older callers use ekmVariant. Current Ekom installs ekmProductVariant.
+                if (alias == "ekmVariant" && indexAlias == UmbracoSearchConstants.IndexAliases.PublishedContent)
+                    contentType ??= _contentTypeService.Get("ekmProductVariant");
                 if (contentType != null)
                 {
                     contentTypeKeys.Add(contentType.Key.ToString("D"));

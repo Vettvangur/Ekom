@@ -1,0 +1,212 @@
+using Ekom.DataEditors;
+using Ekom.Models;
+using Ekom.Umb.Services;
+using Examine;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Umbraco.Cms.Core;
+using Umbraco.Cms.Core.Cache;
+using Umbraco.Cms.Core.DependencyInjection;
+using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Models.Entities;
+using Umbraco.Cms.Core.Models.PublishedContent;
+using Umbraco.Cms.Core.PublishedCache;
+using Umbraco.Cms.Core.Search;
+using Umbraco.Cms.Core.Search.Indexing;
+using Umbraco.Cms.Core.Search.Querying.Filtering;
+using Umbraco.Cms.Core.Security;
+using Umbraco.Cms.Core.Services;
+using Umbraco.Cms.Core.Services.Navigation;
+using Umbraco.Cms.Infrastructure.Search.PropertyValueHandlers;
+using Umbraco.Cms.Search.Provider.Examine.DependencyInjection;
+using Xunit;
+using static Umbraco.Cms.Core.Constants.Search;
+using ISearcher = Umbraco.Cms.Core.Search.ISearcher;
+using IIndexer = Umbraco.Cms.Core.Search.IIndexer;
+
+namespace Ekom.U19.Tests;
+
+public sealed class CatalogIndexTests
+{
+    private readonly Guid _catalog = Guid.NewGuid();
+    private readonly Guid _productType = Guid.NewGuid();
+    private readonly Guid _category = Guid.NewGuid();
+
+    [Fact]
+    public async Task NestedPickerRanksPublishedExactBeforeDraftAndPrefixAcrossPages()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            await using var provider = CreateProvider(root);
+            var index = provider.GetRequiredService<IIndexer>();
+            var searcher = provider.GetRequiredService<ISearcher>();
+            var draft = await AddAsync(index, "10166474", false, _catalog);
+            var prefix = await AddAsync(index, "101664740", true, _catalog);
+            var live = await AddAsync(index, "10166474", true, _catalog);
+            await AddAsync(index, "10166474", true, Guid.NewGuid());
+            await AddAsync(index, "10166474", true, _catalog, trashed: true);
+
+            // Examine publishes writes asynchronously. Wait for all five documents to be visible.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while ((await searcher.SearchAsync(IndexAliases.DraftContent, query: "101664")).Total != 5)
+                await Task.Delay(50, timeout.Token);
+
+            await using var backoffice = CreateBackoffice(searcher, out var picker);
+            var service = backoffice.GetRequiredService<IIndexedEntitySearchService>();
+
+            Guid[] expected = [live, draft, prefix];
+            for (var offset = 0; offset < expected.Length; offset++)
+            {
+                var page = await service.SearchKeysAsync(UmbracoObjectTypes.Document, "10166474", _catalog,
+                    [_productType], false, "is-IS", offset, 1);
+                Assert.Equal(3, page.Total);
+                Assert.Equal(expected[offset], Assert.Single(page.Items));
+            }
+
+            foreach (var term in new[] { "vítamín", "vitamin", "sjalfsprof", "001234", "0012345678" })
+            {
+                var result = await service.SearchKeysAsync(UmbracoObjectTypes.Document, term, _catalog, [_productType], false);
+                Assert.Equal(3, result.Total);
+            }
+
+            // A second path filter (user start node) must still intersect the catalog restriction.
+            var restricted = await picker.GetSearcher(IndexAliases.DraftContent)!.SearchAsync(IndexAliases.DraftContent,
+                "10166474", [new KeywordFilter(FieldNames.ParentId, [_catalog.ToString()], false),
+                    new KeywordFilter(FieldNames.ContentTypeId, [_productType.ToString()], false),
+                    new KeywordFilter(FieldNames.PathIds, [draft.ToString()], false)]);
+            Assert.Equal(draft, Assert.Single(restricted.Documents).Id);
+
+            // Ordinary document pickers still look only at direct children.
+            var ordinary = await service.SearchKeysAsync(UmbracoObjectTypes.Document, "10166474", _catalog, null, false);
+            Assert.Empty(ordinary.Items);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private ServiceProvider CreateBackoffice(ISearcher searcher, out CatalogPickerSearchResolver picker)
+    {
+        var types = new Mock<IContentTypeService>();
+        types.Setup(x => x.Get(_productType)).Returns(Mock.Of<IContentType>(t => t.Alias == "ekmProduct"));
+        var entities = new Mock<IEntityService>();
+        entities.Setup(x => x.Get(_catalog, UmbracoObjectTypes.Document))
+            .Returns(Mock.Of<IDocumentEntitySlim>(x => x.ContentTypeAlias == "ekmCatalog"));
+        var resolver = Mock.Of<ISearcherResolver>(x => x.GetSearcher(IndexAliases.DraftContent) == searcher);
+        picker = new CatalogPickerSearchResolver(resolver, entities.Object, types.Object);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(resolver);
+        services.AddSingleton(entities.Object);
+        services.AddSingleton(types.Object);
+        services.AddSingleton(AppCaches.Disabled);
+        services.AddSingleton(Mock.Of<IBackOfficeSecurityAccessor>());
+        services.AddSingleton(Mock.Of<IIdKeyMap>());
+        services.AddTransient<IIndexedEntitySearchService, IndexedEntitySearchService>();
+        new CatalogSearchRegistration().RegisterWith(services);
+        var provider = services.BuildServiceProvider();
+        Assert.Same(resolver, provider.GetRequiredService<ISearcherResolver>());
+        return provider;
+    }
+
+    [Fact]
+    public async Task StorefrontRanksPublishedSkuAndSearchesLocalizedTextWithoutAlgolia()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            await using var provider = CreateProvider(root);
+            var index = provider.GetRequiredService<IIndexer>();
+            var searcher = provider.GetRequiredService<ISearcher>();
+            var prefix = await AddAsync(index, "ABC-0077", true, _catalog, published: true);
+            var live = await AddAsync(index, "ABC-007", true, _catalog, published: true);
+            await AddAsync(index, "ABC-007", true, Guid.NewGuid(), published: true);
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while ((await searcher.SearchAsync(IndexAliases.PublishedContent, query: "sjalfsprof")).Total != 3)
+                await Task.Delay(50, timeout.Token);
+
+            var service = CreateStorefront(searcher, live, prefix, out var types);
+
+            var request = new SearchRequest
+            {
+                SearchQuery = "abc-007", NodeTypeAlias = ["ekmProduct", "ekmVariant"],
+                SearchNodeById = _catalog.ToString(), PageSize = 1,
+            };
+            var first = await service.ProductQueryAsync(request);
+            Assert.Equal(2, first.Total);
+            Assert.Equal(10, Assert.Single(first.Ids));
+            request.Page = 1;
+            Assert.Equal(20, Assert.Single((await service.ProductQueryAsync(request)).Ids));
+            request.Page = 0;
+            request.SearchQuery = "vitamin";
+            Assert.Equal(2, (await service.ProductQueryAsync(request)).Total);
+            request.SearchQuery = "draft-only";
+            Assert.Empty((await service.ProductQueryAsync(request)).Ids);
+            types.Verify(x => x.Get("ekmProductVariant"), Times.AtLeastOnce);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private CatalogSearchService CreateStorefront(ISearcher searcher, Guid live, Guid prefix, out Mock<IContentTypeService> types)
+    {
+        types = new Mock<IContentTypeService>();
+        types.Setup(x => x.Get("ekmProduct")).Returns(Mock.Of<IContentType>(t => t.Key == _productType));
+        var cache = new Mock<IPublishedContentCache>();
+        cache.Setup(x => x.GetById(live)).Returns(Mock.Of<IPublishedContent>(x => x.Id == 10));
+        cache.Setup(x => x.GetById(prefix)).Returns(Mock.Of<IPublishedContent>(x => x.Id == 20));
+        var resolver = Mock.Of<ISearcherResolver>(x => x.GetSearcher(IndexAliases.PublishedContent) == searcher);
+        return new CatalogSearchService(NullLogger<CatalogSearchService>.Instance, resolver, cache.Object,
+            Mock.Of<IVariationContextAccessor>(), types.Object, Mock.Of<IIdKeyMap>(),
+            Mock.Of<IDocumentNavigationQueryService>(), new Configuration(new ConfigurationBuilder().Build()));
+    }
+
+    private static ServiceProvider CreateProvider(DirectoryInfo root)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        var builder = new Mock<IUmbracoBuilder>();
+        builder.SetupGet(x => x.Config).Returns(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Umbraco:CMS:Search:Examine:ZeroDowntimeIndexing"] = "false" }).Build());
+        builder.SetupGet(x => x.Services).Returns(services);
+        builder.Object.AddExamineSearchProvider();
+        services.AddSingleton(Mock.Of<IApplicationRoot>(x => x.ApplicationRoot == root));
+        return services.BuildServiceProvider();
+    }
+
+    private async Task<Guid> AddAsync(IIndexer index, string sku, bool live, Guid catalog, bool trashed = false, bool published = false)
+    {
+        var key = Guid.NewGuid();
+        var product = new Mock<IContent>();
+        product.SetupGet(x => x.ContentType).Returns(Mock.Of<ISimpleContentType>(x => x.Alias == "ekmProduct"));
+        product.SetupGet(x => x.Name).Returns(published ? "draft-only" : "Sjálfspróf");
+        product.SetupGet(x => x.PublishName).Returns("Sjálfspróf");
+        product.SetupGet(x => x.Published).Returns(live);
+        product.Setup(x => x.HasProperty(It.IsAny<string>())).Returns(true);
+        product.Setup(x => x.GetValue("sku", null, null, published)).Returns(sku);
+        product.Setup(x => x.GetValue("barcodes", null, null, published)).Returns("00987, 0012345678");
+        var title = new Mock<IProperty>();
+        title.SetupGet(x => x.Alias).Returns("title");
+        title.Setup(x => x.GetValue(null, null, published)).Returns("""{"values":{"is-IS":"D vítamín","en-US":"Vitamin D"}}""");
+        var handler = new EkomPropertySearchValueHandler(new HtmlIndexValueParser(NullLogger<HtmlIndexValueParser>.Instance));
+        var fields = (await new CatalogContentIndexer().GetIndexFieldsAsync(product.Object, [null], published, default)).ToList();
+        fields.AddRange(handler.GetIndexFields(title.Object, null, null, published, product.Object));
+        fields.Add(Field(FieldNames.Id, key));
+        fields.Add(Field(FieldNames.ContentTypeId, _productType));
+        fields.Add(Field(FieldNames.ParentId, _category));
+        fields.Add(Field(FieldNames.PathIds, trashed ? [Constants.System.RecycleBinContentKey, catalog, key] : [catalog, _category, key]));
+        await index.AddOrUpdateAsync(published ? IndexAliases.PublishedContent : IndexAliases.DraftContent, key, UmbracoObjectTypes.Document,
+            [new Variation(null, null)], fields, null, default);
+        return key;
+    }
+
+    private static IndexField Field(string name, params Guid[] values) =>
+        new(name, new IndexValue { Keywords = values.Select(x => x.ToString()).ToArray() }, null, null);
+}

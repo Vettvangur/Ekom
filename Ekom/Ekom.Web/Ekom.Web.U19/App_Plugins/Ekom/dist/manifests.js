@@ -472,7 +472,25 @@ const e = [
       supportsReadOnly: !0
     }
   }
+], o = [
+  ...e,
+  {
+    type: "condition",
+    alias: "Ekom.Condition.CatalogResults",
+    name: "Ekom catalog picker results",
+    api: () => import("./catalog-results.condition.js")
+  },
+  {
+    type: "pickerSearchResultItem",
+    kind: "default",
+    alias: "Ekom.PickerSearchResultItem.Catalog",
+    name: "Ekom catalog picker result",
+    forEntityTypes: ["document"],
+    overwrites: "Umb.PickerSearchResultItem.Document",
+    conditions: [{ alias: "Ekom.Condition.CatalogResults" }],
+    element: () => import("./catalog-result.element.js")
+  }
 ];
 export {
-  e as manifests
+  o as manifests
 };

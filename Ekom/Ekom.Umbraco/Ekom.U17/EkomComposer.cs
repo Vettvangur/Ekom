@@ -49,5 +49,9 @@ public sealed class EkomComposer : IComposer
             .AddNotificationHandler<UmbracoApplicationStartedNotification, EkomCacheInitializationHandler>();
 
         builder.Services.AddEkom(builder.Config);
+#if UMBRACO_19
+        // Defer until all composers (including Umbraco Search) have registered their services.
+        builder.WithCollectionBuilder<Services.CatalogSearchRegistration>();
+#endif
     }
 }

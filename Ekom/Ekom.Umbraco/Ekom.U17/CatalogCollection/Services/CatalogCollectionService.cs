@@ -382,7 +382,7 @@ GROUP BY n.parentId, ct.alias",
             Linked = entry.Linked,
             Stock = entry.Stock,
             VariantCount = entry.VariantCount,
-            Image = GetFirstImage(GetStringValue(content, "images")),
+            Image = GetProductImage(content),
             Published = content.Published,
             PendingChanges = pendingChanges,
             Status = content.Published ? pendingChanges ? "Pending changes" : "Published" : "Unpublished",
@@ -427,6 +427,8 @@ GROUP BY n.parentId, ct.alias",
             _logger.LogDebug(ex, "Could not resolve discounted price for product {ProductKey}", product.Key);
         }
     }
+
+    internal static string GetProductImage(IContent content) => GetFirstImage(GetStringValue(content, "images"));
 
     private static string GetFirstImage(string value)
     {

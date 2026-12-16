@@ -1,4 +1,5 @@
 #if UMBRACO_19
+using Ekom.Umb.Services;
 using System.Net;
 using System.Text.Json;
 using Umbraco.Cms.Core.Models;
@@ -20,7 +21,10 @@ public sealed class EkomPropertySearchValueHandler(IHtmlIndexValueParser htmlPar
 
         // Ekom's embedded languages/stores are not Umbraco content variants. Keep
         // their text on the owning variant so invariant products remain searchable.
-        return [new IndexField(property.Alias, new IndexValue { Texts = texts.ToArray() }, culture, segment)];
+        var value = new IndexValue { Texts = texts.ToArray() };
+        if (property.Alias == "title" && CatalogContentIndexer.IsCatalogItem(contentContext.ContentType?.Alias))
+            value = value with { TextsR2 = texts.Select(CatalogContentIndexer.Normalize).ToArray() };
+        return [new IndexField(property.Alias, value, culture, segment)];
     }
 
     internal IReadOnlyList<string> ReadTexts(string? raw)

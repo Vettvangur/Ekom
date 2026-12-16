@@ -12,6 +12,7 @@ using Umbraco.Cms.Core.Search.Querying.Faceting;
 using Umbraco.Cms.Core.Search.Querying.Filtering;
 using Umbraco.Cms.Core.Search.Querying.Sorting;
 using Umbraco.Cms.Core.Services;
+using Umbraco.Cms.Core.Services.Navigation;
 using Xunit;
 using SearchConstants = Umbraco.Cms.Core.Constants.Search;
 
@@ -82,11 +83,15 @@ public sealed class CatalogSearchTests
             SearchQuery = "shoe", NodeTypeAlias = ["ekmProduct"], SearchNodeById = ancestorKey.ToString(),
         });
 
-        var filters = Assert.IsType<List<Filter>>(Assert.Single(fixture.Searcher.Invocations).Arguments[2]);
-        Assert.Contains(filters, x => x is KeywordFilter keyword &&
-            keyword.FieldName == SearchConstants.FieldNames.ContentTypeId && keyword.Values.Contains(typeKey.ToString("D")));
-        Assert.Contains(filters, x => x is KeywordFilter keyword &&
-            keyword.FieldName == SearchConstants.FieldNames.PathIds && keyword.Values.Contains(ancestorKey.ToString("D")));
+        Assert.Equal(2, fixture.Searcher.Invocations.Count);
+        foreach (var call in fixture.Searcher.Invocations)
+        {
+            var filters = Assert.IsAssignableFrom<IEnumerable<Filter>>(call.Arguments[2]);
+            Assert.Contains(filters, x => x is KeywordFilter keyword &&
+                keyword.FieldName == SearchConstants.FieldNames.ContentTypeId && keyword.Values.Contains(typeKey.ToString("D")));
+            Assert.Contains(filters, x => x is KeywordFilter keyword &&
+                keyword.FieldName == SearchConstants.FieldNames.PathIds && keyword.Values.Contains(ancestorKey.ToString("D")));
+        }
     }
 
     [Theory]
@@ -139,11 +144,36 @@ public sealed class CatalogSearchTests
         fixture.PublishedCache.Verify(x => x.GetById(mediaKey), Times.Never);
     }
 
+    [Fact]
+    public async Task MatchingVariantAndProductReturnOnePublishedProduct()
+    {
+        var fixture = new Fixture();
+        var variant = Guid.NewGuid();
+        Guid? group = Guid.NewGuid();
+        Guid? product = Guid.NewGuid();
+        fixture.Navigation.Setup(x => x.TryGetParentKey(variant, out group)).Returns(true);
+        fixture.Navigation.Setup(x => x.TryGetParentKey(group.Value, out product)).Returns(true);
+        fixture.PublishedCache.Setup(x => x.GetById(variant)).Returns(Mock.Of<IPublishedContent>(x =>
+            x.Key == variant && x.Id == 13 && x.ContentType.Alias == "ekmProductVariant"));
+        fixture.PublishedCache.Setup(x => x.GetById(product.Value)).Returns(Mock.Of<IPublishedContent>(x =>
+            x.Id == 11 && x.ContentType.Alias == "ekmProduct"));
+        fixture.Result = new SearchResult(2, [new Document(variant, UmbracoObjectTypes.Document),
+            new Document(product.Value, UmbracoObjectTypes.Document)], [], []);
+
+        var result = await fixture.Service.ProductQueryAsync(new SearchRequest { SearchQuery = "running shoe" });
+        Assert.Equal([11], result.Ids);
+        Assert.Equal(2, result.Total);
+
+        var custom = await fixture.Service.ProductQueryAsync(new SearchRequest { SearchQuery = "running shoe", ExamineIndex = "Custom" });
+        Assert.Equal([13, 11], custom.Ids);
+    }
+
     private sealed class Fixture
     {
         public Mock<ISearcher> Searcher { get; } = new();
         public Mock<IContentTypeService> ContentTypes { get; } = new();
         public Mock<IVariationContextAccessor> Variation { get; } = new();
+        public Mock<IDocumentNavigationQueryService> Navigation { get; } = new();
         public Mock<IPublishedContentCache> PublishedCache { get; } = new();
         public SearchResult Result { get; set; } = new(0, [], [], []);
         public CatalogSearchService Service { get; }
@@ -161,7 +191,7 @@ public sealed class CatalogSearchTests
             Service = new CatalogSearchService(
                 NullLogger<CatalogSearchService>.Instance, resolver.Object,
                 PublishedCache.Object, Variation.Object, ContentTypes.Object,
-                Mock.Of<IIdKeyMap>(), new Configuration(new ConfigurationBuilder().Build()));
+                Mock.Of<IIdKeyMap>(), Navigation.Object, new Configuration(new ConfigurationBuilder().Build()));
         }
     }
 }
