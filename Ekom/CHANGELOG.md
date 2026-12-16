@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.3...Ekom-v1.6.0) (2026-12-16)
+
+
+### Features
+
+* **search:** improve catalog pickers and built-in storefront search on Umbraco 19 ([#1362](https://github.com/Vettvangur/Ekom/issues/1362)) ([8bd231e](https://github.com/Vettvangur/Ekom/commit/8bd231eae7b9f68df71f853fbd56df6d7686f165))
+
 ## [1.5.3](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.2...Ekom-v1.5.3) (2026-12-16)
 
 

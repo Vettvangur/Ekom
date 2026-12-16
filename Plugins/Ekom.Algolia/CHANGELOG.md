@@ -36,6 +36,13 @@
 * **algolia:** make index rebuild lifecycle logs identify exact indexes and completion state.
 * **algolia:** make collection transformation rebuilds resilient to transient transport failures.
 
+## [0.2.86](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.85...Ekom.Algolia-v0.2.86) (2026-12-16)
+
+
+### Miscellaneous Chores
+
+* **Ekom.Algolia:** Synchronize Ekom.Algolia versions
+
 ## [0.2.85](https://github.com/Vettvangur/Ekom/compare/Ekom.Algolia-v0.2.84...Ekom.Algolia-v0.2.85) (2026-12-14)
 
 
