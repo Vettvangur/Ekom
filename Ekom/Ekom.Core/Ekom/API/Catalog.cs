@@ -1491,12 +1491,18 @@ public class Catalog
         if (req.NodeTypeAlias == null || !req.NodeTypeAlias.Any())
             req.NodeTypeAlias = ["ekmProduct", "ekmVariant"];
 
-        using IServiceScope scope = Configuration.Resolver.CreateScope();
-        var _searhService = scope.ServiceProvider.GetService<ICatalogSearchService>();
+        using var scope = _serviceScopeFactory.CreateScope();
+        var service = scope.ServiceProvider.GetService<ICatalogSearchService>();
+        if (service == null) return new ProductResponse { SearchUnavailable = true };
 
-        var (ids, total) = _searhService == null
-            ? (Enumerable.Empty<int>(), 0L)
-            : await _searhService.ProductQueryAsync(req, ct);
+        // The store cache, filters and ordering can all change which products belong on a page.
+        // Keep legacy providers' own paging when they don't supply grouped product matches.
+        var grouped = service as IProductMatchSearch;
+        var productPaging = grouped?.UsesProductPaging(req) == true;
+        var ids = grouped != null
+            ? await grouped.GetProductMatchesAsync(req, ct).ConfigureAwait(false)
+            : (await service.ProductQueryAsync(req, ct).ConfigureAwait(false)).Ids;
+        if (ids == null) return new ProductResponse { SearchUnavailable = true };
 
         ct.ThrowIfCancellationRequested();
 
@@ -1509,6 +1515,8 @@ public class Catalog
             StoreAlias = req.StoreAlias
         };
 
-        return await GetProductsByIdsAsync(productQuery, ct);
+        var response = await GetProductsByIdsAsync(productQuery, ct).ConfigureAwait(false);
+        if (productPaging) response.ApplySearchPaging(req);
+        return response;
     }
 }

@@ -60,6 +60,7 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.SourceLink.GitHub" Version="1.0.0" PrivateAssets="All" />
+        <PackageReference Include="Examine.Lucene" Version="[4.0.1,5.0.0)" />
         <PackageReference Include="Umbraco.Cms.Api.Common" Version="[19.0.0,20.0.0)" />
         <PackageReference Include="Umbraco.Cms.Core" Version="[19.0.0,20.0.0)" />
         <PackageReference Include="Umbraco.Cms.Web.Common" Version="[19.0.0,20.0.0)" />
