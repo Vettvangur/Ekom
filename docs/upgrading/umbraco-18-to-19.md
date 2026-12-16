@@ -55,6 +55,10 @@ What this means for search results:
 - Ekom removes accents from the search text before it sends it to the provider.
 - Without `SearchRequest.PageSize`, a search returns at most 500 results.
 
+### Global catalog search
+
+Editors with Content access can switch from Documents to Products or Categories in Umbraco's global search. Products includes individual variants, so a variant SKU opens that variant directly. Categories searches category documents. Both tabs search across accessible catalogs, including drafts, and keep the normal Umbraco editor links and breadcrumbs. Exact identifiers rank ahead of prefix matches. These tabs use the Umbraco index and require no Algolia configuration.
+
 ### Catalog pickers
 
 Umbraco document pickers rooted at an Ekom catalog or catalog item and restricted to Ekom catalog types now search all descendants. Search retains Umbraco's type, recycle bin and user start node restrictions. Exact matches put published items ahead of drafts. The results show SKU, publication status, path and a thumbnail when available. When the edited document identifies one store, the results mark items outside that store and disable new selections of those items. Browse and saved values are unchanged. SKU pickers still validate duplicate SKUs when resolving selections.

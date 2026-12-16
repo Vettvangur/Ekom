@@ -54,7 +54,7 @@ internal sealed class CatalogPickerSearchResolver(
             int maxSuggestions = 0, CancellationToken cancellationToken = default)
         {
             var scope = filters?.ToArray() ?? [];
-            if (facets == null && segment == null && maxSuggestions == 0 && TryScopePicker(ref scope))
+            if (facets == null && segment == null && maxSuggestions == 0 && TryScopeCatalog(ref scope))
             {
                 // Umbraco has already converted a GUID query to an Id filter.
                 if (!string.IsNullOrWhiteSpace(query))
@@ -65,17 +65,20 @@ internal sealed class CatalogPickerSearchResolver(
                 accessContext, skip, take, maxSuggestions, cancellationToken);
         }
 
-        private bool TryScopePicker(ref Filter[] scope)
+        private bool TryScopeCatalog(ref Filter[] scope)
         {
-            var parentIndex = Array.FindIndex(scope, f => f is KeywordFilter
-                { FieldName: FieldNames.ParentId, Negate: false, Values.Length: 1 });
-            if (parentIndex < 0) return false;
-            var parent = (KeywordFilter)scope[parentIndex];
             var allowed = scope.OfType<KeywordFilter>().FirstOrDefault(f =>
                 f.FieldName == FieldNames.ContentTypeId && !f.Negate);
             if (allowed == null || allowed.Values.Length == 0 ||
                 !allowed.Values.All(value => Guid.TryParse(value, out var key) &&
-                    CatalogContentIndexer.IsCatalogItem(types.Get(key)?.Alias)) ||
+                    CatalogContentIndexer.IsCatalogItem(types.Get(key)?.Alias)))
+                return false;
+
+            // The global catalog tabs search across roots. Keep Umbraco's type, start node
+            // and recycle bin filters intact. Only rooted pickers need a path rewrite.
+            var parentIndex = Array.FindIndex(scope, f => f.FieldName == FieldNames.ParentId);
+            if (parentIndex < 0) return true;
+            if (scope[parentIndex] is not KeywordFilter { Negate: false, Values.Length: 1 } parent ||
                 !Guid.TryParse(parent.Values[0], out var root) ||
                 entities.Get(root, UmbracoObjectTypes.Document) is not IContentEntitySlim node ||
                 (node.ContentTypeAlias != "ekmCatalog" && !CatalogContentIndexer.IsCatalogItem(node.ContentTypeAlias)))

@@ -32,6 +32,7 @@ public sealed class CatalogIndexTests
 {
     private readonly Guid _catalog = Guid.NewGuid();
     private readonly Guid _productType = Guid.NewGuid();
+    private readonly Guid _categoryType = Guid.NewGuid();
     private readonly Guid _category = Guid.NewGuid();
 
     [Fact]
@@ -89,10 +90,49 @@ public sealed class CatalogIndexTests
         }
     }
 
+    [Fact]
+    public async Task GlobalTabsKeepTypeAndTrashFiltersAndRankExactAcrossRoots()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            await using var provider = CreateProvider(root);
+            var index = provider.GetRequiredService<IIndexer>();
+            var searcher = provider.GetRequiredService<ISearcher>();
+            var prefix = await AddAsync(index, "ABC-1234", true, _catalog);
+            var draft = await AddAsync(index, "ABC-123", false, _catalog);
+            var live = await AddAsync(index, "ABC-123", true, Guid.NewGuid());
+            await AddAsync(index, "ABC-123", true, _catalog, trashed: true);
+            var category = await AddAsync(index, "", true, _catalog, category: true);
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while ((await searcher.SearchAsync(IndexAliases.DraftContent, query: "sjalfsprof")).Total != 5)
+                await Task.Delay(50, timeout.Token);
+
+            await using var backoffice = CreateBackoffice(searcher, out var resolver);
+            var service = backoffice.GetRequiredService<IIndexedEntitySearchService>();
+            var products = await service.SearchKeysAsync(UmbracoObjectTypes.Document, "abc-123", null, [_productType], false);
+            Assert.Equal([live, draft, prefix], products.Items);
+            var categories = await service.SearchKeysAsync(UmbracoObjectTypes.Document, "sjálfspróf", null, [_categoryType], false);
+            Assert.Equal(category, Assert.Single(categories.Items));
+            var restricted = await resolver.GetSearcher(IndexAliases.DraftContent)!.SearchAsync(IndexAliases.DraftContent,
+                "abc-123", [new KeywordFilter(FieldNames.ContentTypeId, [_productType.ToString()], false),
+                    new KeywordFilter(FieldNames.PathIds, [draft.ToString()], false)]);
+            Assert.Equal(draft, Assert.Single(restricted.Documents).Id);
+            var documents = await service.SearchKeysAsync(UmbracoObjectTypes.Document, "sjalfsprof", null, null, false);
+            Assert.Equal(4, documents.Total);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     private ServiceProvider CreateBackoffice(ISearcher searcher, out CatalogPickerSearchResolver picker)
     {
         var types = new Mock<IContentTypeService>();
         types.Setup(x => x.Get(_productType)).Returns(Mock.Of<IContentType>(t => t.Alias == "ekmProduct"));
+        types.Setup(x => x.Get(_categoryType)).Returns(Mock.Of<IContentType>(t => t.Alias == "ekmCategory"));
         var entities = new Mock<IEntityService>();
         entities.Setup(x => x.Get(_catalog, UmbracoObjectTypes.Document))
             .Returns(Mock.Of<IDocumentEntitySlim>(x => x.ContentTypeAlias == "ekmCatalog"));
@@ -181,11 +221,12 @@ public sealed class CatalogIndexTests
         return services.BuildServiceProvider();
     }
 
-    private async Task<Guid> AddAsync(IIndexer index, string sku, bool live, Guid catalog, bool trashed = false, bool published = false)
+    private async Task<Guid> AddAsync(IIndexer index, string sku, bool live, Guid catalog, bool trashed = false, bool published = false, bool category = false)
     {
         var key = Guid.NewGuid();
         var product = new Mock<IContent>();
-        product.SetupGet(x => x.ContentType).Returns(Mock.Of<ISimpleContentType>(x => x.Alias == "ekmProduct"));
+        var alias = category ? "ekmCategory" : "ekmProduct";
+        product.SetupGet(x => x.ContentType).Returns(Mock.Of<ISimpleContentType>(x => x.Alias == alias));
         product.SetupGet(x => x.Name).Returns(published ? "draft-only" : "Sjálfspróf");
         product.SetupGet(x => x.PublishName).Returns("Sjálfspróf");
         product.SetupGet(x => x.Published).Returns(live);
@@ -199,7 +240,7 @@ public sealed class CatalogIndexTests
         var fields = (await new CatalogContentIndexer().GetIndexFieldsAsync(product.Object, [null], published, default)).ToList();
         fields.AddRange(handler.GetIndexFields(title.Object, null, null, published, product.Object));
         fields.Add(Field(FieldNames.Id, key));
-        fields.Add(Field(FieldNames.ContentTypeId, _productType));
+        fields.Add(Field(FieldNames.ContentTypeId, category ? _categoryType : _productType));
         fields.Add(Field(FieldNames.ParentId, _category));
         fields.Add(Field(FieldNames.PathIds, trashed ? [Constants.System.RecycleBinContentKey, catalog, key] : [catalog, _category, key]));
         await index.AddOrUpdateAsync(published ? IndexAliases.PublishedContent : IndexAliases.DraftContent, key, UmbracoObjectTypes.Document,

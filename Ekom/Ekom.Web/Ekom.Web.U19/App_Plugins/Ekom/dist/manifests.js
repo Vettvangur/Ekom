@@ -1,4 +1,7 @@
-const e = [
+import { UMB_CONTENT_SECTION_ALIAS as i } from "@umbraco-cms/backoffice/content";
+import { UMB_DOCUMENT_SEARCH_PROVIDER_ALIAS as r } from "@umbraco-cms/backoffice/document";
+import { UMB_SECTION_USER_PERMISSION_CONDITION_ALIAS as a } from "@umbraco-cms/backoffice/section";
+const m = [
   {
     type: "condition",
     alias: "Ekom.Condition.PrintingEnabled",
@@ -472,8 +475,29 @@ const e = [
       supportsReadOnly: !0
     }
   }
-], o = [
-  ...e,
+];
+function o(e, t) {
+  return {
+    type: "globalSearch",
+    alias: `Ekom.GlobalSearch.${e}`,
+    name: `Ekom ${e} Global Search`,
+    weight: t,
+    api: () => import("./catalog-global-search.js"),
+    meta: { label: e, searchProviderAlias: r },
+    conditions: [{ alias: a, match: i }]
+  };
+}
+const s = [
+  ...m,
+  o("Products", 790),
+  o("Categories", 780),
+  {
+    type: "searchResultItem",
+    alias: "Ekom.SearchResultItem.Catalog",
+    name: "Ekom catalog search result",
+    forEntityTypes: ["ekom-catalog-result"],
+    element: () => import("./catalog-global-result.element.js")
+  },
   {
     type: "condition",
     alias: "Ekom.Condition.CatalogResults",
@@ -492,5 +516,5 @@ const e = [
   }
 ];
 export {
-  o as manifests
+  s as manifests
 };

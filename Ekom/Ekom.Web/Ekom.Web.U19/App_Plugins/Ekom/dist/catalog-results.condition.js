@@ -1,59 +1,41 @@
-import { UMB_DOCUMENT_SEARCH_PROVIDER_ALIAS as d, UMB_DOCUMENT_WORKSPACE_CONTEXT as g } from "@umbraco-cms/backoffice/document";
-import { UmbConditionBase as h } from "@umbraco-cms/backoffice/extension-registry";
-import { UmbImagingRepository as y } from "@umbraco-cms/backoffice/imaging";
-import { UMB_PICKER_CONTEXT as p } from "@umbraco-cms/backoffice/picker";
-const f = /* @__PURE__ */ new WeakMap(), w = /* @__PURE__ */ new WeakMap();
-class c extends h {
-  constructor(l, m) {
-    super(l, m);
-    let a = 0;
-    this.consumeContext(p, (s) => {
-      var i, u;
-      ++a;
-      const t = s == null ? void 0 : s.search.getConfig();
-      if (!s || (t == null ? void 0 : t.providerAlias) !== d || !((i = t.searchFrom) != null && i.unique) || !Array.isArray((u = t.queryParams) == null ? void 0 : u.allowedContentTypes) || !t.queryParams.allowedContentTypes.length) {
+import { UMB_DOCUMENT_SEARCH_PROVIDER_ALIAS as C, UMB_DOCUMENT_WORKSPACE_CONTEXT as c } from "@umbraco-cms/backoffice/document";
+import { UmbConditionBase as g } from "@umbraco-cms/backoffice/extension-registry";
+import { l as h } from "./catalog-details.js";
+import { UMB_PICKER_CONTEXT as y } from "@umbraco-cms/backoffice/picker";
+const u = /* @__PURE__ */ new WeakMap(), p = /* @__PURE__ */ new WeakMap();
+class f extends g {
+  constructor(o, r) {
+    super(o, r);
+    let s = 0;
+    this.consumeContext(y, (e) => {
+      var a, l;
+      ++s;
+      const t = e == null ? void 0 : e.search.getConfig();
+      if (!e || (t == null ? void 0 : t.providerAlias) !== C || !((a = t.searchFrom) != null && a.unique) || !Array.isArray((l = t.queryParams) == null ? void 0 : l.allowedContentTypes) || !t.queryParams.allowedContentTypes.length) {
         this.permitted = !1;
         return;
       }
-      this.observe(s.search.resultItems, async (e) => {
-        const o = ++a;
-        if (this.permitted = !1, !e.length) return;
-        let r = f.get(e);
-        r || (r = c.loadPage(s, e).catch(() => !1), f.set(e, r));
-        const n = await r;
-        o === a && (this.permitted = n);
+      this.observe(e.search.resultItems, async (n) => {
+        const m = ++s;
+        if (this.permitted = !1, !n.length) return;
+        let i = u.get(n);
+        i || (i = f.loadPage(e, n).catch(() => !1), u.set(n, i));
+        const d = await i;
+        m === s && (this.permitted = d);
       });
     });
   }
-  static async loadPage(l, m) {
-    const a = await l.getContext(g), s = await fetch("/ekom/backoffice/CatalogPicker/details", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keys: m.map((e) => e.unique), documentKey: a == null ? void 0 : a.getUnique() })
-    });
-    if (!s.ok) return !1;
-    const t = await s.json();
-    if (!t.length) return !1;
-    const i = [...new Set(t.map((e) => e.image).filter(Boolean))];
-    if (i.length) {
-      const e = new y(l);
-      try {
-        const { data: o } = await e.requestResizedItems(i, { width: 88, height: 88, mode: "Max" }), r = new Map(o == null ? void 0 : o.map((n) => [n.unique, n.url]));
-        for (const n of t) n.thumbnail = r.get(n.image) ?? void 0;
-      } catch {
-      } finally {
-        e.destroy();
-      }
-    }
-    const u = new Map(t.map((e) => [e.key, e]));
-    for (const e of m) {
-      const o = u.get(e.unique);
-      o && w.set(e, o);
+  static async loadPage(o, r) {
+    const s = await o.getContext(c), e = await h(o, r.map((t) => t.unique), s == null ? void 0 : s.getUnique());
+    if (!e.size) return !1;
+    for (const t of r) {
+      const a = e.get(t.unique);
+      a && p.set(t, a);
     }
     return !0;
   }
 }
 export {
-  c as default,
-  w as details
+  f as default,
+  p as details
 };

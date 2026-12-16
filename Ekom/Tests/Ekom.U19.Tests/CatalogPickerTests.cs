@@ -24,6 +24,24 @@ public sealed class CatalogPickerTests
         new(_security.Object, _users.Object, _permissions.Object, _content.Object, _nodes.Object, _stores.Object);
 
     [Fact]
+    public void GlobalTabsUseInstalledTypesAndExcludeMissingTypesAndGroups()
+    {
+        var types = new Mock<IContentTypeService>();
+        var product = Guid.NewGuid();
+        var variant = Guid.NewGuid();
+        var category = Guid.NewGuid();
+        types.Setup(x => x.Get("ekmProduct")).Returns(Mock.Of<IContentType>(t => t.Key == product));
+        types.Setup(x => x.Get("ekmProductVariant")).Returns(Mock.Of<IContentType>(t => t.Key == variant));
+        types.Setup(x => x.Get("ekmProductVariantGroup")).Returns(Mock.Of<IContentType>());
+        Assert.Empty(Controller().Types(types.Object).Categories);
+        types.Setup(x => x.Get("ekmCategory")).Returns(Mock.Of<IContentType>(t => t.Key == category));
+
+        var result = Controller().Types(types.Object);
+        Assert.Equal([product, variant], result.Products);
+        Assert.Equal(category, Assert.Single(result.Categories));
+    }
+
+    [Fact]
     public async Task RejectsAnonymousOrOversizedRequestsBeforeLoadingContent()
     {
         var controller = Controller();

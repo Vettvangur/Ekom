@@ -12,6 +12,7 @@ using Umbraco.Cms.Core.Services;
 
 namespace Ekom.Umb.CatalogCollection.Controllers;
 
+public sealed record CatalogSearchTypes(Guid[] Products, Guid[] Categories);
 public sealed record CatalogPickerPage(IReadOnlyList<Guid> Keys, Guid? DocumentKey);
 public sealed record CatalogPickerDetail(Guid Key, string Sku, string Image, bool Published, bool Available);
 
@@ -22,6 +23,17 @@ public sealed class CatalogPickerController(
     ISecurityService security, IUserService users, IContentPermissionService permissions,
     IContentService content, INodeService nodes, IStoreService stores) : ControllerBase
 {
+    // Document type keys differ between installations. Missing types must never widen a search.
+    [HttpGet("types")]
+    [UmbracoUserAuthorize]
+    public CatalogSearchTypes Types([FromServices] IContentTypeService types)
+    {
+        Guid[] Keys(params string[] aliases) =>
+            aliases.Select(alias => types.Get(alias)?.Key).OfType<Guid>().Distinct().ToArray();
+
+        return new(Keys("ekmProduct", "ekmProductVariant", "ekmVariant"), Keys("ekmCategory"));
+    }
+
     // Enrich just the current Umbraco result page. Never trust client-provided keys as proof of access.
     [HttpPost("details")]
     [UmbracoUserAuthorize]
