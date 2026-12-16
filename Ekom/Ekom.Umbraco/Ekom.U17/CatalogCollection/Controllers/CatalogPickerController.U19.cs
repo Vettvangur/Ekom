@@ -8,7 +8,6 @@ using Ekom.Umb.Services;
 using Ekom.Utilities;
 using Microsoft.AspNetCore.Mvc;
 using Umbraco.Cms.Core.Actions;
-using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
 
 namespace Ekom.Umb.CatalogCollection.Controllers;
@@ -20,7 +19,7 @@ public sealed record CatalogPickerDetail(Guid Key, string Sku, string Image, boo
 [Route("ekom/backoffice/CatalogPicker")]
 [CamelCaseJson]
 public sealed class CatalogPickerController(
-    IBackOfficeSecurityAccessor security, IContentPermissionService permissions,
+    ISecurityService security, IUserService users, IContentPermissionService permissions,
     IContentService content, INodeService nodes, IStoreService stores) : ControllerBase
 {
     // Enrich just the current Umbraco result page. Never trust client-provided keys as proof of access.
@@ -30,7 +29,9 @@ public sealed class CatalogPickerController(
     public async Task<ActionResult<CatalogPickerDetail[]>> Details([FromBody] CatalogPickerPage? page)
     {
         if (page?.Keys is not { Count: > 0 and <= 100 }) return BadRequest();
-        var user = security.BackOfficeSecurity?.CurrentUser;
+        // This Ekom route uses the backoffice cookie, outside Umbraco's Management API.
+        var userName = security.GetAuthenticatedUserName();
+        var user = string.IsNullOrWhiteSpace(userName) ? null : users.GetByUsername(userName);
         if (user == null) return Unauthorized();
 
         var keys = page.Keys.ToHashSet();

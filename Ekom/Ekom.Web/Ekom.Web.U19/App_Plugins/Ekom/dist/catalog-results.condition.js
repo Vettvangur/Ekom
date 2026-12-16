@@ -1,59 +1,59 @@
-import { UMB_DOCUMENT_SEARCH_PROVIDER_ALIAS as c, UMB_DOCUMENT_WORKSPACE_CONTEXT as h } from "@umbraco-cms/backoffice/document";
-import { UmbConditionBase as d } from "@umbraco-cms/backoffice/extension-registry";
-import { UmbImagingRepository as g } from "@umbraco-cms/backoffice/imaging";
+import { UMB_DOCUMENT_SEARCH_PROVIDER_ALIAS as d, UMB_DOCUMENT_WORKSPACE_CONTEXT as g } from "@umbraco-cms/backoffice/document";
+import { UmbConditionBase as h } from "@umbraco-cms/backoffice/extension-registry";
+import { UmbImagingRepository as y } from "@umbraco-cms/backoffice/imaging";
 import { UMB_PICKER_CONTEXT as p } from "@umbraco-cms/backoffice/picker";
-const u = /* @__PURE__ */ new WeakMap(), y = /* @__PURE__ */ new WeakMap();
-class P extends d {
-  constructor(r, i) {
-    super(r, i);
-    let n = 0;
+const f = /* @__PURE__ */ new WeakMap(), w = /* @__PURE__ */ new WeakMap();
+class c extends h {
+  constructor(l, m) {
+    super(l, m);
+    let a = 0;
     this.consumeContext(p, (s) => {
-      var l, e;
-      ++n;
-      const a = s == null ? void 0 : s.search.getConfig();
-      if (!s || (a == null ? void 0 : a.providerAlias) !== c || !((l = a.searchFrom) != null && l.unique) || !Array.isArray((e = a.queryParams) == null ? void 0 : e.allowedContentTypes) || !a.queryParams.allowedContentTypes.length) {
+      var i, u;
+      ++a;
+      const t = s == null ? void 0 : s.search.getConfig();
+      if (!s || (t == null ? void 0 : t.providerAlias) !== d || !((i = t.searchFrom) != null && i.unique) || !Array.isArray((u = t.queryParams) == null ? void 0 : u.allowedContentTypes) || !t.queryParams.allowedContentTypes.length) {
         this.permitted = !1;
         return;
       }
-      this.observe(s.search.resultItems, async (t) => {
-        const m = ++n;
-        if (this.permitted = !1, !t.length) return;
-        let o = u.get(t);
-        o || (o = this.loadPage(t).catch(() => !1), u.set(t, o));
-        const f = await o;
-        m === n && (this.permitted = f);
+      this.observe(s.search.resultItems, async (e) => {
+        const o = ++a;
+        if (this.permitted = !1, !e.length) return;
+        let r = f.get(e);
+        r || (r = c.loadPage(s, e).catch(() => !1), f.set(e, r));
+        const n = await r;
+        o === a && (this.permitted = n);
       });
     });
   }
-  async loadPage(r) {
-    const i = await this.getContext(h), n = await fetch("/ekom/backoffice/CatalogPicker/details", {
+  static async loadPage(l, m) {
+    const a = await l.getContext(g), s = await fetch("/ekom/backoffice/CatalogPicker/details", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keys: r.map((e) => e.unique), documentKey: i == null ? void 0 : i.getUnique() })
+      body: JSON.stringify({ keys: m.map((e) => e.unique), documentKey: a == null ? void 0 : a.getUnique() })
     });
-    if (!n.ok) return !1;
-    const s = await n.json();
-    if (!s.length) return !1;
-    const a = [...new Set(s.map((e) => e.image).filter(Boolean))];
-    if (a.length) {
-      const e = new g(this);
+    if (!s.ok) return !1;
+    const t = await s.json();
+    if (!t.length) return !1;
+    const i = [...new Set(t.map((e) => e.image).filter(Boolean))];
+    if (i.length) {
+      const e = new y(l);
       try {
-        const { data: t } = await e.requestResizedItems(a, { width: 88, height: 88, mode: "Max" }), m = new Map(t == null ? void 0 : t.map((o) => [o.unique, o.url]));
-        for (const o of s) o.thumbnail = m.get(o.image) ?? void 0;
+        const { data: o } = await e.requestResizedItems(i, { width: 88, height: 88, mode: "Max" }), r = new Map(o == null ? void 0 : o.map((n) => [n.unique, n.url]));
+        for (const n of t) n.thumbnail = r.get(n.image) ?? void 0;
       } catch {
       } finally {
         e.destroy();
       }
     }
-    const l = new Map(s.map((e) => [e.key, e]));
-    for (const e of r) {
-      const t = l.get(e.unique);
-      t && y.set(e, t);
+    const u = new Map(t.map((e) => [e.key, e]));
+    for (const e of m) {
+      const o = u.get(e.unique);
+      o && w.set(e, o);
     }
     return !0;
   }
 }
 export {
-  P as default,
-  y as details
+  c as default,
+  w as details
 };

@@ -3,7 +3,7 @@ import { UMB_DOCUMENT_SEARCH_PROVIDER_ALIAS, UMB_DOCUMENT_WORKSPACE_CONTEXT } fr
 import type { UmbConditionConfigBase, UmbConditionControllerArguments } from '@umbraco-cms/backoffice/extension-api';
 import { UmbConditionBase } from '@umbraco-cms/backoffice/extension-registry';
 import { UmbImagingRepository, type UmbImagingCropMode } from '@umbraco-cms/backoffice/imaging';
-import { UMB_PICKER_CONTEXT } from '@umbraco-cms/backoffice/picker';
+import { UMB_PICKER_CONTEXT, type UmbPickerContext } from '@umbraco-cms/backoffice/picker';
 import type { UmbSearchResultItemModel } from '@umbraco-cms/backoffice/search';
 
 type Config = UmbConditionConfigBase<'Ekom.Condition.CatalogResults'>;
@@ -33,7 +33,9 @@ export default class CatalogResultsCondition extends UmbConditionBase<Config> {
         if (!items.length) return;
         let request = requests.get(items);
         if (!request) {
-          request = this.loadPage(items).catch(() => false);
+          // A previous row can be removed while the next page loads. Keep the
+          // request on the picker, which survives the change of results.
+          request = CatalogResultsCondition.loadPage(picker, items).catch(() => false);
           requests.set(items, request);
         }
         const permitted = await request;
@@ -42,8 +44,8 @@ export default class CatalogResultsCondition extends UmbConditionBase<Config> {
     });
   }
 
-  private async loadPage(items: UmbSearchResultItemModel[]): Promise<boolean> {
-    const workspace = await this.getContext(UMB_DOCUMENT_WORKSPACE_CONTEXT);
+  private static async loadPage(picker: UmbPickerContext, items: UmbSearchResultItemModel[]): Promise<boolean> {
+    const workspace = await picker.getContext(UMB_DOCUMENT_WORKSPACE_CONTEXT);
     const response = await fetch('/ekom/backoffice/CatalogPicker/details', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -55,7 +57,7 @@ export default class CatalogResultsCondition extends UmbConditionBase<Config> {
 
     const images = [...new Set(rows.map(row => row.image).filter(Boolean))];
     if (images.length) {
-      const imaging = new UmbImagingRepository(this);
+      const imaging = new UmbImagingRepository(picker);
       try {
         const { data } = await imaging.requestResizedItems(images, { width: 88, height: 88, mode: 'Max' as UmbImagingCropMode });
         const urls = new Map(data?.map(image => [image.unique, image.url]));

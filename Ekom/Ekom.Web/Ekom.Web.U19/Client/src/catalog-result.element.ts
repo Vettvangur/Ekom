@@ -13,7 +13,10 @@ export class EkomCatalogResultElement extends UmbPickerSearchResultItemElementBa
 
     // Retain Umbraco's localized name, breadcrumb, draft badge and selection handling.
     return html`
-      ${row?.thumbnail ? html`<img src=${row.thumbnail} alt="" loading="lazy" />` : nothing}
+      ${row?.thumbnail ? html`
+        <img src=${row.thumbnail} alt="" loading="lazy"
+             @error=${(event: Event) => { (event.currentTarget as HTMLImageElement).hidden = true; }} />
+      ` : nothing}
       <umb-entity-item-ref
         .item=${item}
         select-only

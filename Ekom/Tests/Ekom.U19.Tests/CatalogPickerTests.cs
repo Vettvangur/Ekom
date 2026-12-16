@@ -6,7 +6,6 @@ using Moq;
 using Umbraco.Cms.Core.Actions;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Models.Membership;
-using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
 using Xunit;
 
@@ -14,14 +13,15 @@ namespace Ekom.U19.Tests;
 
 public sealed class CatalogPickerTests
 {
-    private readonly Mock<IBackOfficeSecurityAccessor> _security = new();
+    private readonly Mock<ISecurityService> _security = new();
+    private readonly Mock<IUserService> _users = new();
     private readonly Mock<IContentPermissionService> _permissions = new();
     private readonly Mock<IContentService> _content = new(MockBehavior.Strict);
     private readonly Mock<INodeService> _nodes = new();
     private readonly Mock<IStoreService> _stores = new();
 
     private CatalogPickerController Controller() =>
-        new(_security.Object, _permissions.Object, _content.Object, _nodes.Object, _stores.Object);
+        new(_security.Object, _users.Object, _permissions.Object, _content.Object, _nodes.Object, _stores.Object);
 
     [Fact]
     public async Task RejectsAnonymousOrOversizedRequestsBeforeLoadingContent()
@@ -33,10 +33,21 @@ public sealed class CatalogPickerTests
     }
 
     [Fact]
+    public async Task UnresolvedEditorCannotLoadDetails()
+    {
+        _security.Setup(x => x.GetAuthenticatedUserName()).Returns("missing");
+        var response = await Controller().Details(new([Guid.NewGuid()], null));
+        Assert.IsType<UnauthorizedResult>(response.Result);
+        Assert.Empty(_permissions.Invocations);
+        Assert.Empty(_content.Invocations);
+    }
+
+    [Fact]
     public async Task OnlyLoadsReadableKeysAndMarksProductsDisabledByAnAncestor()
     {
         var user = Mock.Of<IUser>();
-        _security.Setup(x => x.BackOfficeSecurity!.CurrentUser).Returns(user);
+        _security.Setup(x => x.GetAuthenticatedUserName()).Returns("editor");
+        _users.Setup(x => x.GetByUsername("editor")).Returns(user);
         var document = Guid.NewGuid();
         var product = Guid.NewGuid();
         var denied = Guid.NewGuid();
