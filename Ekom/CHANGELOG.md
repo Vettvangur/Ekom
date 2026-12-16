@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.6.0...Ekom-v1.6.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **manager:** order views by status, search across all statuses, and payment and fulfillment column filters ([#1366](https://github.com/Vettvangur/Ekom/issues/1366)) ([298e9a5](https://github.com/Vettvangur/Ekom/commit/298e9a53908c8f05b15630a8512309a0511fdc49))
+
 ## [1.6.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.3...Ekom-v1.6.0) (2026-12-16)
 
 
