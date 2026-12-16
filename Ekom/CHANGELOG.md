@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.6.0](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.2...Ekom-v1.6.0) (2026-12-16)
+## [1.5.3](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.5.2...Ekom-v1.5.3) (2026-12-16)
 
 
 ### Features
