@@ -28,6 +28,7 @@ The U18 and U19 samples are not complete sites on their own. They link most of t
 - **Startup.** `Program.cs` uses Umbraco's normal builder with `AddComposers()`, which sets Ekom up. It does not call `AddEkom`. The explicit calls `AddAlgolia()`, `AddKlaviyo()`, `AddMailchimp()` and `AddEkomPrinter(...)` register the optional packages, which need their own registration.
 - **Replacing an Ekom service.** The sample registers its own `IProductFilterService`, `CustomProductFilterService`. In the Development environment it also replaces the product and variant factories with versions for members.
 - **A storefront and checkout.** The views cover a front page, category and product pages, and a checkout in steps: basket, contact information, delivery options, payment options and receipt.
+- **Built-in search on U19.** Use the homepage search box to call `Catalog.ProductSearchAsync` without Algolia. Try `12345` for a product and a matching jacket variant, or `kjoll` for the localized Blue Dress title. The sample requests the first 24 search hits and links each result to its product page.
 - **Member login**, through a small `AuthController`.
 - **Printing.** Printing is set up in `appsettings.json` with a placeholder station. See `Samples/PRINTING.md` in the repository and the [Ekom.Printer README](https://github.com/Vettvangur/Ekom/blob/Ekom/Ekom/Printing/Ekom.Printer/README.md).
 - **Settings.** The `Ekom` section of each sample's `appsettings.json` shows many of the settings described in [Configuration](../getting-started/configuration.md).

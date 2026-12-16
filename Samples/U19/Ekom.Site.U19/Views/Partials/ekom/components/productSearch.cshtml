@@ -1,0 +1,71 @@
+@inherits UmbracoViewPage
+
+@{
+    var term = Context.Request.Query["q"].ToString().Trim();
+    const int limit = SearchRequestGuard.MaxPublicSearchQueryLength;
+}
+
+<section aria-label="Product search" class="mt-8 max-w-2xl">
+    <form role="search" method="get" class="flex gap-2">
+        <label for="product-search" class="sr-only">Search products</label>
+        <div class="relative min-w-0 flex-1">
+            <svg aria-hidden="true" class="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-gray-400"
+                 fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15 15 6 6" stroke-linecap="round" />
+            </svg>
+            <input id="product-search" name="q" type="search" value="@term" maxlength="@limit"
+                   placeholder="Product name or SKU" enterkeyhint="search"
+                   class="w-full rounded-lg border-gray-300 py-3 pl-12 pr-3 text-gray-900 shadow-sm focus:border-indigo-600 focus:ring-indigo-600" />
+        </div>
+        <button class="rounded-lg bg-indigo-600 px-5 py-3 font-semibold text-white shadow-sm hover:bg-indigo-700 focus-visible:outline-offset-2">
+            Search
+        </button>
+    </form>
+
+    @if (term.Length > limit)
+    {
+        <p class="mt-4 text-gray-700">Use @limit characters or fewer.</p>
+    }
+    else if (term.Length > 0)
+    {
+        var response = await _catalog.ProductSearchAsync(new SearchRequest
+        {
+            SearchQuery = term,
+            PageSize = 24,
+        }, Context.RequestAborted);
+
+        <div class="mt-6 flex items-baseline justify-between gap-4">
+            <h2 class="break-words font-semibold text-gray-900">Results for “@term”</h2>
+            <a href="@Context.Request.Path" class="text-sm font-medium text-indigo-600 hover:underline">Clear</a>
+        </div>
+        @if (response.ProductCount == 0)
+        {
+            <p class="mt-3 text-gray-600">No products found. Try a different name or SKU.</p>
+        }
+        else
+        {
+            <ul class="mt-3 divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white">
+                @foreach (var product in response.Products)
+                {
+                    var variant = product.AllVariants.FirstOrDefault(v => string.Equals(v.SKU, term, StringComparison.OrdinalIgnoreCase));
+                    <li>
+                        <a href="@product.Url" class="flex items-center justify-between gap-4 px-4 py-3 hover:bg-gray-50 focus-visible:outline-offset-[-2px]">
+                            <div class="min-w-0 break-words">
+                                <span class="font-medium text-gray-900">@product.Title</span>
+                                <p class="text-sm text-gray-500">
+                                    SKU @product.SKU
+                                    @if (variant != null)
+                                    {
+                                        <span> · Variant SKU @variant.SKU</span>
+                                    }
+                                </p>
+                            </div>
+                            <span class="shrink-0 text-sm font-medium text-gray-900">@product.Price.WithVat.CurrencyString</span>
+                        </a>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
