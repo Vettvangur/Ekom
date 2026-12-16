@@ -400,7 +400,31 @@ public class Configuration
                 preferredRoundingScope = VatRoundingScope.PerUnit;
             }
 
+            // PerLineVat is opt-in by name only. Before it existed, "2" calculated as PerTotal.
+            if (preferredRoundingScope == VatRoundingScope.PerLineVat
+                && !string.Equals(configVal?.Trim(), nameof(VatRoundingScope.PerLineVat), StringComparison.Ordinal))
+            {
+                preferredRoundingScope = VatRoundingScope.PerTotal;
+            }
+
             return preferredRoundingScope;
+        }
+    }
+
+    /// <summary>
+    /// Ekom:ChargedAmountRounding. Rounds ChargedAmount to whole ISK in ISK stores. The difference is
+    /// exposed as IOrderInfo.ChargedAmountRounding and is not VAT. Default None (no rounding).
+    /// An unknown or undefined value is treated as None.
+    /// </summary>
+    public virtual Rounding ChargedAmountRounding
+    {
+        get
+        {
+            string? configVal = _configuration["Ekom:ChargedAmountRounding"];
+
+            return Enum.TryParse(configVal, out Rounding rounding) && Enum.IsDefined(rounding)
+                ? rounding
+                : Rounding.None;
         }
     }
 

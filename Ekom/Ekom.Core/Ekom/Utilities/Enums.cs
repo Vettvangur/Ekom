@@ -82,7 +82,7 @@ public enum OrderAction
 }
 
 /// <summary>
-/// Rounding action to perform after Vat calculation
+/// Rounding mode for VAT and for Ekom:ChargedAmountRounding
 /// </summary>
 public enum Rounding
 {

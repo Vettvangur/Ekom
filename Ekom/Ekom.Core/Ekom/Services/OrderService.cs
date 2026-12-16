@@ -2718,7 +2718,7 @@ partial class OrderService
 
     internal static decimal GetProviderConstraintAmount(IOrderInfo orderInfo)
     {
-        decimal amount = orderInfo.ChargedAmount.Value;
+        decimal amount = orderInfo.ChargedAmount.Value - (orderInfo.ChargedAmountRounding?.Value ?? 0);
 
         if (orderInfo.ShippingProvider != null)
         {

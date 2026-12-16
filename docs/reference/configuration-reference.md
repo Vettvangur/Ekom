@@ -72,7 +72,8 @@ Guides: [Stores](../guides/stores.md), [Database price storage](../guides/databa
 | `Ekom:ApplyVatOnShipping` | bool | `false` | `true`: VAT is added to shipping prices. A store's `applyVatOnShipping` property overrides this setting for that store. |
 | `Ekom:VatCalcRounding` | `Rounding` | `AwayFromZero` | How VAT amounts are rounded. Values: `None`, `RoundDown`, `RoundUp`, `RoundToEven`, `AwayFromZero`. An unknown value is treated as `AwayFromZero`. |
 | `Ekom:VatIncludedPerUnitPolicy` | enum | `PreserveStickerGross` | For prices that include VAT. `PreserveStickerGross`: the line total is always the shelf price times the quantity. `LineLevelVat`: VAT is calculated again from the line's net amount, so the unit VAT and the order VAT can differ. |
-| `Ekom:VatRoundingScope` | enum | `PerUnit` | Where VAT is rounded: `PerUnit` or `PerTotal`. |
+| `Ekom:VatRoundingScope` | enum | `PerUnit` | Where VAT is rounded: `PerUnit`, `PerTotal` or `PerLineVat`. `PerLineVat` is for ISK stores whose prices exclude VAT: each line's net is rounded to 2 decimals and its VAT to whole ISK with `VatCalcRounding` (left unrounded when it is `None`), once per line; for other currencies and for prices that include VAT it works as `PerTotal`. |
+| `Ekom:ChargedAmountRounding` | `Rounding` | `None` | Rounds `ChargedAmount` to whole ISK in ISK stores. The difference is `IOrderInfo.ChargedAmountRounding`. An unknown value is treated as `None`. |
 | `Ekom:UseDatabasePrices` | bool | `false` | `true`: Ekom reads price overrides from the `EkomPrice` table, so an ERP system can change prices without publishing content. See [Database price storage](../guides/database-price-storage.md). |
 
 ## Stock

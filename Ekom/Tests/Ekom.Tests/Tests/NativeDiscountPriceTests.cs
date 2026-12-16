@@ -539,6 +539,312 @@ public class NativeDiscountPriceTests
         nodes.Verify(x => x.NodeById("100", false), Times.Exactly(2));
     }
 
+    // --- VatRoundingScope.PerLineVat with Ekom:ChargedAmountRounding (issue 14 test vectors, Vnn) ---
+
+    // vector, GrandTotal, ChargedAmount, ChargedAmountRounding, ChargedVat
+    public static TheoryData<string, decimal, decimal, decimal, decimal> PerLineVatOrderTotals => new()
+    {
+        { "V40", 14871.00m, 14871m, 0m, 2059m },
+        { "V02", 15151.00m, 15151m, 0m, 1501m },
+        { "V03", 11014.50m, 11015m, 0.50m, 1092m },
+        { "V27", 7700.18m, 7701m, 0.82m, 763m },
+        { "V41", 13900.18m, 13901m, 0.82m, 1963m },
+        { "V42", 234.60m, 235m, 0.40m, 24m },
+        { "V54", 30416.50m, 30417m, 0.50m, 4441m },
+        { "V55", 7929.05m, 7930m, 0.95m, 1371m },
+        { "V39", 111.01m, 112m, 0.99m, 11m },
+    };
+
+    [Theory]
+    [MemberData(nameof(PerLineVatOrderTotals))]
+    public void PerLineVat_RoundsOnlyTheAmountToPay(
+        string vector,
+        decimal grandTotal,
+        decimal chargedAmount,
+        decimal chargedAmountRounding,
+        decimal chargedVat)
+    {
+        using var fixture = PerLineVatFixture();
+        var order = VectorOrder(fixture, vector);
+
+        Assert.Equal(grandTotal, order.GrandTotal.Value);
+        Assert.Equal(chargedAmount, order.ChargedAmount.Value);
+        // 0, not null, when the setting is on and the amount is already whole.
+        Assert.NotNull(order.ChargedAmountRounding);
+        Assert.Equal(chargedAmountRounding, order.ChargedAmountRounding.Value);
+        Assert.Equal(chargedVat, order.ChargedVat.Value);
+        // The rounding sits outside GrandTotal and VAT (these vectors have no gift cards).
+        Assert.Equal(
+            order.ChargedAmount.Value - order.ChargedAmountRounding.Value,
+            order.GrandTotalWithOutVat.Value + order.ChargedVat.Value);
+    }
+
+    [Fact]
+    public void PerLineVat_PaymentFeeVatIsInChargedVatButNotInVat()
+    {
+        using var fixture = PerLineVatFixture();
+        var order = VectorOrder(fixture, "V40");
+
+        Assert.Equal(12812.00m, order.GrandTotalWithOutVat.Value);
+        Assert.Equal(2059m, order.Vat.Value);
+
+        order.PaymentProvider = new OrderedPaymentProvider(FeeProvider(fixture.Store.Currency, 99.90m), order.StoreInfo);
+
+        Assert.Equal(24m, order.PaymentProvider.Price.Vat.Value);
+        Assert.Equal(2083m, order.ChargedVat.Value);
+        Assert.Equal(2059m, order.Vat.Value);
+        Assert.Equal(14995m, order.ChargedAmount.Value);
+        Assert.Equal(0.10m, order.ChargedAmountRounding?.Value);
+    }
+
+    // vector, Ekom:ChargedAmountRounding, ChargedAmount, ChargedAmountRounding
+    public static TheoryData<string, string, decimal, decimal?> ChargedAmountRoundingModes => new()
+    {
+        // V27 is 7700.18 before rounding.
+        { "V27", "None", 7700.18m, null },
+        { "V27", "RoundUp", 7701m, 0.82m },
+        { "V27", "AwayFromZero", 7700m, -0.18m },
+        { "V27", "RoundDown", 7700m, -0.18m },
+        { "V27", "RoundToEven", 7700m, -0.18m },
+        // V44 is 111.49 before rounding.
+        { "V44", "RoundUp", 112m, 0.51m },
+        { "V44", "AwayFromZero", 111m, -0.49m },
+        { "V44", "RoundDown", 111m, -0.49m },
+    };
+
+    [Theory]
+    [MemberData(nameof(ChargedAmountRoundingModes))]
+    public void ChargedAmountRounding_FollowsTheConfiguredMode(
+        string vector,
+        string mode,
+        decimal chargedAmount,
+        decimal? chargedAmountRounding)
+    {
+        using var fixture = PerLineVatFixture(mode);
+        var order = VectorOrder(fixture, vector);
+
+        Assert.Equal(chargedAmount, order.ChargedAmount.Value);
+        Assert.Equal(chargedAmountRounding, order.ChargedAmountRounding?.Value);
+        Assert.Equal(order.ChargedAmount.Value, order.GrandTotal.Value + (chargedAmountRounding ?? 0));
+    }
+
+    // vector, gift card amount, ChargedAmount, ChargedAmountRounding
+    public static TheoryData<string, decimal, decimal, decimal> GiftcardRounding => new()
+    {
+        { "V27", 25m, 7676m, 0.82m },
+        { "V27", 1000m, 6701m, 0.82m },
+        { "V27", 8000m, 0m, 0m },
+        { "V45", 50m, 62m, 0.60m },
+        { "V45", 50.75m, 61m, 0.35m },
+        { "V45", 200m, 0m, 0m },
+    };
+
+    [Theory]
+    [MemberData(nameof(GiftcardRounding))]
+    public void ChargedAmountRounding_RoundsWhatIsLeftAfterGiftcards(
+        string vector,
+        decimal giftcard,
+        decimal chargedAmount,
+        decimal chargedAmountRounding)
+    {
+        using var fixture = PerLineVatFixture();
+        var order = VectorOrder(fixture, vector);
+        var grandTotal = order.GrandTotal.Value;
+
+        order.Giftcards = [new Giftcard { Amount = giftcard, Code = "rounding-giftcard" }];
+
+        Assert.Equal(chargedAmount, order.ChargedAmount.Value);
+        Assert.Equal(chargedAmountRounding, order.ChargedAmountRounding?.Value);
+        Assert.Equal(grandTotal, order.GrandTotal.Value);
+    }
+
+    // vector, amount for discount comparison (fees included)
+    public static TheoryData<string, decimal> UnroundedAmounts => new()
+    {
+        { "V27", 7700.18m },
+        { "V41", 13900.18m },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnroundedAmounts))]
+    public void DiscountComparisonAndProviderRanges_UseTheAmountBeforeRounding(string vector, decimal comparisonAmount)
+    {
+        using var fixture = PerLineVatFixture();
+        var order = VectorOrder(fixture, vector);
+
+        Assert.Equal(0.82m, order.ChargedAmountRounding?.Value);
+        Assert.Equal(comparisonAmount, order.GetChargedAmountForDiscountComparison());
+        // Without the 6200 delivery fee in V41.
+        Assert.Equal(7700.18m, OrderService.GetProviderConstraintAmount(order));
+    }
+
+    [Fact]
+    public void ChargedAmountRounding_IsRecalculatedAfterReload()
+    {
+        using var fixture = PerLineVatFixture();
+        var order = VectorOrder(fixture, "V27");
+        var json = JsonConvert.SerializeObject(order, EkomJsonDotNet.Settings);
+
+        var reloaded = new OrderInfo(new OrderData { OrderInfo = json });
+
+        Assert.Contains("\"ChargedAmountRounding\"", json, StringComparison.Ordinal);
+        Assert.Equal(7701m, reloaded.ChargedAmount.Value);
+        Assert.Equal(0.82m, reloaded.ChargedAmountRounding?.Value);
+        Assert.Equal(7700.18m, reloaded.GrandTotal.Value);
+        Assert.Equal(6937.18m, Assert.Single(reloaded.OrderLines).Amount.WithoutVat.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DefaultSettings_KeepChargedAmountAndOrderJsonUnchanged(bool isk)
+    {
+        // No Ekom:ChargedAmountRounding key and the default PerUnit scope.
+        using var fixture = new Fixture(vatIncluded: false, vat: 0.24m);
+        SetStore(fixture, isk);
+        var order = VectorOrder(fixture, isk ? "V01" : "V27");
+
+        AssertChargedAmountNotRounded(order);
+    }
+
+    [Fact]
+    public void ChargedAmountRounding_IsIgnoredOutsideIsk()
+    {
+        using var fixture = PerLineVatFixture(isk: false);
+        var order = VectorOrder(fixture, "V27");
+
+        Assert.NotEqual(decimal.Truncate(order.GrandTotal.Value), order.GrandTotal.Value);
+        AssertChargedAmountNotRounded(order);
+    }
+
+    [Fact]
+    public void ChargedAmountRounding_IsOmittedBySystemTextJsonWhenNull()
+    {
+        // System.Text.Json serializes an order typed as IOrderInfo through the interface, so the
+        // interface member needs its own attribute for the property to stay out when it is null.
+        foreach (var type in new[] { typeof(IOrderInfo), typeof(OrderInfo) })
+        {
+            var attribute = (System.Text.Json.Serialization.JsonIgnoreAttribute?)Attribute.GetCustomAttribute(
+                type.GetProperty(nameof(IOrderInfo.ChargedAmountRounding))!,
+                typeof(System.Text.Json.Serialization.JsonIgnoreAttribute));
+
+            Assert.NotNull(attribute);
+            Assert.Equal(System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull, attribute.Condition);
+        }
+    }
+
+    private static void AssertChargedAmountNotRounded(OrderInfo order)
+    {
+        Assert.Null(order.ChargedAmountRounding);
+        // The same value and the same decimal scale as before the setting existed.
+        Assert.Equal(decimal.GetBits(order.GrandTotal.Value), decimal.GetBits(order.ChargedAmount.Value));
+        Assert.DoesNotContain(
+            "\"ChargedAmountRounding\"",
+            JsonConvert.SerializeObject(order, EkomJsonDotNet.Settings),
+            StringComparison.Ordinal);
+    }
+
+    // A line as an ERP integration sends it: Price is the list price when FixedDiscount is set, else the unit price.
+    private sealed record VectorLine(decimal Price, decimal? FixedDiscount, decimal Quantity, decimal Rate);
+
+    private static readonly Dictionary<string, (bool Fee, VectorLine[] Lines)> Vectors = new()
+    {
+        ["V01"] = (false, new VectorLine[] { new(155m, 46.50m, 72m, 0.11m) }),
+        ["V02"] = (false, new VectorLine[] { new(155m, 46.50m, 72m, 0.11m), new(278m, 83.40m, 30m, 0.11m) }),
+        ["V03"] = (false, new VectorLine[]
+        {
+            new(5229m, 2614.50m, 1m, 0.11m),
+            new(936m, 280.80m, 5m, 0.11m),
+            new(112m, null, 36m, 0.11m),
+        }),
+        ["V27"] = (false, new VectorLine[] { new(334m, 110.22m, 31m, 0.11m) }),
+        ["V39"] = (false, new VectorLine[] { new(100m, 150m, 3m, 0.11m), new(100.01m, null, 1m, 0.11m) }),
+        ["V40"] = (true, new VectorLine[] { new(155m, 46.50m, 72m, 0.11m) }),
+        ["V41"] = (true, new VectorLine[] { new(334m, 110.22m, 31m, 0.11m) }),
+        ["V42"] = (false, new VectorLine[] { new(105.30m, null, 1m, 0.11m), new(35.10m, null, 3m, 0.11m) }),
+        ["V44"] = (false, new VectorLine[] { new(100.49m, null, 1m, 0.11m) }),
+        ["V45"] = (false, new VectorLine[] { new(100.40m, null, 1m, 0.11m) }),
+        ["V54"] = (true, new VectorLine[]
+        {
+            new(281m, 98.35m, 32m, 0.11m),
+            new(1128m, 394.80m, 8m, 0.11m),
+            new(801m, 280.35m, 4m, 0.11m),
+            new(8450m, 1267.50m, 1m, 0.24m),
+        }),
+        ["V55"] = (true, new VectorLine[] { new(1833m, 274.95m, 1m, 0.11m) }),
+    };
+
+    // An ISK store without VAT in its prices, store VAT 24 % (the delivery fee's rate) and VAT on shipping.
+    private static Fixture PerLineVatFixture(string chargedAmountRounding = "RoundUp", bool isk = true)
+    {
+        var fixture = new Fixture(vatIncluded: false, vat: 0.24m, overrides: new Dictionary<string, string?>
+        {
+            ["Ekom:VatRoundingScope"] = "PerLineVat",
+            ["Ekom:VatCalcRounding"] = "AwayFromZero",
+            ["Ekom:ChargedAmountRounding"] = chargedAmountRounding,
+        });
+        SetStore(fixture, isk);
+        return fixture;
+    }
+
+    // Before new OrderInfo: StoreInfo copies the store.
+    private static void SetStore(Fixture fixture, bool isk)
+    {
+        var store = Mock.Get(fixture.Store);
+        if (isk)
+        {
+            var currency = new CurrencyModel { CurrencyValue = "is-IS", CurrencyFormat = "C0" };
+            store.SetupGet(x => x.Currency).Returns(currency);
+            store.SetupGet(x => x.Currencies).Returns([currency]);
+        }
+
+        store.SetupGet(x => x.Culture).Returns(new CultureInfoDto { Name = isk ? "is-IS" : "en-US" });
+        store.SetupGet(x => x.ApplyVatOnShipping).Returns(true);
+    }
+
+    private static OrderInfo VectorOrder(Fixture fixture, string vector)
+    {
+        var (fee, lines) = Vectors[vector];
+        var currency = fixture.Store.Currency;
+        var order = new OrderInfo(new OrderData { OrderStatus = OrderStatus.Incomplete }, fixture.Store);
+        order.UpdateOrderlines(lines
+            .Select(line => new OrderLine(
+                fixture.Product(
+                    line.Price.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "",
+                    vat: (line.Rate * 100m).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                line.Quantity,
+                Guid.NewGuid(),
+                order,
+                [],
+                orderDynamic: new OrderDynamicRequest
+                {
+                    Prices = [new Price(line.Price, currency, line.Rate, false, line.FixedDiscount is { } amount ? BestPrice(amount) : null)],
+                }))
+            .ToList());
+
+        if (fee)
+        {
+            order.ShippingProvider = new OrderedShippingProvider(FeeProvider(currency, 5000m), order.StoreInfo);
+            Assert.Equal(1200m, order.ShippingProvider.Price.Vat.Value);
+        }
+
+        return order;
+    }
+
+    // A shipping or payment fee at 24 %.
+    private static JObject FeeProvider(CurrencyModel currency, decimal net) => new()
+    {
+        ["Id"] = 1,
+        ["Key"] = Guid.NewGuid(),
+        ["Title"] = "Fee",
+        ["Price"] = JToken.FromObject(new Price(net, currency, 0.24m, false)),
+    };
+
+    // A customer price: the list price with a fixed discount and no constraints.
+    private static OrderedDiscount BestPrice(decimal amount)
+        => new(Guid.NewGuid(), "Best Price", false, amount, DiscountType.Fixed, [], [], null, false, true);
+
     private static OrderedDiscount PercentageDiscount(decimal amount, bool stackable = false)
         => new(Guid.NewGuid(), "Customer discount", stackable, amount, DiscountType.Percentage,
             [], [], new Constraints(), false, true);
@@ -547,8 +853,10 @@ public class NativeDiscountPriceTests
         string price,
         string target,
         string path = "-1,100,200",
-        bool disableDiscounts = false)
-        => new(new Dictionary<string, string>(), new Dictionary<string, string>
+        bool disableDiscounts = false,
+        string? vat = null)
+    {
+        var properties = new Dictionary<string, string>
         {
             ["id"] = path.Split(',')[^1],
             ["__Key"] = Guid.NewGuid().ToString(),
@@ -565,7 +873,15 @@ public class NativeDiscountPriceTests
             ["price"] = price,
             ["ekmDiscountPrice"] = target,
             ["disableDiscounts"] = disableDiscounts.ToString(),
-        });
+        };
+        if (vat != null)
+        {
+            // A percentage, for example "11".
+            properties["vat"] = vat;
+        }
+
+        return new(new Dictionary<string, string>(), properties);
+    }
 
     private sealed class TestVariant(UmbracoContent content, IStore store, IProduct product) : Variant(content, store)
     {
@@ -586,7 +902,12 @@ public class NativeDiscountPriceTests
         public DiscountEvents Events { get; } = new();
         public IStore Store { get; }
 
-        public Fixture(bool vatIncluded = true, decimal vat = 0, bool useSecondCurrency = false, INodeService? nodeService = null)
+        public Fixture(
+            bool vatIncluded = true,
+            decimal vat = 0,
+            bool useSecondCurrency = false,
+            INodeService? nodeService = null,
+            IDictionary<string, string?>? overrides = null)
         {
             var usd = new CurrencyModel { CurrencyValue = "en-US", CurrencyFormat = "C" };
             var gbp = new CurrencyModel { CurrencyValue = "en-GB", CurrencyFormat = "C" };
@@ -602,7 +923,7 @@ public class NativeDiscountPriceTests
             var stores = new Mock<IStoreService>();
             stores.Setup(x => x.GetStoreByAlias("Web")).Returns(Store);
             stores.Setup(x => x.GetStoreFromCache()).Returns(Store);
-            _configuration = new ConfigurationScope(addServices: services =>
+            _configuration = new ConfigurationScope(overrides: overrides, addServices: services =>
             {
                 services.AddSingleton<IMemoryCache>(_memory);
                 services.AddSingleton(new ProductDiscountService(discounts.Object, Events));
@@ -619,8 +940,8 @@ public class NativeDiscountPriceTests
             });
         }
 
-        public TestProduct Product(string price, string target, bool disableDiscounts = false)
-            => new(Content(price, target, disableDiscounts: disableDiscounts), Store);
+        public TestProduct Product(string price, string target, bool disableDiscounts = false, string? vat = null)
+            => new(Content(price, target, disableDiscounts: disableDiscounts, vat: vat), Store);
 
         public void Dispose()
         {

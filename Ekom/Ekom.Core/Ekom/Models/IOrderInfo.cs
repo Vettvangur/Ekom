@@ -64,8 +64,16 @@ public interface IOrderInfo
     /// <summary>
     /// The remaining amount payable after discounts and applicable gift-card amounts,
     /// including VAT, shipping and payment fees, never below zero.
+    /// Rounded with <c>Ekom:ChargedAmountRounding</c> in ISK stores; see <see cref="ChargedAmountRounding"/>.
     /// </summary>
     ICalculatedPrice ChargedAmount { get; }
+    /// <summary>
+    /// How much ChargedAmount was rounded by Ekom:ChargedAmountRounding (rounded minus unrounded).
+    /// Null when the setting is None or the store currency is not ISK; 0 when the amount was already whole.
+    /// Not VAT: ChargedVat and Vat do not include it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ICalculatedPrice? ChargedAmountRounding => null;
     /// <summary>
     /// The subtotal of all order lines **excluding VAT and before any discounts**.
     /// </summary>

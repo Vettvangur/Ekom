@@ -244,11 +244,11 @@ public class Price : IPrice
             return totals;
         }
 
-        bool perUnit = key.RoundingScope == VatRoundingScope.PerUnit;
+        VatRoundingScope scope = key.RoundingScope;
         totals = new Totals(
             key,
-            ComputeLineTotals(applyDiscount: false, perUnit, key.PerUnitPolicy),
-            ComputeLineTotals(applyDiscount: true, perUnit, key.PerUnitPolicy));
+            ComputeLineTotals(applyDiscount: false, scope, key.PerUnitPolicy),
+            ComputeLineTotals(applyDiscount: true, scope, key.PerUnitPolicy));
         _totals = totals;
 
         return totals;
@@ -292,35 +292,35 @@ public class Price : IPrice
         }
     }
 
-    private (decimal Net, decimal Vat, decimal Gross) ComputeLineTotals(bool applyDiscount, bool perUnit, VatIncludedPerUnitPolicy perUnitPolicy)
+    private (decimal Net, decimal Vat, decimal Gross) ComputeLineTotals(bool applyDiscount, VatRoundingScope scope, VatIncludedPerUnitPolicy perUnitPolicy)
     {
         if (!applyDiscount || Discount == null || DiscountedQuantity >= Quantity)
         {
-            return ComputeTotals(applyDiscount ? DiscountedValue : OriginalValue, Quantity, perUnit, perUnitPolicy);
+            return ComputeTotals(applyDiscount ? DiscountedValue : OriginalValue, Quantity, scope, perUnitPolicy);
         }
 
-        if (!perUnit)
+        if (scope != VatRoundingScope.PerUnit)
         {
             var total = DiscountedValue * DiscountedQuantity
                 + OriginalValue * (Quantity - DiscountedQuantity);
-            return ComputeTotals(total, 1, perUnit, perUnitPolicy);
+            return ComputeTotals(total, 1, scope, perUnitPolicy);
         }
 
-        var discountedTotals = ComputeTotals(DiscountedValue, DiscountedQuantity, perUnit, perUnitPolicy);
-        var fullPriceTotals = ComputeTotals(OriginalValue, Quantity - DiscountedQuantity, perUnit, perUnitPolicy);
+        var discountedTotals = ComputeTotals(DiscountedValue, DiscountedQuantity, scope, perUnitPolicy);
+        var fullPriceTotals = ComputeTotals(OriginalValue, Quantity - DiscountedQuantity, scope, perUnitPolicy);
         return (
             discountedTotals.Net + fullPriceTotals.Net,
             discountedTotals.Vat + fullPriceTotals.Vat,
             discountedTotals.Gross + fullPriceTotals.Gross);
     }
 
-    private (decimal Net, decimal Vat, decimal Gross) ComputeTotals(decimal unit, decimal quantity, bool perUnit, VatIncludedPerUnitPolicy perUnitPolicy)
+    private (decimal Net, decimal Vat, decimal Gross) ComputeTotals(decimal unit, decimal quantity, VatRoundingScope scope, VatIncludedPerUnitPolicy perUnitPolicy)
     {
         string iso = Currency.ISOCurrencySymbol;
 
         if (_storeVatIncludedInPrices)
         {
-            if (perUnit)
+            if (scope == VatRoundingScope.PerUnit)
             {
                 switch (perUnitPolicy)
                 {
@@ -360,7 +360,7 @@ public class Price : IPrice
                         }
                 }
             }
-            else // PerTotal
+            else // PerTotal and PerLineVat
             {
                 var grossRaw = unit * quantity;
                 var net = Calculator.WithoutVat(grossRaw, _storeVAT, iso);
@@ -372,7 +372,7 @@ public class Price : IPrice
         else
         {
             // VAT-exclusive pricing (unchanged)
-            if (perUnit)
+            if (scope == VatRoundingScope.PerUnit)
             {
                 var unitGross = Calculator.WithVat(unit, _storeVAT, iso);
                 var unitVat = unitGross - unit;
@@ -381,6 +381,13 @@ public class Price : IPrice
                 var vat = unitVat * quantity;
                 var gross = unitGross * quantity;
                 return (net, vat, gross);
+            }
+            else if (scope == VatRoundingScope.PerLineVat)
+            {
+                // ERP-style lines: net to 2 decimals, VAT once per line to whole ISK. Non-ISK: same as PerTotal.
+                var net = Calculator.RoundLineNet(unit * quantity, iso);
+                var vat = Calculator.VatFromNet(net, _storeVAT, iso);
+                return (net, vat, net + vat);
             }
             else
             {

@@ -704,9 +704,15 @@ The basket template lists the lines with forms to change the quantity or remove 
     <dt>Total</dt>
     <dd>@basket.GrandTotal.CurrencyString</dd>
 
-    @if (basket.Giftcards.Count > 0)
+    @if (basket.ChargedAmountRounding is { Value: not 0m } rounding)
     {
-        <dt>To pay after gift cards</dt>
+        <dt>Rounding</dt>
+        <dd>@rounding.CurrencyString</dd>
+    }
+
+    @if (basket.Giftcards.Count > 0 || basket.ChargedAmountRounding != null)
+    {
+        <dt>To pay</dt>
         <dd>@basket.ChargedAmount.CurrencyString</dd>
     }
 
@@ -725,6 +731,7 @@ What to know:
 - `OrderLineNotFoundException` means the line is gone, for example because the customer removed it in another tab.
 - The totals add up in every store, because each one is with VAT: `SubTotal.WithVat` is the lines before discounts, `DiscountAmountWithVat` is every product and order discount, and `GrandTotal` adds shipping and the payment fee. To show the summary without VAT, use `SubTotal.WithoutVat`, `DiscountAmountWithOutVat` and `GrandTotalWithOutVat`. `DiscountAmount`, without a suffix, is without VAT in a store whose prices exclude VAT, so do not put it next to totals that include VAT.
 - `GrandTotal` is the order value. `ChargedAmount` is what is left to pay after gift cards, and is what the customer is charged.
+- The Rounding row only appears when `Ekom:ChargedAmountRounding` is set. It is less than one krona, and ISK's default currency format has no decimals, so this example would show `GrandTotal` and the rounding as whole numbers that do not add up to `ChargedAmount`. Show both with two decimals, for example with a `CatalogEvents.CurrencyStringFormat` handler or `ToString("N2", culture)`.
 - `ChargedVat` is the VAT of the whole order, with shipping and the payment fee. `Vat` is the VAT of the lines, plus the VAT of shipping when the store has `ApplyVatOnShipping` on; it does not include VAT on a payment fee.
 - Each change saves the whole basket. Two changes at the same moment, for example from two tabs, can overwrite each other.
 

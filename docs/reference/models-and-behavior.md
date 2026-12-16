@@ -120,7 +120,8 @@ Order totals:
 | --- | --- |
 | `SubTotal` | The lines before discounts, as an `IPrice`. Use `SubTotal.WithVat` or `SubTotal.WithoutVat`. |
 | `GrandTotal` | The order value after discounts, with VAT, shipping and payment fees, before gift cards. |
-| `ChargedAmount` | What the customer still has to pay after gift cards, never below `0`. Use it in payment requests, not `GrandTotal`. |
+| `ChargedAmount` | What the customer still has to pay after gift cards, never below `0`. Use it in payment requests, not `GrandTotal`. In ISK stores it is rounded with `Ekom:ChargedAmountRounding`. |
+| `ChargedAmountRounding` | Rounded minus unrounded `ChargedAmount`. `null` when the setting is off or the currency is not ISK. Not part of `ChargedVat`. |
 | `ChargedVat` | VAT of the whole order: lines, shipping and the payment fee. `GrandTotalWithOutVat + ChargedVat` is `GrandTotal`. |
 | `Vat` | VAT of the lines, plus shipping VAT when `ApplyVatOnShipping` is on for the store. Does not include VAT on the payment fee. |
 | `OrderLineTotal`, `OrderLineTotalWithOutVat` | Total of the lines. |
@@ -140,6 +141,8 @@ Two sets of totals add up in every store, whether or not its prices include VAT:
 | With shipping and the payment fee | `GrandTotal` | `GrandTotalWithOutVat` |
 
 Do not mix the columns, and do not put `DiscountAmount` in either one: in a store whose prices exclude VAT it is the amount without VAT. `SubTotal` is calculated with the store's VAT rate, so in an order whose lines have different VAT rates, `SubTotal.WithVat` minus `DiscountAmountWithVat` can differ from `OrderLineTotal`. See [Grand total and charged amount](../guides/orders-and-baskets.md#grand-total-and-charged-amount).
+
+With `ChargedAmountRounding` set, `ChargedAmount` = max(0, `GrandTotal` - the gift cards that apply) + `ChargedAmountRounding`.
 
 ## Product queries and responses
 

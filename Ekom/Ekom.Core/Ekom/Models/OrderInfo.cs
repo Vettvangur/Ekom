@@ -260,7 +260,7 @@ public class OrderInfo : IOrderInfo
     {
         if (Discount?.Stackable != false)
         {
-            return ChargedAmount.Value;
+            return GetPayableAmount();
         }
 
         using var calculationScope = OrderPricingCalculationScope.Enter(this);
@@ -469,9 +469,52 @@ public class OrderInfo : IOrderInfo
         get
         {
             using var calculationScope = OrderPricingCalculationScope.Enter(this);
-            return new CalculatedPrice(Math.Max(0, GrandTotal.Value - GetApplicableGiftcardAmount()), StoreInfo.Currency);
+            return new CalculatedPrice(RoundPayableAmount(GetPayableAmount()), StoreInfo.Currency);
         }
     }
+
+    /// <inheritdoc />
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ICalculatedPrice? ChargedAmountRounding
+    {
+        get
+        {
+            if (!TryGetChargedAmountRounding(out _))
+            {
+                return null;
+            }
+
+            using var calculationScope = OrderPricingCalculationScope.Enter(this);
+            var payable = GetPayableAmount();
+            return new CalculatedPrice(RoundPayableAmount(payable) - payable, StoreInfo.Currency);
+        }
+    }
+
+    // GrandTotal minus applicable gift cards, never below zero: ChargedAmount before rounding.
+    private decimal GetPayableAmount()
+        => Math.Max(0, GrandTotal.Value - GetApplicableGiftcardAmount());
+
+    // ISK first, so stores in other currencies never read the setting.
+    private bool TryGetChargedAmountRounding(out Rounding rounding)
+    {
+        rounding = Rounding.None;
+        if (!Calculator.IsIsk(StoreInfo.Currency.ISOCurrencySymbol))
+        {
+            return false;
+        }
+
+        // Without Ekom's services (tools, tests) use the default, None, so totals that need no
+        // configuration can still be read, as before the setting existed.
+        rounding = Configuration.Resolver?.GetService<Configuration>()?.ChargedAmountRounding ?? Rounding.None;
+        return rounding != Rounding.None;
+    }
+
+    // Returns the identical decimal (same scale) when rounding is off or the amount is already whole.
+    private decimal RoundPayableAmount(decimal payable)
+        => TryGetChargedAmountRounding(out var rounding) && payable != decimal.Truncate(payable)
+            ? Calculator.EkomRounding(payable, rounding)
+            : payable;
 
     /// <inheritdoc />
     public DateTime CreateDate
