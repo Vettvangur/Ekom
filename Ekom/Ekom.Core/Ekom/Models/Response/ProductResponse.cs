@@ -121,6 +121,12 @@ public class ProductResponse
     public int? Page { get; set; }
     public int ProductCount { get; set; }
     public int TotalProductCount { get; set; }
+
+    /// <summary>True when a search could not be completed. No provider details are exposed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Ignore)]
+    public bool SearchUnavailable { get; internal set; }
+
     public IEnumerable<MetafieldGrouped> Filters { get; set; } = new List<MetafieldGrouped>();
 
     public Dictionary<string, List<PropertySelectorValue>> PropertySelectors { get; } = new();
@@ -280,12 +286,34 @@ public class ProductResponse
         var searchService = scope.ServiceProvider.GetService<ICatalogSearchService>();
 
         if (searchService == null)
+        {
+            SearchUnavailable = true;
             return Enumerable.Empty<IProduct>();
+        }
 
-        var (ids, total) = await SearchProductsAsync(searchService, query, ct);
-
-        if (total <= 0)
-            return Enumerable.Empty<IProduct>();
+        var request = new SearchRequest
+        {
+            SearchQuery = query.SearchQuery,
+            NodeTypeAlias = ["ekmProduct", "ekmCategory", "ekmVariant"],
+            SearchFields = query.SearchFields,
+        };
+        IEnumerable<int> ids;
+        if (searchService is IProductMatchSearch grouped)
+        {
+            var matches = await grouped.GetProductMatchesAsync(request, ct).ConfigureAwait(false);
+            if (matches == null)
+            {
+                SearchUnavailable = true;
+                return Enumerable.Empty<IProduct>();
+            }
+            ids = matches;
+        }
+        else
+        {
+            var result = await searchService.ProductQueryAsync(request, ct).ConfigureAwait(false);
+            if (result.Total <= 0) return Enumerable.Empty<IProduct>();
+            ids = result.Ids;
+        }
 
         var idSet = ids is HashSet<int> hs ? hs : new HashSet<int>(ids);
         return working.Where(p => idSet.Contains(p.Id));
@@ -381,21 +409,18 @@ public class ProductResponse
         return filtered;
     }
 
-    private static async ValueTask<(IEnumerable<int> Ids, long Total)> SearchProductsAsync(
-        ICatalogSearchService searchService,
-        ProductQuery query,
-        CancellationToken ct)
+    // Unlike ProductQuery.Page, SearchRequest.Page is a zero-based offset. Keep that
+    // contract and return the corresponding one-based page number with the filtered total.
+    internal void ApplySearchPaging(SearchRequest request)
     {
-        var request = new SearchRequest
-        {
-            SearchQuery = query.SearchQuery,
-            NodeTypeAlias = new[] { "ekmProduct", "ekmCategory", "ekmVariant" },
-            SearchFields = query.SearchFields
-        };
-
-        ct.ThrowIfCancellationRequested();
-
-        return await searchService.ProductQueryAsync(request, ct);
+        var offset = Math.Max(0, request.Page ?? 0);
+        var size = request.PageSize is > 0 ? request.PageSize.Value : 500;
+        PageSize = size;
+        Page = (int)Math.Min(int.MaxValue, 1L + offset / size);
+        PageCount = (int)((TotalProductCount + (long)size - 1) / size);
+        var page = Products.Skip(offset).Take(size).ToList();
+        Products = page;
+        ProductCount = page.Count;
     }
 
     // =========================

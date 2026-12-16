@@ -122,24 +122,25 @@ public sealed class CatalogSearchTests
     }
 
     [Fact]
-    public async Task ReturnsOnlyPublishedDocumentsAndPreservesProviderTotal()
+    public async Task CountsOnlyResolvedPublishedProducts()
     {
         var fixture = new Fixture();
         var publishedKey = Guid.NewGuid();
         var missingKey = Guid.NewGuid();
         var mediaKey = Guid.NewGuid();
-        fixture.Result = new SearchResult(12,
+        fixture.Result = new SearchResult(3,
             [new Document(publishedKey, UmbracoObjectTypes.Document),
              new Document(missingKey, UmbracoObjectTypes.Document),
              new Document(mediaKey, UmbracoObjectTypes.Media)], [], []);
         var published = new Mock<IPublishedContent>();
         published.SetupGet(x => x.Id).Returns(123);
+        published.SetupGet(x => x.ContentType.Alias).Returns("ekmProduct");
         fixture.PublishedCache.Setup(x => x.GetById(publishedKey)).Returns(published.Object);
 
         var (ids, total) = await fixture.Service.ProductQueryAsync(new SearchRequest { SearchQuery = "shoe" });
 
         Assert.Equal([123], ids);
-        Assert.Equal(12, total);
+        Assert.Equal(1, total);
         Assert.Equal(500, Assert.Single(fixture.Searcher.Invocations).Arguments[9]);
         fixture.PublishedCache.Verify(x => x.GetById(mediaKey), Times.Never);
     }
@@ -162,14 +163,70 @@ public sealed class CatalogSearchTests
 
         var result = await fixture.Service.ProductQueryAsync(new SearchRequest { SearchQuery = "running shoe" });
         Assert.Equal([11], result.Ids);
-        Assert.Equal(2, result.Total);
+        Assert.Equal(1, result.Total);
 
         var custom = await fixture.Service.ProductQueryAsync(new SearchRequest { SearchQuery = "running shoe", ExamineIndex = "Custom" });
         Assert.Equal([13, 11], custom.Ids);
     }
 
+    [Fact]
+    public async Task ProductPagesGroupAcrossProviderBatchesAndKeepTheHighestRank()
+    {
+        var fixture = new Fixture();
+        var variant = Guid.NewGuid();
+        Guid? group = Guid.NewGuid();
+        Guid? owner = Guid.NewGuid();
+        fixture.Navigation.Setup(x => x.TryGetParentKey(variant, out group)).Returns(true);
+        fixture.Navigation.Setup(x => x.TryGetParentKey(group.Value, out owner)).Returns(true);
+        fixture.PublishedCache.Setup(x => x.GetById(variant)).Returns(Mock.Of<IPublishedContent>(x =>
+            x.Key == variant && x.ContentType.Alias == "ekmProductVariant"));
+        var second = Guid.NewGuid();
+        var third = Guid.NewGuid();
+        foreach (var (key, id) in new[] { (owner.Value, 1), (second, 2), (third, 3) })
+            fixture.PublishedCache.Setup(x => x.GetById(key)).Returns(Mock.Of<IPublishedContent>(x =>
+                x.Id == id && x.ContentType.Alias == "ekmProduct"));
+
+        var hits = new[] { variant, second, owner.Value, third };
+        fixture.Batch = skip => new SearchResult(hits.Length,
+            hits.Skip(skip).Take(2).Select(key => new Document(key, UmbracoObjectTypes.Document)).ToArray(), [], []);
+        var request = new SearchRequest { SearchQuery = "running shoe", PageSize = 2 };
+        var first = await fixture.Service.ProductQueryAsync(request);
+        Assert.Equal([1, 2], first.Ids);
+        Assert.Equal(3, first.Total);
+
+        request.Page = 2;
+        var last = await fixture.Service.ProductQueryAsync(request);
+        Assert.Equal([3], last.Ids);
+        Assert.Equal(3, last.Total);
+        request.Page = 3;
+        Assert.Empty((await fixture.Service.ProductQueryAsync(request)).Ids);
+    }
+
+    [Fact]
+    public async Task UnavailableProviderAndInterruptedBatchAreDifferentFromNoMatches()
+    {
+        var request = new SearchRequest { SearchQuery = "running shoe" };
+        var fixture = new Fixture();
+        Assert.Empty((await fixture.Service.GetProductMatchesAsync(request, default))!);
+        var key = Guid.NewGuid();
+        fixture.PublishedCache.Setup(x => x.GetById(key)).Returns(Mock.Of<IPublishedContent>(x =>
+            x.Id == 1 && x.ContentType.Alias == "ekmProduct"));
+        fixture.Batch = skip => skip == 0
+            ? new SearchResult(2, [new Document(key, UmbracoObjectTypes.Document)], [], [])
+            : throw new InvalidOperationException("Provider unavailable");
+        Assert.Null(await fixture.Service.GetProductMatchesAsync(request, default));
+        fixture.Batch = _ => throw new OperationCanceledException();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Service.GetProductMatchesAsync(request, default));
+        fixture.Resolver.Setup(x => x.GetSearcher(It.IsAny<string>())).Returns((ISearcher?)null);
+        Assert.Null(await fixture.Service.GetProductMatchesAsync(request, default));
+        request.ExamineIndex = "MissingIndex";
+        Assert.Null(await fixture.Service.GetProductMatchesAsync(request, default));
+    }
+
     private sealed class Fixture
     {
+        public Func<int, SearchResult>? Batch { get; set; }
+        public Mock<ISearcherResolver> Resolver { get; } = new();
         public Mock<ISearcher> Searcher { get; } = new();
         public Mock<IContentTypeService> ContentTypes { get; } = new();
         public Mock<IVariationContextAccessor> Variation { get; } = new();
@@ -185,11 +242,10 @@ public sealed class CatalogSearchTests
                 It.IsAny<IEnumerable<Facet>>(), It.IsAny<IEnumerable<Sorter>>(),
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AccessContext>(),
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(() => Result);
-            var resolver = new Mock<ISearcherResolver>();
-            resolver.Setup(x => x.GetSearcher(It.IsAny<string>())).Returns(Searcher.Object);
+                .Returns(new InvocationFunc(call => Task.FromResult(Batch?.Invoke((int)call.Arguments[8]) ?? Result)));
+            Resolver.Setup(x => x.GetSearcher(It.IsAny<string>())).Returns(Searcher.Object);
             Service = new CatalogSearchService(
-                NullLogger<CatalogSearchService>.Instance, resolver.Object,
+                NullLogger<CatalogSearchService>.Instance, Resolver.Object,
                 PublishedCache.Object, Variation.Object, ContentTypes.Object,
                 Mock.Of<IIdKeyMap>(), Navigation.Object, new Configuration(new ConfigurationBuilder().Build()));
         }

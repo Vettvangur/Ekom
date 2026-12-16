@@ -289,15 +289,58 @@ public class ProductFilterStoreContextTests
         Assert.Empty(empty.Products);
     }
 
+    [Fact]
+    public async Task SearchPagesUseFilteredStoreProductsAndExposeProviderFailures()
+    {
+        var search = new Mock<ICatalogSearchService>();
+        var grouped = search.As<IProductMatchSearch>();
+        grouped.Setup(x => x.UsesProductPaging(It.IsAny<SearchRequest>())).Returns(true);
+        var request = new SearchRequest { SearchQuery = "shoe", PageSize = 2 };
+        grouped.Setup(x => x.GetProductMatchesAsync(request, default)).ReturnsAsync(new[] { 99, 3, 1, 2 });
+        using var configuration = new ConfigurationScope(addServices: services =>
+        {
+            services.AddSingleton(Mock.Of<IMetafieldService>());
+            services.AddSingleton(search.Object);
+        });
+        var catalog = CreateCatalog(configuration.Instance, new ProductFilterService(), [1, 2, 3]);
+        var first = await catalog.ProductSearchAsync(request);
+        Assert.Equal([3, 1], first.Products.Select(p => p.Id));
+        Assert.Equal(2, first.PageCount);
+        Assert.Equal(3, first.TotalProductCount);
+        Assert.Equal(2, first.ProductCount);
+        Assert.Equal(1, first.Page);
+
+        request.Page = 2;
+        var last = await catalog.ProductSearchAsync(request);
+        Assert.Equal(2, Assert.Single(last.Products).Id);
+        Assert.Equal(1, last.ProductCount);
+        Assert.Equal(2, last.Page);
+        Assert.Equal(3, last.TotalProductCount);
+
+        grouped.Setup(x => x.GetProductMatchesAsync(request, default)).ReturnsAsync(Array.Empty<int>());
+        var empty = await catalog.ProductSearchAsync(request);
+        Assert.False(empty.SearchUnavailable);
+        Assert.Equal(0, empty.TotalProductCount);
+        grouped.Setup(x => x.GetProductMatchesAsync(request, default)).ReturnsAsync((IReadOnlyList<int>?)null);
+        var failed = await catalog.ProductSearchAsync(request);
+        Assert.True(failed.SearchUnavailable);
+        Assert.Empty(failed.Products);
+    }
+
     private static ProductQuery CreateQuery()
         => new() { StoreAlias = "WrongStore", OrderBy = OrderBy.NoOrder };
 
     private static ConfigurationScope CreateConfiguration()
         => new(addServices: services => services.AddSingleton(Mock.Of<IMetafieldService>()));
 
-    private static Catalog CreateCatalog(Configuration configuration, IProductFilterService filter)
+    private static Catalog CreateCatalog(Configuration configuration, IProductFilterService filter, int[]? ids = null)
     {
         var cache = new Mock<IPerStoreIndexedCache<IProduct>>();
+        foreach (var id in ids ?? [])
+        {
+            var product = Mock.Of<IProduct>(p => p.Id == id);
+            cache.Setup(x => x.TryGetById("ActualStore", id, out product)).Returns(true);
+        }
         cache.SetupGet(x => x.Cache).Returns(new ConcurrentDictionary<string, ConcurrentDictionary<Guid, IProduct>>
         {
             ["ActualStore"] = new(),

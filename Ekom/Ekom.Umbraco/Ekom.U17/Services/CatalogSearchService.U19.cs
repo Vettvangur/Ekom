@@ -22,7 +22,7 @@ namespace Ekom.Umb.Services;
 /// registered search provider, so per-field boosts, fuzzy and wildcard settings on
 /// <see cref="ProductQueryBase.SearchFields"/> do not apply here.
 /// </summary>
-internal sealed class CatalogSearchService : ICatalogSearchService
+internal sealed class CatalogSearchService : ICatalogSearchService, IProductMatchSearch
 {
     // Mirrors the legacy Examine default, used when a request carries no page size.
     private const int DefaultMaxResults = 500;
@@ -124,25 +124,45 @@ internal sealed class CatalogSearchService : ICatalogSearchService
         SearchRequest req,
         CancellationToken ct = default)
     {
-        var (content, total) = await SearchAsync(req, ct).ConfigureAwait(false);
-        if (content.Count == 0 || ResolveIndexAlias(req.ExamineIndex) != UmbracoSearchConstants.IndexAliases.PublishedContent)
-            return (content.Select(item => item.Id), total);
-
-        var ids = new List<int>(content.Count);
-
-        foreach (var item in content)
+        if (req == null || !UsesProductPaging(req))
         {
-            if (item.ContentType?.Alias is "ekmProductVariant" or "ekmVariant")
-            {
-                if (VariantProduct(item.Key) is { } product) ids.Add(product.Id);
-            }
-            else
-            {
-                ids.Add(item.Id);
-            }
+            var (content, total) = await SearchAsync(req, ct).ConfigureAwait(false);
+            return (content.Select(item => item.Id), total);
         }
 
-        return (ids.Distinct(), total);
+        var matches = await GetProductMatchesAsync(req, ct).ConfigureAwait(false);
+        if (matches == null) return (Array.Empty<int>(), 0);
+
+        // SearchRequest.Page is the existing zero-based result offset.
+        var take = req.PageSize is > 0 ? req.PageSize.Value : DefaultMaxResults;
+        return (matches.Skip(Math.Max(0, req.Page ?? 0)).Take(take), matches.Count);
+    }
+
+    public bool UsesProductPaging(SearchRequest request) =>
+        ResolveIndexAlias(request.ExamineIndex) == UmbracoSearchConstants.IndexAliases.PublishedContent;
+
+    public async Task<IReadOnlyList<int>?> GetProductMatchesAsync(SearchRequest request, CancellationToken ct)
+    {
+        var ids = new List<int>();
+        if (!UsesProductPaging(request))
+        {
+            var take = request.PageSize is > 0 ? request.PageSize.Value : DefaultMaxResults;
+            var count = await CollectAsync(request, Math.Max(0, request.Page ?? 0), take, false,
+                item => ids.Add(item.Id), ct).ConfigureAwait(false);
+            return count.HasValue ? ids : null;
+        }
+
+        var seen = new HashSet<int>();
+        var total = await CollectAsync(request, 0, DefaultMaxResults, true, item =>
+        {
+            var product = item.ContentType?.Alias is "ekmProductVariant" or "ekmVariant"
+                ? VariantProduct(item.Key)
+                : item;
+            if (product?.ContentType?.Alias == "ekmProduct" && seen.Add(product.Id))
+                ids.Add(product.Id);
+        }, ct).ConfigureAwait(false);
+
+        return total.HasValue ? ids : null;
     }
 
     private IPublishedContent? VariantProduct(Guid variant)
@@ -156,76 +176,72 @@ internal sealed class CatalogSearchService : ICatalogSearchService
     }
 
     private async Task<(IReadOnlyList<IPublishedContent> Content, long Total)> SearchAsync(
-        SearchRequest? req,
-        CancellationToken ct)
+        SearchRequest? req, CancellationToken ct)
+    {
+        var content = new List<IPublishedContent>();
+        var take = req?.PageSize is > 0 ? req.PageSize.Value : DefaultMaxResults;
+        var skip = Math.Max(0, req?.Page ?? 0);
+        var total = await CollectAsync(req, skip, take, false, content.Add, ct).ConfigureAwait(false);
+        return total.HasValue ? (content, total.Value) : (Array.Empty<IPublishedContent>(), 0);
+    }
+
+    // Consume bounded batches in relevance order. Only product searches need every match
+    // to count distinct owners across pages. Never expose a partial page on provider failure.
+    private async Task<long?> CollectAsync(SearchRequest? req, int skip, int take, bool allMatches,
+        Action<IPublishedContent> collect, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-
-        if (req == null || string.IsNullOrWhiteSpace(req.SearchQuery))
-        {
-            return (Array.Empty<IPublishedContent>(), 0);
-        }
+        if (req == null || string.IsNullOrWhiteSpace(req.SearchQuery)) return 0;
 
         var indexAlias = ResolveIndexAlias(req.ExamineIndex);
-
         try
         {
             var searcher = _searcherResolver.GetSearcher(indexAlias);
             if (searcher == null)
             {
                 _logger.LogWarning("No searcher is registered for the search index. Index: {Index}", indexAlias);
-                return (Array.Empty<IPublishedContent>(), 0);
+                return null;
             }
 
             var query = BuildQuery(req.SearchQuery);
-            if (string.IsNullOrWhiteSpace(query))
-            {
-                return (Array.Empty<IPublishedContent>(), 0);
-            }
+            if (string.IsNullOrWhiteSpace(query) || !TryBuildFilters(req, indexAlias, out var filters))
+                return 0;
 
-            if (!TryBuildFilters(req, indexAlias, out var filters))
-            {
-                return (Array.Empty<IPublishedContent>(), 0);
-            }
-
-            var take = req.PageSize is > 0 ? req.PageSize.Value : DefaultMaxResults;
-            var skip = req.Page is > 0 ? req.Page.Value : 0;
             var culture = _variationContextAccessor.VariationContext?.Culture;
-
             var useCatalogRanking = indexAlias == UmbracoSearchConstants.IndexAliases.PublishedContent
                 && req.NodeTypeAlias is { Length: > 0 } && req.NodeTypeAlias.All(CatalogContentIndexer.IsCatalogItem);
-            var result = useCatalogRanking
-                ? await CatalogSearch.SearchAsync(searcher, indexAlias, req.SearchQuery, filters, culture,
-                    AccessContext.BypassProtection(), skip, take, ct).ConfigureAwait(false)
-                : await searcher.SearchAsync(
-                    indexAlias,
-                    query: query,
-                    filters: filters,
-                    culture: string.IsNullOrWhiteSpace(culture) ? null : culture,
-                    accessContext: AccessContext.BypassProtection(),
-                    skip: skip,
-                    take: take,
-                    cancellationToken: ct)
-                .ConfigureAwait(false);
-
-            ct.ThrowIfCancellationRequested();
-
-            var content = new List<IPublishedContent>();
-            foreach (var document in result.Documents)
+            while (true)
             {
-                if (document.ObjectType != UmbracoObjectTypes.Document)
+                var result = useCatalogRanking
+                    ? await CatalogSearch.SearchAsync(searcher, indexAlias, req.SearchQuery, filters, culture,
+                        AccessContext.BypassProtection(), skip, take, ct).ConfigureAwait(false)
+                    : await searcher.SearchAsync(
+                        indexAlias,
+                        query: query,
+                        filters: filters,
+                        culture: string.IsNullOrWhiteSpace(culture) ? null : culture,
+                        accessContext: AccessContext.BypassProtection(),
+                        skip: skip,
+                        take: take,
+                        cancellationToken: ct)
+                    .ConfigureAwait(false);
+
+                ct.ThrowIfCancellationRequested();
+                var count = 0;
+                foreach (var document in result.Documents)
                 {
-                    continue;
+                    ct.ThrowIfCancellationRequested();
+                    count++;
+                    if (document.ObjectType == UmbracoObjectTypes.Document &&
+                        _publishedContentCache.GetById(document.Id) is { } item)
+                        collect(item);
                 }
 
-                var item = _publishedContentCache.GetById(document.Id);
-                if (item != null)
-                {
-                    content.Add(item);
-                }
+                if (!allMatches || count == 0 || (long)skip + count >= result.Total) return result.Total;
+                skip = checked(skip + count);
+                // Keep broad searches bounded without repeatedly sorting deep pages of 500 hits.
+                take = (int)Math.Min(result.Total - skip, 4096);
             }
-
-            return (content, result.Total);
         }
         catch (OperationCanceledException)
         {
@@ -233,8 +249,8 @@ internal sealed class CatalogSearchService : ICatalogSearchService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to query search service. Query: {Query}. Index: {Index}", req.SearchQuery, indexAlias);
-            return (Array.Empty<IPublishedContent>(), 0);
+            _logger.LogError(ex, "Failed to query search service. Index: {Index}", indexAlias);
+            return null;
         }
     }
 

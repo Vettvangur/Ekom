@@ -67,7 +67,7 @@ public sealed class CatalogIndexTests
                 Assert.Equal(expected[offset], Assert.Single(page.Items));
             }
 
-            foreach (var term in new[] { "vítamín", "vitamin", "sjalfsprof", "001234", "0012345678" })
+            foreach (var term in new[] { "vítamín", "vitamin", "sjalfsprof", "001234", "0012345678", "kalk", "baetiefni", "thorskur", "D3" })
             {
                 var result = await service.SearchKeysAsync(UmbracoObjectTypes.Document, term, _catalog, [_productType], false);
                 Assert.Equal(3, result.Total);
@@ -185,6 +185,13 @@ public sealed class CatalogIndexTests
             request.Page = 0;
             request.SearchQuery = "vitamin";
             Assert.Equal(2, (await service.ProductQueryAsync(request)).Total);
+            foreach (var tag in new[] { "kalk", "bætiefni", "baetiefni", "thorskur", "D3" })
+            {
+                request.SearchQuery = tag;
+                Assert.Equal(2, (await service.ProductQueryAsync(request)).Total);
+            }
+            request.SearchQuery = "drafttag";
+            Assert.Empty((await service.ProductQueryAsync(request)).Ids);
             request.SearchQuery = "draft-only";
             Assert.Empty((await service.ProductQueryAsync(request)).Ids);
             types.Verify(x => x.Get("ekmProductVariant"), Times.AtLeastOnce);
@@ -200,8 +207,8 @@ public sealed class CatalogIndexTests
         types = new Mock<IContentTypeService>();
         types.Setup(x => x.Get("ekmProduct")).Returns(Mock.Of<IContentType>(t => t.Key == _productType));
         var cache = new Mock<IPublishedContentCache>();
-        cache.Setup(x => x.GetById(live)).Returns(Mock.Of<IPublishedContent>(x => x.Id == 10));
-        cache.Setup(x => x.GetById(prefix)).Returns(Mock.Of<IPublishedContent>(x => x.Id == 20));
+        cache.Setup(x => x.GetById(live)).Returns(Mock.Of<IPublishedContent>(x => x.Id == 10 && x.ContentType.Alias == "ekmProduct"));
+        cache.Setup(x => x.GetById(prefix)).Returns(Mock.Of<IPublishedContent>(x => x.Id == 20 && x.ContentType.Alias == "ekmProduct"));
         var resolver = Mock.Of<ISearcherResolver>(x => x.GetSearcher(IndexAliases.PublishedContent) == searcher);
         return new CatalogSearchService(NullLogger<CatalogSearchService>.Instance, resolver, cache.Object,
             Mock.Of<IVariationContextAccessor>(), types.Object, Mock.Of<IIdKeyMap>(),
@@ -233,6 +240,8 @@ public sealed class CatalogIndexTests
         product.Setup(x => x.HasProperty(It.IsAny<string>())).Returns(true);
         product.Setup(x => x.GetValue("sku", null, null, published)).Returns(sku);
         product.Setup(x => x.GetValue("barcodes", null, null, published)).Returns("00987, 0012345678");
+        product.Setup(x => x.GetValue("searchTags", null, null, false)).Returns("kalk,bætiefni;Þorskur\nD3,drafttag");
+        product.Setup(x => x.GetValue("searchTags", null, null, true)).Returns("kalk,bætiefni;Þorskur\nD3");
         var title = new Mock<IProperty>();
         title.SetupGet(x => x.Alias).Returns("title");
         title.Setup(x => x.GetValue(null, null, published)).Returns("""{"values":{"is-IS":"D vítamín","en-US":"Vitamin D"}}""");

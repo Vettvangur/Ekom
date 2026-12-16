@@ -2,6 +2,10 @@
 
 @{
     var term = Context.Request.Query["q"].ToString().Trim();
+    const int pageSize = 24;
+    var page = int.TryParse(Context.Request.Query["page"], out var number) && number > 0 && number <= int.MaxValue / pageSize
+        ? number : 1;
+    string PageUrl(int target) => $"{Context.Request.Path}?q={Uri.EscapeDataString(term)}&page={target}";
     const int limit = SearchRequestGuard.MaxPublicSearchQueryLength;
 }
 
@@ -32,14 +36,26 @@
         var response = await _catalog.ProductSearchAsync(new SearchRequest
         {
             SearchQuery = term,
-            PageSize = 24,
+            PageSize = pageSize,
+            Page = (page - 1) * pageSize,
         }, Context.RequestAborted);
 
         <div class="mt-6 flex items-baseline justify-between gap-4">
             <h2 class="break-words font-semibold text-gray-900">Results for “@term”</h2>
             <a href="@Context.Request.Path" class="text-sm font-medium text-indigo-600 hover:underline">Clear</a>
         </div>
-        @if (response.ProductCount == 0)
+        @if (response.SearchUnavailable)
+        {
+            <p role="alert" class="mt-3 text-gray-700">
+                Product search is temporarily unavailable.
+                <a class="font-medium text-indigo-600 hover:underline" href="@PageUrl(page)">Try again</a>
+            </p>
+        }
+        else if (response.TotalProductCount > 0 && response.ProductCount == 0)
+        {
+            <a class="mt-3 block text-indigo-600 hover:underline" href="@PageUrl(1)">Return to the first page of results</a>
+        }
+        else if (response.ProductCount == 0)
         {
             <p class="mt-3 text-gray-600">No products found. Try a different name or SKU.</p>
         }
@@ -66,6 +82,20 @@
                     </li>
                 }
             </ul>
+            @if (response.PageCount > 1)
+            {
+                <nav aria-label="Search results" class="mt-4 flex items-center justify-between gap-4 text-sm">
+                    @if (page > 1)
+                    {
+                        <a rel="prev" class="font-medium text-indigo-600 hover:underline" href="@PageUrl(page - 1)">Previous</a>
+                    }
+                    <span>Page @(page) of @response.PageCount · @response.TotalProductCount products</span>
+                    @if (page < response.PageCount)
+                    {
+                        <a rel="next" class="font-medium text-indigo-600 hover:underline" href="@PageUrl(page + 1)">Next</a>
+                    }
+                </nav>
+            }
         }
     }
 </section>

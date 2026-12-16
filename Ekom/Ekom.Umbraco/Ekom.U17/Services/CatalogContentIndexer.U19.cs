@@ -23,6 +23,23 @@ internal sealed class CatalogContentIndexer : IContentIndexer
     internal static string IdentifierKey(string value) =>
         "id" + Convert.ToHexStringLower(Encoding.UTF8.GetBytes(value.Trim().ToUpperInvariant()));
 
+    private static string? ReadProperty(IContentBase content, string alias, string? culture, bool published)
+    {
+        if (!content.HasProperty(alias)) return null;
+        var value = content.GetValue(alias, culture, null, published)?.ToString();
+        return culture != null && string.IsNullOrWhiteSpace(value)
+            ? content.GetValue(alias, null, null, published)?.ToString()
+            : value;
+    }
+
+    private static string[] ReadSynonyms(string? tags)
+    {
+        if (string.IsNullOrWhiteSpace(tags)) return [];
+        // Split before normalization removes the separators. Tags never count as exact identifiers.
+        return tags.Split([',', ';', '\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(Normalize).Where(tag => tag.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public Task<IEnumerable<IndexField>> GetIndexFieldsAsync(
         IContentBase content, string?[] cultures, bool published, CancellationToken cancellationToken)
     {
@@ -39,10 +56,7 @@ internal sealed class CatalogContentIndexer : IContentIndexer
             var identifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var alias in IdentifierAliases)
             {
-                if (!content.HasProperty(alias)) continue;
-                var value = content.GetValue(alias, culture, null, published)?.ToString();
-                if (culture != null && string.IsNullOrWhiteSpace(value))
-                    value = content.GetValue(alias, null, null, published)?.ToString();
+                var value = ReadProperty(content, alias, culture, published);
                 if (string.IsNullOrWhiteSpace(value)) continue;
 
                 if (alias == "barcodes")
@@ -58,6 +72,13 @@ internal sealed class CatalogContentIndexer : IContentIndexer
                 Keywords = identifiers.Select(IdentifierKey).ToArray(),
                 TextsR1 = texts,
             }, culture, null));
+
+            if (document.ContentType.Alias == "ekmProduct")
+            {
+                var synonyms = ReadSynonyms(ReadProperty(content, "searchTags", culture, published));
+                if (synonyms.Length > 0)
+                    fields.Add(new IndexField("Ekom_SearchTags", new IndexValue { TextsR2 = synonyms }, culture, null));
+            }
 
             var live = culture == null ? document.Published : document.IsCulturePublished(culture);
             fields.Add(new IndexField(Published, new IndexValue { Integers = [live ? 1 : 0] }, culture, null));

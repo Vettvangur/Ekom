@@ -2,6 +2,7 @@ using Ekom.ActionFilters;
 using Ekom.Models;
 using Ekom.Services;
 using Ekom.Utilities;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ekom.Controllers;
@@ -633,6 +634,9 @@ public class EkomCatalogController : ControllerBase
     public async Task<IActionResult> ProductSearchAsync([FromBody] SearchRequest req, CancellationToken ct = default)
     {
         ProductResponse products = await API.Catalog.Instance.ProductSearchAsync(req, ct: ct);
+
+        if (products.SearchUnavailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, products);
 
         return Ok(products);
     }
