@@ -787,7 +787,8 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     menu?.querySelectorAll<HTMLButtonElement>('button').forEach(item => { item.disabled = true; });
     try {
       const updated = await this.api.changeOrderStates(order.uniqueId, order.status.revision, value === 'Fulfilled' ? 'Fulfill' : value, fireEvents);
-      this.showStatusResult(updated, 'Fulfillment status updated.');
+      const closed = order.status.orderStatus === 'Open' && updated.orderStatus === 'Closed';
+      this.showStatusResult(updated, closed ? 'Order fulfilled and closed automatically.' : 'Fulfillment status updated.');
     } catch (error) {
       this.showError(getErrorMessage(error, 'Error updating fulfillment status.'));
     } finally {
@@ -900,6 +901,9 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     try {
       const status = await this.api.changeOrderStates(order.uniqueId, order.status.revision, action, this.notifyOrderStatus);
       if (this.selectedOrder?.uniqueId !== order.uniqueId) return;
+      if (action === 'Fulfill' && order.status.orderStatus === 'Open' && status.orderStatus === 'Closed') {
+        this.showSuccess('Order fulfilled and closed automatically.');
+      }
       order.status = status;
       this.selectedOrder = await this.api.orderInfo(order.uniqueId);
       await Promise.all([this.loadOrderLogs(order.uniqueId), this.loadOrderActions(order.uniqueId),
@@ -1269,10 +1273,10 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
         ? `<button type="button" class="btn-reset ekmOrderActivityLog__toggle" data-action="toggle-activity-log" data-log-index="${index}">${isExpanded ? 'Show less' : 'Show more'}</button>`
         : '';
 
-      return `<tr><td class="ekmOrderActivityLog__date">${escapeHtml(formatDate(log.date))}</td><td><span class="ekom-log-type ${this.getActivityLogTypeClass(log)}">${log.logType === activityLogTypeSuccess ? 'Success' : log.logType === activityLogTypeAlert ? 'Alert' : 'Info'}</span></td><td><div class="ekmOrderActivityLog__message${isExpanded ? ' ekmOrderActivityLog__message--expanded' : ''}">${escapeHtml(message)}</div>${toggle}</td></tr>`;
+      return `<tr><td class="ekmOrderActivityLog__date">${escapeHtml(formatDate(log.date))}</td><td><span class="ekom-log-type ${this.getActivityLogTypeClass(log)}">${log.logType === activityLogTypeSuccess ? 'Success' : log.logType === activityLogTypeAlert ? 'Alert' : 'Info'}</span></td><td class="ekom-log-actor">${escapeHtml(log.userName?.trim() || 'Unknown')}</td><td><div class="ekmOrderActivityLog__message${isExpanded ? ' ekmOrderActivityLog__message--expanded' : ''}">${escapeHtml(message)}</div>${toggle}</td></tr>`;
     }).join('');
 
-    return `<div class="ekmOrderActivityLog"><h4>Activity log</h4><div class="ekom-log-scroll"><table class="ekom-log-table"><thead><tr><th>Date</th><th>Type</th><th>Message</th></tr></thead><tbody>${activityLogs}</tbody></table></div></div>`;
+    return `<div class="ekmOrderActivityLog"><h4>Activity log</h4><div class="ekom-log-scroll"><table class="ekom-log-table"><thead><tr><th>Date</th><th>Type</th><th class="ekom-log-actor">Actor</th><th>Message</th></tr></thead><tbody>${activityLogs}</tbody></table></div></div>`;
   }
 
   private getActivityLogTypeClass(log: OrderActivityLog): string {

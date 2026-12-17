@@ -76,8 +76,8 @@ internal sealed class OrderStateService : IOrderStateService
         var acceptedAttempt = manager || openingDraft
             ? await CheckoutPaymentAttemptService.CheckStatusChangeAsync(db, orderId, openingDraft, ct).ConfigureAwait(false)
             : null;
-        // A correction in the manager changes only the selected status, even for Paid / Fulfilled orders.
-        if (!manager)
+        // Only a new fulfillment can close an order from Manager. Other corrections stay independent.
+        if (!manager || (request.Action == "Fulfill" && before.FulfillmentStatus != FulfillmentStatus.Fulfilled))
             OrderStateRules.AutoClose(data, _configuration.AutoClosePaidAndFulfilledOrders(data.StoreAlias));
         data.OrderStatusCol = OrderStateRules.Project(data);
         data.StatusRevision = checked(data.StatusRevision + 1);

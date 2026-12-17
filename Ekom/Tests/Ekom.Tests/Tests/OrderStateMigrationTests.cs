@@ -442,6 +442,52 @@ public sealed class OrderStateMigrationTests
         fixture.Stock.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(null, null, OrderStatus.Closed)]
+    [InlineData(true, null, OrderStatus.Closed)]
+    [InlineData(false, null, OrderStatus.Open)]
+    [InlineData(true, false, OrderStatus.Open)]
+    [InlineData(false, true, OrderStatus.Closed)]
+    public async Task ManagerFulfillmentRespectsStoreAndGlobalClosingSettings(
+        bool? global, bool? store, OrderStatus expected)
+    {
+        using var fixture = new Fixture();
+        fixture.Settings["Ekom:AutoClosePaidAndFulfilledOrders"] = global?.ToString();
+        fixture.Settings["Ekom:Stores:main:AutoClosePaidAndFulfilledOrders"] = store?.ToString();
+        var id = await fixture.AddPaidOrderWithLineAsync();
+
+        var result = await fixture.Service.ChangeAsync(id, new(1, "Fulfill"));
+
+        Assert.Equal(expected, result.OrderStatus);
+        Assert.Equal(FulfillmentStatus.Fulfilled, result.FulfillmentStatus);
+        Assert.Equal(2, result.Revision);
+        using var db = fixture.Factory.GetDatabase();
+        Assert.Equal(expected, db.OrderData.Single(x => x.UniqueId == id).Status.OrderStatus);
+        var log = db.OrderActivityLog.Single(x => x.Key == id);
+        Assert.Equal(expected == OrderStatus.Closed, log.Log.EndsWith(". Closed automatically.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ManagerAutoCloseRequiresNewFullFulfillmentAndHonorsReopening()
+    {
+        using var fixture = new Fixture();
+        var id = await fixture.AddPaidOrderWithLineAsync();
+        await fixture.Service.ChangeAsync(id, new(1, "PaymentPending"));
+        var unpaid = await fixture.Service.ChangeAsync(id, new(2, "Fulfill"));
+        Assert.Equal(OrderStatus.Open, unpaid.OrderStatus);
+        var paid = await fixture.Service.ChangeAsync(id, new(3, "PaymentPaid"));
+        Assert.Equal(OrderStatus.Open, paid.OrderStatus);
+        var repeated = await fixture.Service.ChangeAsync(id, new(4, "Fulfill"));
+        Assert.Equal(OrderStatus.Open, repeated.OrderStatus);
+
+        await fixture.Service.ChangeAsync(id, new(5, "Close"));
+        await fixture.Service.ChangeAsync(id, new(6, "Reopen"));
+        await fixture.Service.ChangeAsync(id, new(7, "Packed"));
+        var reopened = await fixture.Service.ChangeAsync(id, new(8, "Fulfill", Notify: true));
+        Assert.True(reopened.AutoCloseSuppressed);
+        Assert.Equal(OrderStatus.Open, reopened.OrderStatus);
+    }
+
     [Fact]
     public async Task EveryStatusChangeRaisesItsOwnEvent()
     {
@@ -480,8 +526,7 @@ public sealed class OrderStateMigrationTests
             await fixture.Service.ChangeAsync(id, new(3, "Picked"));
             await fixture.Service.ChangeAsync(id, new(4, "Packed", Notify: true));
             await fixture.Service.ChangeAsync(id, new(5, "Fulfill", Notify: true));
-            await fixture.Service.ChangeAsync(id, new(6, "Close", Notify: true));
-            await fixture.Service.ChangeAsync(id, new(7, "Reopen", Notify: true));
+            await fixture.Service.ChangeAsync(id, new(6, "Reopen", Notify: true));
         }
         finally
         {
@@ -491,13 +536,13 @@ public sealed class OrderStateMigrationTests
         }
 
         // Setting the status an order already has raises nothing, and neither does a change made with
-        // events switched off (Picked). A manager closes a paid order explicitly.
+        // events switched off (Picked). Fulfillment and automatic closing share one revision.
         Assert.Equal(new[]
         {
             "Fulfillment:Unfulfilled->Picking:True",
             "Fulfillment:Picked->Packed:True",
-            "Fulfillment:Packed->Fulfilled:True",
             "Order:Open->Closed:True",
+            "Fulfillment:Packed->Fulfilled:True",
             "Order:Closed->Open:True",
         }, raised);
     }
@@ -640,6 +685,7 @@ public sealed class OrderStateMigrationTests
     {
         private readonly SqliteConnection _connection;
         private readonly MemoryCache _cache = new(new MemoryCacheOptions());
+        public IConfiguration Settings { get; }
         public DatabaseFactory Factory { get; }
         public OrderStateService Service { get; }
         public Mock<IOrderStatusPersistenceHandler> Handler { get; } = new(MockBehavior.Strict);
@@ -656,6 +702,7 @@ public sealed class OrderStateMigrationTests
                 ["ConnectionStrings:umbracoDbDSN_ProviderName"] = "Microsoft.Data.Sqlite",
                 ["Ekom:AutoClosePaidAndFulfilledOrders"] = autoClose.ToString(),
             }).Build();
+            Settings = root;
             Factory = new DatabaseFactory(root, Mock.Of<IHostEnvironment>(x => x.ContentRootPath == AppContext.BaseDirectory));
             if (path == null) new DatabaseService(Factory, NullLogger<DatabaseService>.Instance, new StockReservationReadiness()).CreateTables();
             var access = new Mock<IManagerAccessService>();
@@ -672,6 +719,18 @@ public sealed class OrderStateMigrationTests
             var id = Guid.NewGuid();
             using var db = Factory.GetDatabase();
             db.Insert(new OrderData { UniqueId = id, StoreAlias = store, OrderStatusCol = status, OrderInfo = "{}", TotalAmount = 123.45m, Currency = "ISK" });
+            return id;
+        }
+
+        public async Task<Guid> AddPaidOrderWithLineAsync()
+        {
+            using var basket = new CheckoutPaymentWindowFixture(reservations: false);
+            using var source = basket.Database.Factory.GetDatabase();
+            var payload = source.OrderData.Single(x => x.UniqueId == basket.OrderId).OrderInfo;
+            var id = Add("ReadyForDispatch");
+            using var db = Factory.GetDatabase();
+            db.OrderData.Where(x => x.UniqueId == id).Set(x => x.OrderInfo, payload).Update();
+            await Service.MigrateAsync();
             return id;
         }
 
