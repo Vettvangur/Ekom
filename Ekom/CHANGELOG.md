@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.2](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.6.1...Ekom-v1.6.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **manager:** speed up order searches and cancel superseded requests ([#1368](https://github.com/Vettvangur/Ekom/issues/1368)) ([16612fd](https://github.com/Vettvangur/Ekom/commit/16612fd3abc84f7493e9ed506a2398467ec536da))
+
 ## [1.6.1](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.6.0...Ekom-v1.6.1) (2026-12-16)
 
 
