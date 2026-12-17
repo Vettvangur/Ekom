@@ -226,31 +226,7 @@ public class ManagerRepository
         bool? needsReview = search.NeedsReview;
         IReadOnlyCollection<string>? views = search.Views;
 
-        string whereClause = GenerateWhereClause(orderStatus, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode) + ManagerCurrencyScope.Predicate(currency);
-
-        const string openReviewExists = "EXISTS (SELECT 1 FROM EkomOrderReviews r WHERE r.OrderId = EkomOrders.UniqueId AND r.ResolvedUtc IS NULL)";
-        string review = needsReview.HasValue ? needsReview.Value ? $" AND {openReviewExists}" : $" AND NOT {openReviewExists}" : string.Empty;
-        whereClause += review;
-
-        var sqlBuilder = new StringBuilder($"SELECT CASE WHEN {openReviewExists} THEN 1 ELSE 0 END AS NeedsReview,ReferenceId,UniqueId,OrderNumber,OrderStatusCol,OrderStateCol,PaymentStateCol,FulfillmentStateCol,OriginalOrderStatusCol,FulfilledQuantitiesJson,StatusMappingVersion,StatusRevision,AutoCloseSuppressed,CustomerEmail,CustomerName,CustomerId,CustomerUsername,ShippingCountry,TotalAmount,Currency,StoreAlias,CreateDate,UpdateDate,PaidDate FROM EkomOrders {whereClause} ORDER BY ReferenceId desc");
-        var sqlTotalBuilder = new StringBuilder($"SELECT COUNT(ReferenceId) as Count, AVG(TotalAmount) as AverageAmount, SUM(TotalAmount) as TotalAmount, {CurrencyCountSql("COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN')")} as CurrencyCount, MIN(Currency) as Currency FROM EkomOrders {whereClause}");
-
-        int _page = search.Page;
-        int _pageSize = search.PageSize;
-        int offset = (_page - 1) * _pageSize;
-
-        if (_databaseFactory.IsSqlite)
-        {
-            sqlBuilder.Append(" LIMIT @pageSize OFFSET @offset;");
-        }
-        else
-        {
-            sqlBuilder.Append(" OFFSET @offset ROWS\r\nFETCH NEXT @pageSize ROWS ONLY;");
-        }
-
-        string sqlQuery = sqlBuilder.ToString();
-        string sqlTotalQuery = sqlTotalBuilder.ToString();
-
+        int offset = (search.Page - 1) * search.PageSize;
         string? paymentProviderValue = null;
         if (!string.IsNullOrEmpty(paymentProvider) && Guid.TryParse(paymentProvider, out Guid parsedPaymentProvider))
         {
@@ -281,105 +257,152 @@ public class ManagerRepository
             trackingTerm = string.IsNullOrWhiteSpace(trackingTerm) ? null : trackingTerm.Trim(),
             trackingContent = string.IsNullOrWhiteSpace(trackingContent) ? null : trackingContent.Trim(),
             trackingClickId = string.IsNullOrWhiteSpace(trackingClickId) ? null : trackingClickId.Trim(),
-            pageSize = _pageSize,
+            pageSize = search.PageSize,
             offset
         };
 
-        await using DbContext db = _databaseFactory.GetDatabase();
+        var filters = new StringBuilder();
+        AppendSharedFilters(filters, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode);
+        filters.Append(ManagerCurrencyScope.Predicate(currency));
 
-        ConfigureCouponComparison(db, couponCode);
-
-        var orders = await db.QueryToListAsync<OrderListItem>(sqlQuery, ct, param);
-        // The view counts ride on the totals query, so the orders are read once for both.
         var requested = views ?? Array.Empty<string>();
         var flags = ViewFlags(requested);
-        OrderListDataTotals totals;
-        IReadOnlyList<OrderViewCount>? viewCounts = null;
-        if (flags.Keys.Count == 0 && !flags.NeedsReview)
+        flags.Dates.Add(DatePredicate(orderStatus));
+        if (flags.NeedsReview) flags.Dates.Add(DatePredicate(NeedsReviewView));
+        string dates = string.Join(" OR ", flags.Dates.Select(date => $"({date})"));
+
+        const string openReviewExists = "EXISTS (SELECT 1 FROM EkomOrderReviews r WHERE r.OrderId = EkomOrders.UniqueId AND r.ResolvedUtc IS NULL)";
+        string review = needsReview.HasValue ? needsReview.Value ? $" AND {openReviewExists}" : $" AND NOT {openReviewExists}" : string.Empty;
+        string selected = DatePredicate(orderStatus) + StatusPredicate(orderStatus, inlineStatus: false) + review;
+        string paging = _databaseFactory.IsSqlite ? "LIMIT @pageSize OFFSET @offset" : "OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY";
+        const string selectOrders = $"SELECT CASE WHEN {openReviewExists} THEN 1 ELSE 0 END AS NeedsReview,ReferenceId,UniqueId,OrderNumber,OrderStatusCol,OrderStateCol,PaymentStateCol,FulfillmentStateCol,OriginalOrderStatusCol,FulfilledQuantitiesJson,StatusMappingVersion,StatusRevision,AutoCloseSuppressed,CustomerEmail,CustomerName,CustomerId,CustomerUsername,ShippingCountry,TotalAmount,Currency,StoreAlias,CreateDate,UpdateDate,PaidDate FROM EkomOrders";
+
+        // The list, tabs and column counts can have different status and date scopes.
+        // Apply only their common filters once, before narrowing each result separately.
+        var sql = new StringBuilder();
+        string source = "EkomOrders";
+        string shared = filters.ToString();
+        bool hasQuery = !string.IsNullOrEmpty(query);
+        if (hasQuery)
         {
-            totals = db.Execute<OrderListDataTotals>(sqlTotalQuery, param);
+            sql.AppendLine(CollectOrderMatchesSql(dates, shared));
+            source = $"{OrderMatches} AS EkomOrders";
+            shared = string.Empty;
+            sql.AppendLine($"{selectOrders} WHERE ReferenceId IN (SELECT ReferenceId FROM {source} WHERE {selected} ORDER BY ReferenceId DESC {paging}) ORDER BY ReferenceId DESC;");
         }
         else
         {
-            var shared = new StringBuilder();
-            AppendSharedFilters(shared, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode);
-            shared.Append(ManagerCurrencyScope.Predicate(currency));
-            string selected = DatePredicate(orderStatus) + StatusPredicate(orderStatus, inlineStatus: false) + review;
-            flags.Dates.Add(DatePredicate(orderStatus));
+            // Browsing can take the newest orders directly in primary key order.
+            sql.AppendLine($"{selectOrders} WHERE {selected}{shared} ORDER BY ReferenceId DESC {paging};");
+        }
 
-            // SQL Server cannot aggregate an expression that contains a subquery (the review filter),
-            // so each row is flagged in an inner query and the flags are aggregated outside it.
-            var sql = new StringBuilder("SELECT COUNT(CASE WHEN Selected = 1 THEN ReferenceId END), AVG(CASE WHEN Selected = 1 THEN TotalAmount END), SUM(CASE WHEN Selected = 1 THEN TotalAmount END), ").Append(CurrencyCountSql("CASE WHEN Selected = 1 THEN COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN') END")).Append(", MIN(CASE WHEN Selected = 1 THEN Currency END)")
+        bool hasViews = flags.Keys.Count != 0 || flags.NeedsReview;
+        if (hasViews)
+        {
+            // SQL Server cannot aggregate an expression containing a review subquery.
+            // Set the flags in the inner query and aggregate them outside it.
+            sql.Append("SELECT COUNT(CASE WHEN Selected = 1 THEN ReferenceId END), AVG(CASE WHEN Selected = 1 THEN TotalAmount END), SUM(CASE WHEN Selected = 1 THEN TotalAmount END), ").Append(CurrencyCountSql("CASE WHEN Selected = 1 THEN COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN') END")).Append(", MIN(CASE WHEN Selected = 1 THEN Currency END)")
                 .Append(string.Concat(flags.Keys.Select((_, index) => $", SUM(C{index})")))
                 .Append(" FROM (SELECT ReferenceId, TotalAmount, Currency, CASE WHEN ").Append(selected).Append(" THEN 1 ELSE 0 END AS Selected").Append(string.Concat(flags.Columns.Select(column => ", " + column)))
-                .Append(" FROM EkomOrders WHERE (").Append(string.Join(" OR ", flags.Dates.Select(date => $"({date})"))).Append(')')
-                .Append(shared).Append(") ViewFlags");
-
-            var rows = await db.QueryToListAsync(reader =>
-            {
-                // Aggregates over no rows are NULL.
-                decimal Number(int i) => reader.IsDBNull(i) ? 0 : Convert.ToDecimal(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture);
-                var row = new OrderListDataTotals
-                {
-                    Count = (int)Number(0),
-                    AverageAmount = Number(1),
-                    TotalAmount = Number(2),
-                    CurrencyCount = (int)Number(3),
-                    Currency = reader.IsDBNull(4) ? null : reader.GetString(4),
-                };
-                return (Totals: row, Counts: flags.Keys.Select((_, index) => (int)Number(5 + index)).ToArray());
-            }, sql.ToString(), param).ConfigureAwait(false);
-
-            totals = rows[0].Totals;
-            int? needsReviewCount = flags.NeedsReview ? await NeedsReviewCountAsync(db, shared.ToString(), param).ConfigureAwait(false) : null;
-            viewCounts = ViewCounts(requested, flags.Keys, rows[0].Counts, needsReviewCount);
+                .AppendLine($" FROM {source} WHERE ({dates}){shared}) ViewFlags;");
+            if (flags.NeedsReview) sql.AppendLine(NeedsReviewCountSql(source, shared) + ";");
+        }
+        else
+        {
+            sql.AppendLine($"SELECT COUNT(ReferenceId), AVG(TotalAmount), SUM(TotalAmount), {CurrencyCountSql("COALESCE(NULLIF(UPPER(Currency), ''), 'UNKNOWN')")}, MIN(Currency) FROM {source} WHERE {selected}{shared};");
         }
 
+        bool reviewOnly = SplitNeedsReview(orderStatus, out string states);
+        var facets = search.StatusCounts ? Models.Orders.OrderStateQuery.Facets(states) : null;
+        if (facets is { } counts)
+        {
+            var statusFlags = counts.Payment.Concat(counts.Fulfillment).ToList();
+            string scope = shared + review + (reviewOnly ? $" AND {openReviewExists}" : string.Empty);
+            sql.Append("SELECT ").Append(string.Join(", ", statusFlags.Select((_, index) => $"SUM(S{index})")))
+                .Append(" FROM (SELECT ").Append(string.Join(", ", statusFlags.Select((flag, index) => $"CASE WHEN {flag.Predicate} THEN 1 ELSE 0 END AS S{index}")))
+                .AppendLine($" FROM {source} WHERE {DatePredicate(orderStatus)}{scope} AND {counts.Scope}) StatusFlags;");
+        }
+        if (hasQuery) sql.AppendLine($"DROP TABLE {OrderMatches};");
+
+        await using DbContext db = _databaseFactory.GetDatabase();
+        ConfigureCouponComparison(db, couponCode);
+        await using var results = await new CommandInfo(db, sql.ToString(), param).ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var orders = await results.QueryToListAsync<OrderListItem>(ct).ConfigureAwait(false);
+        var reader = results.Reader;
+        await ReadAggregateAsync(reader, ct).ConfigureAwait(false);
+        // Aggregates over no rows are NULL.
+        decimal Number(int i) => reader.IsDBNull(i) ? 0 : Convert.ToDecimal(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture);
+        var totals = new OrderListDataTotals
+        {
+            Count = (int)Number(0),
+            AverageAmount = Number(1),
+            TotalAmount = Number(2),
+            CurrencyCount = (int)Number(3),
+            Currency = reader.IsDBNull(4) ? null : reader.GetString(4),
+        };
         if (!string.IsNullOrWhiteSpace(currency)) { totals.CurrencyCount = 1; totals.Currency = ManagerCurrencyScope.Code(currency); }
 
-        var orderListData = new OrderListData(orders, totals, GetStoreCurrency(store))
+        var result = new OrderListData(orders, totals, GetStoreCurrency(store))
         {
-            Page = _page,
-            PageSize = _pageSize,
-            ViewCounts = viewCounts,
+            Page = search.Page,
+            PageSize = search.PageSize,
         };
-
-        if (search.StatusCounts)
+        if (hasViews)
         {
-            bool reviewOnly = SplitNeedsReview(orderStatus, out string states);
-            if (Models.Orders.OrderStateQuery.Facets(states) is { } facets)
+            var viewCounts = flags.Keys.Select((_, index) => (int)Number(5 + index)).ToArray();
+            int? needsReviewCount = null;
+            if (flags.NeedsReview)
             {
-                var filters = new StringBuilder();
-                AppendSharedFilters(filters, query, store, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode);
-                filters.Append(ManagerCurrencyScope.Predicate(currency)).Append(review);
-                if (reviewOnly) filters.Append(" AND ").Append(openReviewExists);
-
-                var statusFlags = facets.Payment.Concat(facets.Fulfillment).ToList();
-                // The flags are aggregated outside the query that sets them: see the view counts above.
-                var sql = new StringBuilder("SELECT ").Append(string.Join(", ", statusFlags.Select((_, index) => $"SUM(S{index})")))
-                    .Append(" FROM (SELECT ").Append(string.Join(", ", statusFlags.Select((flag, index) => $"CASE WHEN {flag.Predicate} THEN 1 ELSE 0 END AS S{index}")))
-                    .Append(" FROM EkomOrders WHERE ").Append(DatePredicate(orderStatus)).Append(filters).Append(" AND ").Append(facets.Scope).Append(") StatusFlags");
-
-                var rows = await db.QueryToListAsync(reader => statusFlags.Select((flag, index) => new OrderStatusCount
-                {
-                    Status = flag.Status,
-                    // SUM over no rows is NULL.
-                    Count = reader.IsDBNull(index) ? 0 : Convert.ToInt32(reader.GetValue(index), System.Globalization.CultureInfo.InvariantCulture),
-                }).ToList(), sql.ToString(), param).ConfigureAwait(false);
-
-                orderListData.PaymentCounts = rows[0].Take(facets.Payment.Count).ToList();
-                orderListData.FulfillmentCounts = rows[0].Skip(facets.Payment.Count).ToList();
+                await ReadAggregateAsync(reader, ct).ConfigureAwait(false);
+                needsReviewCount = (int)Number(0);
             }
+            result.ViewCounts = ViewCounts(requested, flags.Keys, viewCounts, needsReviewCount);
         }
+        if (facets is { } dimensions)
+        {
+            await ReadAggregateAsync(reader, ct).ConfigureAwait(false);
+            var statusCounts = dimensions.Payment.Concat(dimensions.Fulfillment).Select((flag, index) => new OrderStatusCount
+            {
+                Status = flag.Status,
+                Count = (int)Number(index),
+            }).ToList();
+            result.PaymentCounts = statusCounts.Take(dimensions.Payment.Count).ToList();
+            result.FulfillmentCounts = statusCounts.Skip(dimensions.Payment.Count).ToList();
+        }
+        // Execute the trailing DROP even on providers that step through a batch lazily.
+        if (hasQuery) await reader.NextResultAsync(ct).ConfigureAwait(false);
+        return result;
+    }
 
-        return orderListData;
+    private static async Task ReadAggregateAsync(DbDataReader reader, CancellationToken ct)
+    {
+        if (!await reader.NextResultAsync(ct).ConfigureAwait(false) || !await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The order search did not return the expected totals.");
+        }
+    }
+
+    private string OrderMatches => _databaseFactory.IsSqlite ? "temp.EkomOrderMatches" : "#EkomOrderMatches";
+
+    internal string CollectOrderMatchesSql(string dates, string shared)
+    {
+        // All columns are available from the SQL Server store/date index. Keep the large
+        // order snapshot and customer details out of the temporary table.
+        const string columns = "ReferenceId, UniqueId, CreateDate, PaidDate, OrderStatusCol, OrderStateCol, PaymentStateCol, FulfillmentStateCol, TotalAmount, Currency";
+        string collect = _databaseFactory.IsSqlite
+            ? $"DROP TABLE IF EXISTS {OrderMatches}; CREATE TEMP TABLE EkomOrderMatches AS SELECT {columns}"
+            : $"SELECT {columns} INTO {OrderMatches}";
+        return $"{collect} FROM EkomOrders WHERE ({dates}){shared};";
     }
 
     /// <summary>
     /// Counts the orders matching each view in a single scan, instead of one search per view.
     /// Views that are not recognised are left out of the result.
     /// </summary>
-    public async Task<IReadOnlyList<OrderViewCount>> GetOrderViewCountsAsync(DateTime start, DateTime end, string query, string store, IReadOnlyCollection<string> views, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
+    public Task<IReadOnlyList<OrderViewCount>> GetOrderViewCountsAsync(DateTime start, DateTime end, string query, string store, IReadOnlyCollection<string> views, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string? couponCode = null, string? shippingProvider = null, string? giftcardCode = null, string? currency = null)
+        => GetOrderViewCountsAsync(start, end, query, store, views, paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode, currency, CancellationToken.None);
+
+    internal async Task<IReadOnlyList<OrderViewCount>> GetOrderViewCountsAsync(DateTime start, DateTime end, string query, string store, IReadOnlyCollection<string> views, string paymentProvider, string productSku, string trackingSource, string trackingMedium, string trackingCampaign, string trackingTerm, string trackingContent, string trackingClickId, string? couponCode, string? shippingProvider, string? giftcardCode, string? currency, CancellationToken ct)
     {
         var (keys, columns, dates, needsReview) = ViewFlags(views);
 
@@ -431,12 +454,14 @@ public class ManagerRepository
                     counts[i] = reader.IsDBNull(i) ? 0 : Convert.ToInt32(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture);
                 }
                 return counts;
-            }, sql.ToString(), param).ConfigureAwait(false);
+            }, sql.ToString(), param, ct).ConfigureAwait(false);
 
             if (rows.Count > 0) totals = rows[0];
         }
 
-        int? needsReviewCount = needsReview ? await NeedsReviewCountAsync(db, shared.ToString(), param).ConfigureAwait(false) : null;
+        int? needsReviewCount = needsReview
+            ? await db.ExecuteAsync<int>(NeedsReviewCountSql("EkomOrders", shared.ToString()), ct, param).ConfigureAwait(false)
+            : null;
 
         return ViewCounts(views, keys, totals, needsReviewCount);
     }
@@ -456,12 +481,8 @@ public class ManagerRepository
     /// lets the database start from the few open reviews; as one more flag on the scan that counts
     /// the other views it is looked up for every order of the period.
     /// </summary>
-    private static async Task<int> NeedsReviewCountAsync(DbContext db, string shared, object param)
-    {
-        string sql = $"SELECT COUNT(ReferenceId) FROM EkomOrders WHERE {DatePredicate(NeedsReviewView)}{shared}{StatusPredicate(NeedsReviewView, inlineStatus: true)}";
-        var rows = await db.QueryToListAsync(reader => Convert.ToInt32(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), sql, param).ConfigureAwait(false);
-        return rows.Count > 0 ? rows[0] : 0;
-    }
+    private static string NeedsReviewCountSql(string source, string shared)
+        => $"SELECT COUNT(ReferenceId) FROM {source} WHERE {DatePredicate(NeedsReviewView)}{shared}{StatusPredicate(NeedsReviewView, inlineStatus: true)}";
 
     // The counts in the order the views were asked for.
     private static List<OrderViewCount> ViewCounts(IEnumerable<string> views, List<string> keys, int[] counts, int? needsReviewCount)
@@ -480,7 +501,7 @@ public class ManagerRepository
     private const int MaxOrderViewCounts = 20;
 
     // One flag column per recognised view, and the date ranges those views filter on. The view of
-    // orders that need review is not flagged: it is counted on its own, see NeedsReviewCountAsync.
+    // orders that need review is not flagged: it is counted on its own, see NeedsReviewCountSql.
     private static (List<string> Keys, List<string> Columns, HashSet<string> Dates, bool NeedsReview) ViewFlags(IEnumerable<string> views)
     {
         var keys = new List<string>();
@@ -642,21 +663,16 @@ ORDER BY {bucketDateExpression}";
                 whereClause.Append(" OR ReferenceId LIKE @query OR CustomerId LIKE @query");
             }
 
-            // A gateway's transaction ID, as staff copy it from the gateway's portal. Matched exactly, on its index.
-            whereClause.Append(" OR UniqueId IN (SELECT OrderUniqueId FROM EkomOrderPaymentTransactions WHERE TransactionId = @queryExact)");
-            whereClause.Append(" OR UniqueId IN (SELECT OrderUniqueId FROM EkomOrderPayments WHERE TransactionId = @queryExact)");
-            // A tracking number or the carrier's shipment ID, as staff copy it from a label or the carrier's portal.
-            whereClause.Append(" OR UniqueId IN (SELECT OrderUniqueId FROM EkomOrderShipments WHERE TrackingNumber = @queryExact)");
-            whereClause.Append(" OR UniqueId IN (SELECT OrderUniqueId FROM EkomOrderShipments WHERE CarrierShipmentId = @queryExact)");
-
-            if (Guid.TryParse(query.Trim(), out _))
-            {
-                whereClause.Append(" OR UniqueId = @queryUniqueId");
-                // The id of one of the order's payment attempts.
-                whereClause.Append(" OR UniqueId IN (SELECT OrderUniqueId FROM EkomOrderPayments WHERE PaymentId = @queryUniqueId)");
-            }
-
-            whereClause.Append(")");
+            // One membership check across the indexed exact matches. Multiple payments
+            // or shipments for an order must not multiply its contribution to the totals.
+            bool isGuid = Guid.TryParse(query.Trim(), out _);
+            if (isGuid) whereClause.Append(" OR UniqueId = @queryUniqueId");
+            whereClause.Append(" OR UniqueId IN (SELECT OrderUniqueId FROM EkomOrderPaymentTransactions WHERE TransactionId = @queryExact");
+            whereClause.Append(" UNION ALL SELECT OrderUniqueId FROM EkomOrderPayments WHERE TransactionId = @queryExact");
+            whereClause.Append(" UNION ALL SELECT OrderUniqueId FROM EkomOrderShipments WHERE TrackingNumber = @queryExact");
+            whereClause.Append(" UNION ALL SELECT OrderUniqueId FROM EkomOrderShipments WHERE CarrierShipmentId = @queryExact");
+            if (isGuid) whereClause.Append(" UNION ALL SELECT OrderUniqueId FROM EkomOrderPayments WHERE PaymentId = @queryUniqueId");
+            whereClause.Append("))");
         }
 
         if (!string.IsNullOrEmpty(paymentProvider) && Guid.TryParse(paymentProvider, out _))

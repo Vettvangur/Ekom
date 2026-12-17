@@ -99,7 +99,7 @@
                 <div class="form-search">
                   <div class="inner-addon left-addon">
                     <i class="icon icon-search"></i>
-                    <input type="text" class="form-control" no-dirty-check ng-model="filters.query" placeholder="Type to search..." ng-change="search()">
+                    <input type="text" class="form-control" no-dirty-check ng-model="filters.query" placeholder="Type to search..." ng-change="search()" ng-keydown="onSearchKeyDown($event)">
                   </div>
                 </div>
               </div>

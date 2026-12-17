@@ -78,15 +78,15 @@ class A {
    * `views` asks for the counts of order views in the same request, so the orders are read once for both.
    * The orders are also counted by payment and by fulfillment status, for the filters of those two columns.
    */
-  async searchOrders(e, a, t = 20, o = []) {
-    const n = await this.getJson("/ekom/manager/SearchOrders", {
+  async searchOrders(e, a, t = 20, o = [], n) {
+    const s = await this.getJson("/ekom/manager/SearchOrders", {
       ...X(e),
       page: a,
       pageSize: t,
       statusCounts: !0,
       ...o.length ? { views: o.map(re) } : {}
-    });
-    return n != null && n.viewCounts ? { ...n, viewCounts: ge(n.viewCounts, o) } : n;
+    }, n);
+    return s != null && s.viewCounts ? { ...s, viewCounts: ge(s.viewCounts, o) } : s;
   }
   /** A value that changes whenever an order or order review changes; empty when the server has none. */
   async orderChangeMarker() {
@@ -94,13 +94,13 @@ class A {
     return e.marker ?? e.Marker ?? "";
   }
   /** Counts for several order views in one request, so the view tabs do not each run a search. */
-  async orderViewCounts(e, a) {
+  async orderViewCounts(e, a, t) {
     if (!a.length) return [];
-    const { orderStatus: t, ...o } = X(e);
+    const { orderStatus: o, ...n } = X(e);
     return ge(await this.getJson("/ekom/manager/OrderViewCounts", {
-      ...o,
+      ...n,
       views: a.map(re)
-    }), a);
+    }, t), a);
   }
   async exportOrders(e, a, t) {
     return this.getBlob("/ekom/manager/ExportOrders", {

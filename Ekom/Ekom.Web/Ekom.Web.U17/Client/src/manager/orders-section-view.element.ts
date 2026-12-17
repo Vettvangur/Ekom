@@ -123,7 +123,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   private reviewResolved = true;
   private orderTab = 'order';
   private stateSaving = false;
-  private orderListRequest = 0;
+  private orderListRequest?: AbortController;
   private viewCounts: Record<string, number> = {};
   /** The column whose status filter is open, so it stays open while its choices reload the list. */
   private openColumnFilter = '';
@@ -287,8 +287,9 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     document.removeEventListener('keydown', this.handleKeyDown);
     document.removeEventListener('pointerdown', this.dismissFulfillmentMenus, true);
     window.clearTimeout(this.searchTimer);
+    this.searchTimer = 0;
     window.clearInterval(this.pollingTimer);
-    this.orderListRequest++;
+    this.orderListRequest?.abort();
   }
 
   private setPolling(seconds: number): void {
@@ -306,8 +307,14 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     control.addEventListener('animationend', () => control.classList.remove('just-refreshed'), { once: true });
   }
 
+  private beginOrderRequest(): AbortSignal {
+    this.orderListRequest?.abort();
+    this.orderListRequest = new AbortController();
+    return this.orderListRequest.signal;
+  }
+
   private async pollOrders(): Promise<void> {
-    const paused = () => !this.pollingSeconds || !this.isConnected || document.hidden || this.loading || !!this.overlay || this.stateSaving ||
+    const paused = () => !this.pollingSeconds || !!this.searchTimer || !this.isConnected || document.hidden || this.loading || !!this.overlay || this.stateSaving ||
         this.contains(document.activeElement) || !!this.querySelector('details[open]');
     if (paused()) return;
     const filters = { ...managerState.filters };
@@ -317,12 +324,12 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     const unchanged = await this.pollGate.unchanged(pollKey);
     if (paused() || pollKey !== JSON.stringify([managerState.filters, this.page])) return;
     if (unchanged && !this.error) { this.flashPolled(); return; }
-    const request = ++this.orderListRequest;
+    const signal = this.beginOrderRequest();
     this.loading = true;
     try {
       const views = orderViews.map(view => view.key);
-      const result = await this.api.searchOrders(filters, this.page, 20, views);
-      if (request !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
+      const result = await this.api.searchOrders(filters, this.page, 20, views, signal);
+      if (signal.aborted || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
       const next = { ...result, orders: result.orders || [] };
       if (this.leaveEmptyNeedsReview(filters, result.count)) {
         await this.loadOrders(); return;
@@ -330,9 +337,9 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       {
         const counts: Record<string, number> = {};
         // The search returns the counts itself; an older server needs the separate request.
-        try { for (const item of result.viewCounts ?? await this.api.orderViewCounts(filters, views)) counts[item.view] = item.count; }
+        try { for (const item of result.viewCounts ?? await this.api.orderViewCounts(filters, views, signal)) counts[item.view] = item.count; }
         catch { /* Leave unavailable counts blank until the next refresh. */ }
-        if (request !== this.orderListRequest || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
+        if (signal.aborted || !this.pollingSeconds || !this.isConnected || this.overlay || this.contains(document.activeElement)) return;
         if (JSON.stringify(next) !== JSON.stringify(this.result) || orderViews.some(view => counts[view.key] !== this.viewCounts[view.key])) {
           this.result = next;
           this.viewCounts = counts;
@@ -345,7 +352,7 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     } catch {
       // Retain the last successful list on a transient background failure.
     } finally {
-      if (request === this.orderListRequest) this.loading = false;
+      if (!signal.aborted) this.loading = false;
     }
   }
 
@@ -470,6 +477,11 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
   }
 
   private async loadOrders(): Promise<void> {
+    if (this.searchTimer) {
+      window.clearTimeout(this.searchTimer);
+      this.searchTimer = 0;
+    }
+    const signal = this.beginOrderRequest();
     if (!managerState.filters.store) {
       this.loading = false;
       this.result = { orders: [], count: 0, totalPages: 0 };
@@ -477,7 +489,6 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       return;
     }
 
-    const listRequest = ++this.orderListRequest;
     const filters = { ...managerState.filters };
     const listKey = this.pendingListKey = JSON.stringify([filters, this.page]);
     this.loading = true;
@@ -488,19 +499,19 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       // Every view is counted, the selected one too: its tab counts the status, while the list
       // may be narrowed by a search or by the payment and fulfillment filters.
       const views = orderViews.map(view => view.key);
-      const result = await this.api.searchOrders(filters, this.page, 20, views);
-      if (listRequest !== this.orderListRequest) return;
+      const result = await this.api.searchOrders(filters, this.page, 20, views, signal);
+      if (signal.aborted) return;
       this.shownListKey = listKey;
       if (this.leaveEmptyNeedsReview(filters, result.count)) {
         await this.loadOrders(); return;
       }
       // The search returns the counts itself; an older server needs the separate request.
-      void (result.viewCounts ? Promise.resolve(result.viewCounts) : this.api.orderViewCounts(filters, views).catch(() => [])).then(items => {
-        if (listRequest !== this.orderListRequest) return;
+      void (result.viewCounts ? Promise.resolve(result.viewCounts) : this.api.orderViewCounts(filters, views, signal).catch(() => [])).then(items => {
+        if (signal.aborted) return;
         views.forEach(view => delete this.viewCounts[view]);
         items.forEach(item => { this.viewCounts[item.view] = item.count; });
       }).then(() => {
-        if (listRequest !== this.orderListRequest || !this.isConnected) return;
+        if (signal.aborted || !this.isConnected) return;
         this.querySelectorAll<HTMLButtonElement>('.ekom-order-views [data-action="select-order-view"]').forEach(button => {
           const count = this.viewCounts[button.dataset.view || ''];
           if (button.dataset.view === 'NeedsReview') button.hidden = !(count && count > 0);
@@ -515,10 +526,10 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
         orders: result.orders || [],
       };
     } catch (error) {
-      if (listRequest !== this.orderListRequest) return;
+      if (signal.aborted) return;
       this.error = getErrorMessage(error, 'Error searching orders.');
     } finally {
-      if (listRequest === this.orderListRequest) { this.loading = false; if (!this.stateSaving) this.render(); }
+      if (!signal.aborted) { this.loading = false; if (!this.stateSaving) this.render(); }
     }
   }
 
@@ -1429,10 +1440,16 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
       }
     });
 
-    this.querySelectorAll('[data-field]').forEach(element => {
+    this.querySelectorAll<HTMLElement>('[data-field]').forEach(element => {
       element.addEventListener('change', event => void this.handleFieldChange(event));
-      if ((element as HTMLElement).dataset.field === 'query') {
+      if (element.dataset.field === 'query') {
         element.addEventListener('input', event => this.handleSearchInput(event));
+        element.addEventListener('keydown', event => {
+          if (event.key === 'Enter' && !event.isComposing && this.searchTimer) {
+            event.preventDefault();
+            void this.loadOrders();
+          }
+        });
       }
     });
   }
@@ -1709,8 +1726,9 @@ export class EkomOrdersSectionViewElement extends UmbElementMixin(HTMLElement) {
     const target = event.currentTarget as HTMLInputElement;
     managerState.filters.query = target.value;
     this.page = 1;
+    this.orderListRequest?.abort();
     window.clearTimeout(this.searchTimer);
-    this.searchTimer = window.setTimeout(() => void this.loadOrders(), 700);
+    this.searchTimer = window.setTimeout(() => void this.loadOrders(), 300);
   }
 
   private applyFilterOverlay(): void {

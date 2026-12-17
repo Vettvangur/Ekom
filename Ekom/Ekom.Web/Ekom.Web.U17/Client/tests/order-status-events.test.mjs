@@ -14,7 +14,7 @@ function loadModule(path, modules = {}, globals = {}) {
     exports,
     require: name => { assert.ok(modules[name], `Unexpected module: ${name}`); return modules[name]; },
     HTMLElement: class {},
-    customElements: { define() {} },
+    customElements: { define() {} }, AbortController,
     URLSearchParams,
     Error,
     ...globals,

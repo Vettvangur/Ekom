@@ -1,6 +1,8 @@
 using Ekom;
 using Ekom.Models;
 using Ekom.Models.Manager;
+using Ekom.Models.Payments;
+using Ekom.Models.Shipments;
 using Ekom.Repositories;
 using Ekom.Services;
 using LinqToDB;
@@ -227,6 +229,66 @@ public class ManagerRepositoryTests
         Assert.Null((await Search("states:Open;;", false)).PaymentCounts);
         Assert.Null((await Search("ReadyForDispatch")).PaymentCounts);
         Assert.Null((await Search("ReadyForDispatch")).FulfillmentCounts);
+    }
+
+    [Fact]
+    public void SqlServerSearchCollectsOnlyTheColumnsNeededForPagingAndCounts()
+    {
+        var repository = CreateRepository(sqlite: false);
+        string sql = repository.CollectOrderMatchesSql("CreateDate >= @startDate", " AND StoreAlias = @store AND CustomerName LIKE @query");
+
+        Assert.Contains("INTO #EkomOrderMatches FROM EkomOrders WHERE (CreateDate >= @startDate) AND StoreAlias = @store AND CustomerName LIKE @query", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("OrderInfo", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("SELECT *", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TextSearchPagesDistinctMatchesAndKeepsTotalsPastTheLastPage()
+    {
+        using var f = new OrderDatabase();
+        var first = f.Add("Sale", Guid.Empty, 10m, orderNumber: "IS-123-1");
+        var second = f.Add("Sale", Guid.Empty, 30m, orderNumber: "IS-123-2");
+        f.Add("Other", Guid.Empty, 70m, orderNumber: "IS-123-3");
+        f.Add("Sale", Guid.Empty, 100m, orderNumber: "IS-456");
+        f.AddReview(second);
+        f.AddShipment(second, "IS-123", "carrier-123");
+
+        Task<OrderListData> Search(int page, string query = "IS-123") =>
+            f.Repository.SearchOrdersAsync(new OrderSearchQuery
+            {
+                Start = f.Date,
+                End = f.Date,
+                Store = "main",
+                OrderStatus = "states:Draft,Open,Closed,Cancelled;;",
+                Query = query,
+                CouponCode = "sale",
+                Views = new[] { "AllOrders", "NeedsReview" },
+                StatusCounts = true,
+                Page = page,
+                PageSize = 1,
+            });
+
+        var newest = await Search(1);
+        Assert.Equal(2, newest.Count);
+        Assert.Equal(2, newest.TotalPages);
+        Assert.Equal(new[] { 2, 1 }, newest.ViewCounts!.Select(x => x.Count));
+        Assert.Equal(2, newest.PaymentCounts!.Single(x => x.Status == "Pending").Count);
+        Assert.Equal(2, newest.FulfillmentCounts!.Single(x => x.Status == "Unfulfilled").Count);
+        Assert.Equal(second, Assert.Single(newest.Orders).UniqueId);
+        Assert.True(Assert.IsType<OrderListItem>(newest.Orders.Single()).NeedsReview);
+        Assert.Equal(40m.ToString("C", CultureInfo.GetCultureInfo("en-US")), newest.GrandTotal);
+        Assert.Equal(20m.ToString("C", CultureInfo.GetCultureInfo("en-US")), newest.AverageAmount);
+        Assert.Equal(first, Assert.Single((await Search(2)).Orders).UniqueId);
+
+        var beyond = await Search(3);
+        Assert.Empty(beyond.Orders);
+        Assert.Equal(2, beyond.Count);
+        Assert.Empty((await Search(1, "carrier-12")).Orders);
+        Assert.Equal(second, Assert.Single((await Search(1, "carrier-123")).Orders).UniqueId);
+
+        var counts = await f.Repository.GetOrderViewCountsAsync(f.Date, f.Date, "IS-123", "main",
+            new[] { "AllOrders", "NeedsReview" }, "", "", "", "", "", "", "", "", couponCode: "sale");
+        Assert.Equal(new[] { 2, 1 }, counts.Select(x => x.Count));
     }
 
     [Fact]
@@ -774,19 +836,23 @@ public class ManagerRepositoryTests
             using var db = _factory.GetDatabase();
             db.CreateTable<OrderData>();
             db.CreateTable<OrderReview>();
+            db.CreateTable<OrderPayment>();
+            db.CreateTable<OrderPaymentTransaction>();
+            db.CreateTable<OrderShipment>();
         }
 
         public ManagerRepository Repository { get; }
         public DateTime Date => OrderDate;
 
         public Guid Add(string? coupon, Guid shippingProvider, decimal amount, string? lineCoupon = null, Guid? paymentProvider = null,
-            string[]? giftcardCodes = null, int productId = 1, decimal quantity = 2m)
+            string[]? giftcardCodes = null, int productId = 1, decimal quantity = 2m, string? orderNumber = null)
         {
             Guid id = Guid.NewGuid();
             using var db = _factory.GetDatabase();
             db.Insert(new OrderData
             {
                 UniqueId = id,
+                OrderNumber = orderNumber ?? string.Empty,
                 OrderStatusCol = "Pending",
                 StoreAlias = "main",
                 Currency = "en-US",
@@ -803,6 +869,18 @@ public class ManagerRepositoryTests
                 }),
             });
             return id;
+        }
+
+        public void AddShipment(Guid orderId, string trackingNumber, string carrierShipmentId)
+        {
+            using var db = _factory.GetDatabase();
+            db.Insert(new OrderShipment
+            {
+                ShipmentId = Guid.NewGuid(),
+                OrderUniqueId = orderId,
+                TrackingNumber = trackingNumber,
+                CarrierShipmentId = carrierShipmentId,
+            });
         }
 
         public Guid AddReview(Guid orderId, bool resolved = false)

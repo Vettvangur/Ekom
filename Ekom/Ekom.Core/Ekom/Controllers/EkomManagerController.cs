@@ -575,7 +575,7 @@ public partial class EkomManagerController : ControllerBase
             NeedsReview = needsReview,
             Views = views,
             StatusCounts = statusCounts,
-        }));
+        }, HttpContext.RequestAborted).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -599,7 +599,7 @@ public partial class EkomManagerController : ControllerBase
             return ForbidStore(store);
         }
 
-        return Ok(await _repo.GetOrderViewCountsAsync(start, end, query, store, views ?? Array.Empty<string>(), paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode, currency));
+        return Ok(await _repo.GetOrderViewCountsAsync(start, end, query, store, views ?? Array.Empty<string>(), paymentProvider, productSku, trackingSource, trackingMedium, trackingCampaign, trackingTerm, trackingContent, trackingClickId, couponCode, shippingProvider, giftcardCode, currency, HttpContext.RequestAborted).ConfigureAwait(false));
     }
 
     [HttpGet]
