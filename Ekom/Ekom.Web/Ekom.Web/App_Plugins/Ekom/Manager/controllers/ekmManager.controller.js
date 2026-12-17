@@ -5,6 +5,7 @@
     var managerState = state.getState();
     var unbindDocumentClick = angular.noop;
     var searchDebouncePromise = null;
+    var orderRequest = null;
 
     $scope.orderStatusConfigLoaded = false;
     var orderStatusFireEventsByDefault;
@@ -175,6 +176,13 @@
       };
     }
 
+    function cancelOrderRequest() {
+      if (orderRequest) {
+        orderRequest.resolve();
+        orderRequest = null;
+      }
+    }
+
     function cancelSearchDebounce() {
       if (searchDebouncePromise) {
         $timeout.cancel(searchDebouncePromise);
@@ -235,19 +243,26 @@
     }
 
     $scope.GetData = function () {
+      cancelSearchDebounce();
+      cancelOrderRequest();
+      var request = orderRequest = $q.defer();
       $scope.loading = true;
 
-      return resources.SearchOrders(buildOrdersQuery())
+      return resources.SearchOrders(buildOrdersQuery(), request.promise)
         .then(function (result) {
+          if (request !== orderRequest) return;
           $scope.result = result.data;
           $scope.result.orders = $scope.result.orders || [];
           $scope.orderCount = $scope.result.count;
           $scope.grandTotal = $scope.result.grandTotal;
           $scope.averageAmount = $scope.result.averageAmount;
         }, function () {
+          if (request !== orderRequest) return;
           notificationsService.error("Error", "Error on searching data.");
         })
         .finally(function () {
+          if (request !== orderRequest) return;
+          orderRequest = null;
           $scope.loading = false;
         });
     };
@@ -410,14 +425,22 @@
       loadMostSoldProducts();
     };
 
+    $scope.onSearchKeyDown = function (event) {
+      if (event.key === "Enter" && !event.isComposing && searchDebouncePromise) {
+        event.preventDefault();
+        $scope.GetData();
+      }
+    };
+
     $scope.search = function () {
+      cancelOrderRequest();
       $scope.page = 1;
 
       cancelSearchDebounce();
       searchDebouncePromise = $timeout(function () {
         searchDebouncePromise = null;
         $scope.GetData();
-      }, 700);
+      }, 300);
     };
 
     $scope.onDateRangeChanged = function () {
@@ -646,6 +669,7 @@
 
     $scope.$on("$destroy", function () {
       cancelSearchDebounce();
+      cancelOrderRequest();
       chartService.destroyAll();
       $document.off("click", unbindDocumentClick);
     });

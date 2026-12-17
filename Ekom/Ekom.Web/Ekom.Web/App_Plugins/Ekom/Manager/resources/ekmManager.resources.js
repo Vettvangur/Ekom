@@ -28,9 +28,10 @@ angular.module("umbraco.resources").factory("Ekom.Manager.Resources", [
       return parts.length ? "?" + parts.join("&") : "";
     }
 
-    function get(url, query) {
+    function get(url, query, timeout) {
       return $http({
         method: "GET",
+        timeout: timeout,
         url: url + buildQueryString(query)
       });
     }
@@ -57,8 +58,8 @@ angular.module("umbraco.resources").factory("Ekom.Manager.Resources", [
       PrintingCapabilities: function () {
         return get("/ekom/printer/manager/capabilities");
       },
-      SearchOrders: function (query) {
-        return get(backofficeBaseUrl + "SearchOrders", query);
+      SearchOrders: function (query, timeout) {
+        return get(backofficeBaseUrl + "SearchOrders", query, timeout);
       },
       ExportOrders: function (query) {
         return $http({

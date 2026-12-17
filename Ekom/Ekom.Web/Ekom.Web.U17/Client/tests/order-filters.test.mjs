@@ -18,7 +18,7 @@ function loadModule(relativePath, modules = {}, globals = {}) {
       return modules[name];
     },
     HTMLElement: class { hasAttribute() { return false; } },
-    customElements: { define() {} },
+    customElements: { define() {} }, AbortController,
     ...globals,
   });
   return exports;
@@ -44,7 +44,7 @@ function createFixture(globals = {}) {
   return { shared, state: shared.managerState, element, notifications };
 }
 
-test('order search keeps focus and selection across loading and results unless focus moves away', async t => {
+function createSearchView(t) {
   const { window } = new JSDOM('<main></main><button>Outside</button>');
   t.after(() => window.close());
   const { document, customElements, HTMLElement, HTMLSelectElement } = window;
@@ -56,9 +56,14 @@ test('order search keeps focus and selection across loading and results unless f
   const view = document.createElement('ekom-orders-section-view');
   shared.managerStyles = '';
   shared.managerState.filters.store = 'main';
+  root.append(view);
+  return { window, document, view, root };
+}
+
+test('order search keeps focus and selection across loading and results unless focus moves away', async t => {
+  const { window, document, view, root } = createSearchView(t);
   view.api.searchOrders = async () => ({ orders: [], count: 0, totalPages: 0 });
   view.api.orderViewCounts = async () => [];
-  root.append(view);
   view.render();
 
   const search = () => view.querySelector('[data-field="query"]');
@@ -84,6 +89,42 @@ test('order search keeps focus and selection across loading and results unless f
   document.querySelector('button').focus();
   await next;
   assert.equal(document.activeElement, document.querySelector('button'));
+});
+
+test('new input cancels obsolete searches and counts, and Enter runs a pending search once', async t => {
+  const { window, view } = createSearchView(t);
+  const pending = Promise.withResolvers();
+  const calls = [];
+  view.api.getJson = (url, params, signal) => {
+    calls.push({ url, query: params.query, signal });
+    if (calls.length === 1) return pending.promise;
+    if (url.endsWith('OrderViewCounts')) return Promise.resolve([]);
+    return Promise.resolve({ orders: [], count: 1, totalPages: 1 });
+  };
+  const input = value => {
+    const field = view.querySelector('[data-field="query"]');
+    field.value = value;
+    field.dispatchEvent(new window.Event('input'));
+    return field;
+  };
+
+  const original = view.loadOrders();
+  input('IS');
+  assert.equal(calls[0].signal.aborted, true);
+  pending.resolve({ orders: [], count: 99, totalPages: 5 });
+  await original;
+  assert.equal(calls.length, 1);
+  assert.equal(view.result.count, 0);
+
+  input('IS-123').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].query, 'IS-123');
+  assert.equal(view.searchTimer, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(view.result.count, 1);
+  assert.equal(calls[2].url, '/ekom/manager/OrderViewCounts');
+  input('IS-1234');
+  assert.equal(calls[2].signal.aborted, true);
 });
 
 test('the filter overlay includes shipping providers and escaped coupon and gift card inputs', () => {
@@ -200,7 +241,7 @@ test('declining a gift card release confirmation does not send the action', asyn
   assert.equal(element.executingActionKey, '');
 });
 
-test('legacy gift card input trims state and reaches search and both export query strings', async () => {
+function createLegacyDashboard(timeout = () => {}) {
   const registrations = {};
   const calls = [];
   const handlers = {};
@@ -248,10 +289,34 @@ test('legacy gift card input trims state and reaches search and both export quer
   const dashboard = { $on() {}, $evalAsync(callback) { callback(); } };
   registrations['Ekom.Manager.Dashboard'](
     dashboard, { error: () => assert.fail('Unexpected legacy request error') }, resources,
-    { path: () => '/orders' }, { on() {} }, events, state, {}, () => {}, {},
+    { path: () => '/orders' }, { on() {} }, events, state, {}, timeout, { defer: () => Promise.withResolvers() },
   );
   const filter = {};
   registrations['Ekom.Manager.Filter'](filter, events, state);
+  return { dashboard, filter, calls, state, base };
+}
+
+test('legacy order search cancels previous requests and runs the pending search once on Enter', async () => {
+  const timers = new Set();
+  const timeout = (fn, ms) => { assert.equal(ms, 300); timers.add(fn); return fn; };
+  timeout.cancel = fn => timers.delete(fn);
+  const { dashboard, calls } = createLegacyDashboard(timeout);
+  const first = dashboard.GetData();
+  const previous = calls.at(-1);
+  let cancelled = false;
+  previous.timeout.then(() => { cancelled = true; });
+  dashboard.search();
+  dashboard.search();
+  assert.equal(timers.size, 1);
+  dashboard.onSearchKeyDown({ key: 'Enter', preventDefault() {} });
+  await first;
+  assert.equal(cancelled, true);
+  assert.equal(timers.size, 0);
+  assert.equal(calls.filter(call => call.url.includes('SearchOrders')).length, 2);
+});
+
+test('legacy gift card input trims state and reaches search and both export query strings', async () => {
+  const { dashboard, filter, calls, state, base } = createLegacyDashboard();
   filter.filters.giftcardCode = '  001234567890  ';
   filter.onGiftcardCodeChanged();
   assert.equal(state.getState().filters.giftcardCode, '001234567890');

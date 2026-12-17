@@ -433,14 +433,14 @@ export class EkomManagerApi {
    * `views` asks for the counts of order views in the same request, so the orders are read once for both.
    * The orders are also counted by payment and by fulfillment status, for the filters of those two columns.
    */
-  async searchOrders(filters: ManagerFilters, page: number, pageSize = 20, views: string[] = []): Promise<OrderSearchResult> {
+  async searchOrders(filters: ManagerFilters, page: number, pageSize = 20, views: string[] = [], signal?: AbortSignal): Promise<OrderSearchResult> {
     const result = await this.getJson<OrderSearchResult>('/ekom/manager/SearchOrders', {
       ...orderListQuery(filters),
       page,
       pageSize,
       statusCounts: true,
       ...(views.length ? { views: views.map(orderViewFilter) } : {}),
-    });
+    }, signal);
     return result?.viewCounts ? { ...result, viewCounts: viewCountsByKey(result.viewCounts, views) } : result;
   }
 
@@ -451,13 +451,13 @@ export class EkomManagerApi {
   }
 
   /** Counts for several order views in one request, so the view tabs do not each run a search. */
-  async orderViewCounts(filters: ManagerFilters, views: string[]): Promise<OrderViewCount[]> {
+  async orderViewCounts(filters: ManagerFilters, views: string[], signal?: AbortSignal): Promise<OrderViewCount[]> {
     if (!views.length) return [];
     const { orderStatus: _orderStatus, ...shared } = orderListQuery(filters);
     return viewCountsByKey(await this.getJson<OrderViewCount[]>('/ekom/manager/OrderViewCounts', {
       ...shared,
       views: views.map(orderViewFilter),
-    }), views);
+    }, signal), views);
   }
 
   async exportOrders(filters: ManagerFilters, pageSize: number, includeOrderLines: boolean): Promise<Blob> {

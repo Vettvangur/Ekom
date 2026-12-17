@@ -51,7 +51,7 @@ If you have no access to any store, the list stays empty.
 
 ### Search
 
-Type in **Search orders** to search every order, whatever its status: Open, Closed, Cancelled and Drafts. No view is selected while you search, and each row shows the order's status under its number. Click **Back to Open** (or the view you were in), or clear the search, to return to the view.
+Type in **Search orders** to search every order, whatever its status: Open, Closed, Cancelled and Drafts. Results refresh 300 ms after you stop typing. Press **Enter** to search immediately. No view is selected while you search, and each row shows the order's status under its number. Click **Back to Open** (or the view you were in), or clear the search, to return to the view.
 
 The text is found anywhere in:
 
