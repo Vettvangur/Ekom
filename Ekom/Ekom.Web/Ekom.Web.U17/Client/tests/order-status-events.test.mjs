@@ -59,6 +59,24 @@ function createElement() {
   return element;
 }
 
+test('activity log identifies users and processes and escapes their names', () => {
+  const element = createElement();
+  element.orderLogs = [
+    { userName: ' staff@example.com ', message: 'Fulfill' },
+    { userName: 'Shipping label', message: 'Fulfill' },
+    { userName: '<img src=x>', message: 'Change' },
+    { userName: '  ', message: 'Older change' },
+    { message: 'Missing name' },
+  ];
+  const html = element.renderActivityLogs();
+  assert.match(html, />Actor<\/th>/);
+  assert.match(html, />staff@example.com<\/td>/);
+  assert.match(html, />Shipping label<\/td>/);
+  assert.match(html, />&lt;img src=x&gt;<\/td>/);
+  assert.doesNotMatch(html, /<img/);
+  assert.equal(html.match(/>Unknown<\/td>/g)?.length, 2);
+});
+
 function checkboxIsChecked(element) {
   const html = element.renderOrderDetails(element.selectedOrder);
   return /data-field="notifyOrderStatus"[^>]*\bchecked\b/.test(html);
@@ -404,6 +422,25 @@ test('order arrow navigation respects direction, editing and unsaved status', ()
   view.customerEditorOpen = true; press('ArrowRight'); view.customerEditorOpen = false;
   view.stateSaving = true; press('ArrowRight');
   assert.equal(clicked.length, 4);
+});
+
+test('the list and drawer report automatic closing only when fulfillment closes an open order', async () => {
+  const view = createElement();
+  const order = { uniqueId: 'order-1', status: { orderStatus: 'Open', fulfillmentStatus: 'Packed', revision: 7 } };
+  view.config = {};
+  view.result = { orders: [order] };
+  view.selectedOrder = order;
+  const messages = [];
+  view.showSuccess = message => messages.push(message);
+  view.api.changeOrderStates = async () => ({ orderStatus: 'Closed', paymentStatus: 'Paid', fulfillmentStatus: 'Fulfilled', revision: 8 });
+  view.api.orderInfo = async () => order;
+  const button = { dataset: { orderId: 'order-1', value: 'Fulfilled' }, closest: () => null };
+  await view.changeRowFulfillment(button);
+  await view.changeState('Fulfill');
+  assert.deepEqual(messages, Array(2).fill('Order fulfilled and closed automatically.'));
+  order.status.fulfillmentStatus = 'Packed';
+  await view.changeRowFulfillment(button);
+  assert.equal(messages[2], 'Fulfillment status updated.');
 });
 
 test('inline fulfillment uses revision and checkbox, refreshes after success and conflicts', async () => {

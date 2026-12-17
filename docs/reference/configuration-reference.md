@@ -59,7 +59,7 @@ Guides: [Orders and baskets](../guides/orders-and-baskets.md), [Order, payment, 
 | `Ekom:BasketCookieLifetime` | number (days) | `1` | How long the basket cookie lives. Decimals are allowed, for example `0.5` for 12 hours. |
 | `Ekom:ShareBasket` | bool | `false` | `true`: one basket is shared by all stores. The stores must offer the same currencies. A store's `shareBasketBetweenStores` property overrides this setting for that store. |
 | `Ekom:UserBasket` | bool | `false` | `true`: a signed-in member has one basket, stored on the member instead of in a cookie. A store's `userBasket` property overrides this setting for that store. |
-| `Ekom:AutoClosePaidAndFulfilledOrders` | bool | `true` | Automatic workflows close paid and fulfilled Open orders when enabled. Manager edits skip automatic closing. Reopening an order disables automatic closing for that order. |
+| `Ekom:AutoClosePaidAndFulfilledOrders` | bool | `true` | Close paid, fully fulfilled Open orders during automated workflows and when staff finish fulfillment in Manager. Reopening an order disables automatic closing for that order. |
 | `Ekom:Stores:{storeAlias}:AutoClosePaidAndFulfilledOrders` | bool | not set | Overrides `Ekom:AutoClosePaidAndFulfilledOrders` for one store. |
 | `Ekom:EmailNotifications` | string | not set | Recipient for emails Ekom sends through `IMailService` when the caller names no recipient. Separate several addresses with commas. When no recipient is known, nothing is sent. The SMTP server comes from `Umbraco:CMS:Global:Smtp`. |
 

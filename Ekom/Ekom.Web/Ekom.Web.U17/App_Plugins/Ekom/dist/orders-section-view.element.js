@@ -533,8 +533,8 @@ class je extends _e(HTMLElement) {
       n.disabled = !0;
     });
     try {
-      const n = await this.api.changeOrderStates(t.uniqueId, t.status.revision, r === "Fulfilled" ? "Fulfill" : r, o);
-      this.showStatusResult(n, "Fulfillment status updated.");
+      const n = await this.api.changeOrderStates(t.uniqueId, t.status.revision, r === "Fulfilled" ? "Fulfill" : r, o), l = t.status.orderStatus === "Open" && n.orderStatus === "Closed";
+      this.showStatusResult(n, l ? "Order fulfilled and closed automatically." : "Fulfillment status updated.");
     } catch (n) {
       this.showError(O(n, "Error updating fulfillment status."));
     } finally {
@@ -614,7 +614,7 @@ class je extends _e(HTMLElement) {
       try {
         const i = await this.api.changeOrderStates(t.uniqueId, t.status.revision, e, this.notifyOrderStatus);
         if (((r = this.selectedOrder) == null ? void 0 : r.uniqueId) !== t.uniqueId) return;
-        t.status = i, this.selectedOrder = await this.api.orderInfo(t.uniqueId), await Promise.all([
+        e === "Fulfill" && t.status.orderStatus === "Open" && i.orderStatus === "Closed" && this.showSuccess("Order fulfilled and closed automatically."), t.status = i, this.selectedOrder = await this.api.orderInfo(t.uniqueId), await Promise.all([
           this.loadOrderLogs(t.uniqueId),
           this.loadOrderActions(t.uniqueId),
           e === "Open" && this.loadOrderLockStatus(t.uniqueId)
@@ -861,9 +861,10 @@ class je extends _e(HTMLElement) {
     return Je(t) ? `<div class="ekmOrderTracking"><h4>Consent</h4>${S("Resolved", $(t.resolvedAtUtc))}${S("Source", t.source)}${S("Analytics", me(t.analytics))}${S("Marketing", me(t.marketing))}</div>` : '<div class="ekmOrderTracking"><h4>Consent</h4><p>No consent data was captured for this order.</p></div>';
   }
   renderActivityLogs() {
-    return this.orderLogsLoading ? '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>Loading activity...</p></div>' : this.orderLogsError ? '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>Unable to load activity log.</p></div>' : this.orderLogs.length ? `<div class="ekmOrderActivityLog"><h4>Activity log</h4><div class="ekom-log-scroll"><table class="ekom-log-table"><thead><tr><th>Date</th><th>Type</th><th>Message</th></tr></thead><tbody>${this.orderLogs.map((t, r) => {
+    return this.orderLogsLoading ? '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>Loading activity...</p></div>' : this.orderLogsError ? '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>Unable to load activity log.</p></div>' : this.orderLogs.length ? `<div class="ekmOrderActivityLog"><h4>Activity log</h4><div class="ekom-log-scroll"><table class="ekom-log-table"><thead><tr><th>Date</th><th>Type</th><th class="ekom-log-actor">Actor</th><th>Message</th></tr></thead><tbody>${this.orderLogs.map((t, r) => {
+      var n;
       const i = t.message ?? "", o = this.activityLogExpandedIndexes.has(r), a = this.canExpandActivityLog(i) ? `<button type="button" class="btn-reset ekmOrderActivityLog__toggle" data-action="toggle-activity-log" data-log-index="${r}">${o ? "Show less" : "Show more"}</button>` : "";
-      return `<tr><td class="ekmOrderActivityLog__date">${d($(t.date))}</td><td><span class="ekom-log-type ${this.getActivityLogTypeClass(t)}">${t.logType === se ? "Success" : t.logType === ae ? "Alert" : "Info"}</span></td><td><div class="ekmOrderActivityLog__message${o ? " ekmOrderActivityLog__message--expanded" : ""}">${d(i)}</div>${a}</td></tr>`;
+      return `<tr><td class="ekmOrderActivityLog__date">${d($(t.date))}</td><td><span class="ekom-log-type ${this.getActivityLogTypeClass(t)}">${t.logType === se ? "Success" : t.logType === ae ? "Alert" : "Info"}</span></td><td class="ekom-log-actor">${d(((n = t.userName) == null ? void 0 : n.trim()) || "Unknown")}</td><td><div class="ekmOrderActivityLog__message${o ? " ekmOrderActivityLog__message--expanded" : ""}">${d(i)}</div>${a}</td></tr>`;
     }).join("")}</tbody></table></div></div>` : '<div class="ekmOrderActivityLog"><h4>Activity log</h4><p>No activity yet.</p></div>';
   }
   getActivityLogTypeClass(e) {

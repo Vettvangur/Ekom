@@ -441,7 +441,7 @@
         <div class="ekmOrderActivityLog__content">
           <span class="ekmOrderActivityLog__icon" ng-class="getActivityLogTypeClass(log)">{{ getActivityLogIcon(log) }}</span>
           <div class="ekmOrderActivityLog__body">
-            <div class="ekmOrderActivityLog__date">{{ log.date | date:'dd. MMMM yyyy HH:mm' }}</div>
+            <div class="ekmOrderActivityLog__date">{{ log.date | date:'dd. MMMM yyyy HH:mm' }} · Actor: {{ log.userName.trim() || 'Unknown' }}</div>
             <div class="ekmOrderActivityLog__message" ng-class="{ 'ekmOrderActivityLog__message--expanded': isActivityLogExpanded($index) }">{{ log.message }}</div>
             <button type="button" class="btn-reset ekmOrderActivityLog__toggle" ng-if="canExpandActivityLog(log)" ng-click="toggleActivityLog($index)">
               {{ isActivityLogExpanded($index) ? 'Show less' : 'Show more' }}

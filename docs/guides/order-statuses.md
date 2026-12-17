@@ -89,7 +89,7 @@ When you cancel an order that is paid or partly fulfilled, those statuses stay. 
 1. Open **Orders** and choose the store and currency.
 2. Use the **Payment** or **Fulfillment** menu in the table to change the status at once. Press Escape or click outside to close the menu.
 3. In the order details, the **Order**, **Payment** and **Fulfillment** menus save as soon as you choose an option. There is no separate Save button.
-4. Use **Order** to move between Draft, Open, Closed and Cancelled. Each change preserves the other two statuses, so you can correct payment or fulfillment without reopening an order.
+4. Use **Order** to move between Draft, Open, Closed and Cancelled. You can correct payment or fulfillment without reopening an order.
 5. Check the saved statuses and the activity log. If someone else changed the order in the meantime, reload it before you try again.
 
 Every change checks that you have access to the order's store, that the order has not changed since you loaded it, and that no checkout or payment is holding the order. Choosing a different status does not get around a lock, or around an order whose history needs review.
@@ -108,7 +108,11 @@ A manual status change does not charge, capture, void or refund money. It does n
 
 ## Automatic closing and reopening
 
-Automatic closing is on by default for checkout, provider updates and system changes. When enabled, it closes Open orders that are Paid and Fulfilled. Manager edits leave the order status alone unless you explicitly change it. You can choose **Close order** with any payment and fulfillment statuses.
+The same `AutoClosePaidAndFulfilledOrders` setting applies to checkout, provider updates, system changes and completing fulfillment in Manager. It defaults to `true`.
+
+When staff select **Fulfilled** in the order list or details, Ekom also closes the order if it is Open, already Paid and eligible for automatic closing. Ekom saves both changes together, even with **Trigger status events** off. The activity entry includes the actor and **Closed automatically.**
+
+Other Manager edits remain independent. Marking an already fulfilled order Paid leaves it open. You can choose **Close order** with any payment and fulfillment statuses.
 
 ```json
 {
@@ -123,7 +127,7 @@ Automatic closing is on by default for checkout, provider updates and system cha
 }
 ```
 
-Replace `Wholesale` with your store alias. The store setting wins over the global setting. When neither is set, automatic closing is on.
+This example disables automatic closing for `Wholesale` and keeps it enabled for other stores. Replace `Wholesale` with your store alias. The store setting overrides the global value.
 
 **Reopen** keeps the payment and fulfillment statuses, and turns off automatic closing for that order, so it does not close again straight away. Close it yourself when the work is done. Cancelled orders never close automatically, even when they are Paid and Fulfilled.
 

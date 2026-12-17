@@ -170,7 +170,7 @@ Click the printer button above the tabs to print the order. The printout has the
 
 ## Change order, payment and fulfillment status
 
-You can correct each status independently on Draft, Open, Closed and Cancelled orders. A manual edit leaves the other two statuses unchanged. The Manager flags combinations worth checking, such as a cancelled order that still shows Paid.
+You can correct each status independently on Draft, Open, Closed and Cancelled orders. By default, selecting **Fulfilled** on an open, paid order also closes it. Reopened orders and stores with [automatic closing](../guides/order-statuses.md#automatic-closing-and-reopening) disabled are exempt. Other manual edits leave the remaining statuses unchanged. The Manager flags combinations worth checking, such as a cancelled order that still shows Paid.
 
 In the list, click the payment or fulfillment badge to choose a new value. In the order details, use any of the three menus. Each selection saves immediately, after confirmation where prompted.
 

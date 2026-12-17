@@ -20,11 +20,12 @@ Open an order in **Orders** and choose the **Activity log** tab. The entries are
 
 - **Date**: when the entry was written,
 - **Type**: **Info**, **Success** or **Alert**,
+- **Actor** shows the recorded username or process, such as `Shipping label`.
 - **Message**: what happened. Long messages are cut short; click **Show more** to read the whole message and **Show less** to fold it again.
 
 An order without entries shows **No activity yet.** If the log cannot be loaded, the tab says **Unable to load activity log.**
 
-Each entry also stores the name of the user or source that wrote it. The Manager does not show that name in the list, but it is part of the entry and is returned to code that reads the log.
+A blank or missing actor appears as **Unknown**. The activity service records **Customer** by default when a caller omits the name. Integrations should supply a process name so staff can identify the source.
 
 You see the log only for orders in stores you have access to.
 
@@ -32,7 +33,7 @@ You see the log only for orders in stores you have access to.
 
 Ekom writes entries for, among others:
 
-- status changes made in the Manager, for example `PaymentPaid: Open/Pending/Unfulfilled -> Open/Paid/Unfulfilled`, with ". Closed automatically." added when the change closed the order,
+- status changes made in Manager, including `Fulfill: Open/Paid/Unfulfilled -> Closed/Paid/Fulfilled. Closed automatically.` when [automatic closing on Manager fulfillment](../guides/order-statuses.md#automatic-closing-and-reopening) applies,
 - changes to order lines and a completed checkout,
 - every payment outcome recorded on the order: requested, authorized, successful, failed, cancelled, voided, refunded, or a note. The message starts with the outcome, for example `Payment successful. Order number: ...`, and ends with the payment ID,
 - shipment events and tracking number changes,

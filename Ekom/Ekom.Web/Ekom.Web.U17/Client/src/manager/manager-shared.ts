@@ -224,6 +224,7 @@ export type GiftcardRecoveryResult = {
 };
 
 export type OrderActivityLog = {
+  userName?: string;
   date?: string;
   message?: string;
   logType?: number;

@@ -201,6 +201,8 @@ ekom-orders-section-view:not([classic]) {
  .ekom-log-scroll { overflow:auto; border:1px solid var(--ekom-border); border-radius:10px; }
  .ekom-log-table { width:100%; border-collapse:collapse; table-layout:fixed; }
  .ekom-log-table th { background:var(--ekom-surface-alt); color:var(--ekom-muted); font:700 11px/1.3 "Ekom Mono",monospace; letter-spacing:.08em; text-transform:uppercase; text-align:left; padding:10px 16px; }
+ .ekmOrderActivityLog .ekom-log-table { min-width:660px; }
+ .ekom-log-actor { width:22%; overflow-wrap:anywhere; }
  .ekom-log-table th:first-child { width:150px; }
  .ekom-log-table th:nth-child(2) { width:90px; }
  .ekom-log-table td { padding:11px 16px; border-top:1px solid var(--ekom-border); vertical-align:top; font-size:13px; line-height:1.5; }
