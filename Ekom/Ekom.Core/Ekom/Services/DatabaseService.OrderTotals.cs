@@ -51,38 +51,21 @@ internal partial class DatabaseService
 
         // Keep the full integer range of the old decimal(18,0) column.
         db.Execute("ALTER TABLE EkomOrders ALTER COLUMN TotalAmount decimal(22,4) NOT NULL");
-        db.Execute(RestoreOrderTotalsSql, new DataParameter("oldScale", scale));
 
         foreach (var name in affected)
             db.Execute($"CREATE NONCLUSTERED INDEX [{name}] ON EkomOrders {indexes[name]}");
+
+        // Capture the old precision and a fixed upper bound while the schema lock still
+        // excludes concurrent inserts. No order JSON is read during startup.
+        db.Execute("""
+            CREATE TABLE EkomOrderTotalRepair (
+                Id int NOT NULL PRIMARY KEY,
+                OriginalScale int NOT NULL,
+                LastReferenceId int NOT NULL,
+                ThroughReferenceId int NOT NULL
+            );
+            INSERT INTO EkomOrderTotalRepair (Id, OriginalScale, LastReferenceId, ThroughReferenceId)
+            SELECT 1, @oldScale, 0, COALESCE(MAX(ReferenceId), 0) FROM EkomOrders;
+            """, new DataParameter("oldScale", scale));
     }
-
-    // Only recover an amount that explains the stored value at its original precision.
-    // A capture alone is never evidence of the order total: real underpayments must remain partial.
-    private const string RestoreOrderTotalsSql = """
-        DECLARE @restored TABLE (ReferenceId int PRIMARY KEY);
-
-        UPDATE o SET TotalAmount = snapshot.Payable
-        OUTPUT inserted.ReferenceId INTO @restored
-        FROM EkomOrders o
-        CROSS APPLY (SELECT TRY_CONVERT(decimal(22,4),
-            JSON_VALUE(CASE WHEN ISJSON(o.OrderInfo) = 1 THEN o.OrderInfo END, '$.ChargedAmount.Value'))) snapshot(Payable)
-        -- A submitted checkout still has to match its frozen order data.
-        WHERE (o.OrderStateCol IN ('Open', 'Closed', 'Cancelled') OR (o.StatusMappingVersion = 0 AND o.PaidDate IS NOT NULL))
-          AND snapshot.Payable > 0 AND snapshot.Payable <> o.TotalAmount
-          AND ROUND(snapshot.Payable, @oldScale) = o.TotalAmount;
-
-        UPDATE o SET PaymentStateCol = 'Paid', StatusRevision = StatusRevision + 1, UpdateDate = GETDATE()
-        FROM EkomOrders o
-        JOIN @restored r ON r.ReferenceId = o.ReferenceId
-        WHERE o.StatusMappingVersion = 1 AND o.PaymentStateCol = 'PartiallyPaid'
-          AND o.OrderStateCol IN ('Open', 'Closed') AND o.Currency <> ''
-          AND NOT EXISTS (
-              SELECT 1 FROM EkomOrderPaymentTransactions t
-              WHERE t.OrderUniqueId = o.UniqueId AND (t.TypeCol IN ('Manual', 'Refunded', 'Voided')
-                  OR (t.TypeCol = 'Captured' AND (t.Currency IS NULL OR t.Currency <> o.Currency))))
-          AND o.TotalAmount = (
-              SELECT SUM(t.Amount) FROM EkomOrderPaymentTransactions t
-              WHERE t.OrderUniqueId = o.UniqueId AND t.TypeCol = 'Captured');
-        """;
 }

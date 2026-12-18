@@ -53,7 +53,7 @@ Ekom stores its migration state in Umbraco's key-value table, under `Umbraco.Cor
 | `orders-indexes-v1` | Adds the required unique index on `EkomOrders.UniqueId`. See [Required order index](#required-order-index). |
 | `order-performance-indexes-v1` | Adds customer and activity log indexes. See [Performance and lookup indexes](#performance-and-lookup-indexes). |
 | `lookup-indexes-v1` | Adds lookup indexes for coupons, payment attempts, reservations and order updates. |
-| `order-total-precision-v1` | Preserves fractional order totals on SQL Server and [repairs supported historical orders](../upgrading/payments.md#fractional-order-totals). |
+| `order-total-precision-v1` | Preserves fractional order totals on SQL Server and [queues historical orders for background repair](../upgrading/payments.md#fractional-order-totals). |
 
 On every start, after the migration plan, Ekom also makes sure these tables and columns exist: order reviews, database prices, the status columns on `EkomOrders`, payments, shipments and stock reservations. Once the plan is complete, it checks all tables and indexes again on each start.
 
