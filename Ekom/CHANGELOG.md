@@ -5,6 +5,13 @@
 - Manager shows the recorded user or process on each order activity entry.
 - Completing fulfillment in Manager now follows `AutoClosePaidAndFulfilledOrders`, including store overrides. By default, this closes paid, open orders unless they were reopened.
 
+## [1.6.4](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.6.3...Ekom-v1.6.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **orders:** preserve fractional totals and repair rounded SQL Server orders ([#1372](https://github.com/Vettvangur/Ekom/issues/1372)) ([d629b8c](https://github.com/Vettvangur/Ekom/commit/d629b8c0c2751754331e0a246dc3a08a2b003efc))
+
 ## [1.6.3](https://github.com/Vettvangur/Ekom/compare/Ekom-v1.6.2...Ekom-v1.6.3) (2026-12-17)
 
 
