@@ -136,11 +136,8 @@ namespace Ekom.Models
         [Column(Length = 50)]
         public string ShippingCountry { get; set; }
 
-        /// <summary>
-        /// 
-        /// </summary>
-        // [Length(9)] // decimal (9,9) https://stackoverflow.com/questions/19811180/best-data-annotation-for-a-decimal18-2
-        [Column]
+        /// <summary>The payable amount, including fractional currency units.</summary>
+        [Column(Precision = 22, Scale = 4), NotNull]
         public decimal TotalAmount { get; set; }
 
         /// <summary>

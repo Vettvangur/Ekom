@@ -10,6 +10,7 @@ On this page:
 
 - [Who needs this page](#who-needs-this-page)
 - [What changes](#what-changes)
+- [Fractional order totals](#fractional-order-totals)
 - [Before you start](#before-you-start)
 - [Upgrade the site](#upgrade-the-site)
 - [What happens to old payment data](#what-happens-to-old-payment-data)
@@ -92,9 +93,19 @@ The events raised when an order status changes are a separate change in the same
 - **Teya Consumer Loans** resumes monitoring after a restart for loans requested within the last 7 days. A loan still undecided after its window gets a note on the payment asking staff to check it with Teya. The borrower's national id is no longer stored.
 - **Manual payment status changes** are part of the payment history, and a late failure from an older attempt does not undo them.
 
+## Fractional order totals
+
+This step also applies to sites already using the current payment packages. On startup, `order-total-precision-v1` changes SQL Server order totals with fewer than two decimal places to `decimal(22,4)`. The extra digits preserve the range of the old `decimal(18,0)` column. New installations use the same precision. SQLite already retains fractions.
+
+Back up the database and test the upgrade on a copy first. The migration holds a schema lock while it changes the column, recovers totals and rebuilds affected Ekom indexes in one transaction. Allow maintenance time on large stores. If a custom index blocks the change, the transaction rolls back. Script that index, remove it before retrying and recreate it afterwards.
+
+For historical orders, Ekom restores `OrderInfo.ChargedAmount.Value` only when it rounds to the stored total at the previous precision. Draft checkouts keep their submitted totals. For example, a saved amount of 100.90 can explain a stored total of 101. An open or closed order marked **Partially paid** changes to **Paid** only when its captures exactly match the recovered total in the same currency and there are no manual, refund or void transactions. The migration leaves the payment records intact and does not replay checkout or send notifications.
+
+After the upgrade, compare the order list, order details and captured amount for a previously affected order. Review any remaining discrepancies against the provider records. A missing or inconsistent snapshot cannot establish how much the customer owed.
+
 ## Before you start
 
-1. Back up the database. The upgrade only adds tables, but the backup lets you compare and roll back.
+1. Back up the database so you can compare the results and roll back.
 2. List the `Ekom.Payments` packages the site references, and the base payment provider of each payment provider node in Umbraco.
 3. Search the site's code for `Ekom.Payments.Events`, `Events.Success`, `Events.Error`, `EkomPayments.GetOrder`, `IOrderService` and `OrderStatus`. Each hit is in the table above.
 4. Check that each base payment provider you use is one of the eight packages under [Packages](#packages). Any other provider has no 1.1.0 package in the Ekom.Payments repository. Convert it as described in [Convert a custom payment provider](#convert-a-custom-payment-provider), or ask its author.
@@ -150,7 +161,7 @@ Until a provider is converted, it keeps working through a bridge in `Ekom.Paymen
 
 ## Roll back
 
-The upgrade only adds tables: `EkomOrderPayments`, `EkomOrderPaymentTransactions` and `EkomOrderPaymentMigration`. The old payment tables are not changed, so the previous versions of Ekom and Ekom.Payments run against the same database. Payments recorded while the new version ran exist only in the new tables, and the old version does not see them.
+Rolling back the packages leaves the upgraded order totals and corrected statuses in place. Restoring the previous database values requires the backup. The payment history import adds three tables, `EkomOrderPayments`, `EkomOrderPaymentTransactions` and `EkomOrderPaymentMigration`. The old payment tables are not changed, so the previous versions of Ekom and Ekom.Payments run against the same database. Payments recorded while the new version ran exist only in the new tables, and the old version does not see them.
 
 ## What Ekom does not do for you
 

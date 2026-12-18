@@ -15,7 +15,7 @@ namespace Ekom.Tests.Tests;
 
 public sealed class OrderPerformanceMigrationPlanTests
 {
-    private const string FinalState = "lookup-indexes-v1";
+    private const string FinalState = "order-total-precision-v1";
     private const string StateKey = "Umbraco.Core.Upgrader.State+Ekom";
 
 #if NET8_0
@@ -37,6 +37,7 @@ public sealed class OrderPerformanceMigrationPlanTests
         yield return new object[] { "native-reservations-v1" };
         yield return new object[] { "orders-indexes-v1" };
         yield return new object[] { "order-performance-indexes-v1" };
+        yield return new object[] { "lookup-indexes-v1" };
     }
 
     [Theory]
@@ -50,7 +51,7 @@ public sealed class OrderPerformanceMigrationPlanTests
 #if NET10_0
             "3",
 #endif
-            "native-reservations-v1", "orders-indexes-v1", "order-performance-indexes-v1", FinalState,
+            "native-reservations-v1", "orders-indexes-v1", "order-performance-indexes-v1", "lookup-indexes-v1", FinalState,
         };
         var actual = new List<string> { initialState };
         var state = initialState;
@@ -85,8 +86,12 @@ public sealed class OrderPerformanceMigrationPlanTests
 
         // Sites already on the performance-index state pick the lookup indexes up as one further step.
         var lookup = Assert.IsType<MigrationPlan.Transition>(plan.Transitions["order-performance-indexes-v1"]);
-        Assert.Equal(FinalState, lookup.TargetState);
+        Assert.Equal("lookup-indexes-v1", lookup.TargetState);
         Assert.Equal(MigrationType("MigrationEnsureLookupIndexes"), lookup.MigrationType);
+
+        var totals = Assert.IsType<MigrationPlan.Transition>(plan.Transitions["lookup-indexes-v1"]);
+        Assert.Equal(FinalState, totals.TargetState);
+        Assert.Equal(MigrationType("MigrationEnsureOrderTotalPrecision"), totals.MigrationType);
     }
 
     [Theory]

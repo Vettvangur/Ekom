@@ -99,6 +99,19 @@ class MigrationEnsureLookupIndexes : MigrationBase
     protected override void Migrate() => _databaseService.EnsureLookupIndexes();
 }
 
+class MigrationEnsureOrderTotalPrecision : MigrationBase
+{
+    private readonly DatabaseService _databaseService;
+
+    public MigrationEnsureOrderTotalPrecision(DatabaseService databaseService, IMigrationContext context)
+        : base(context)
+    {
+        _databaseService = databaseService;
+    }
+
+    protected override void Migrate() => _databaseService.EnsureOrderTotalPrecision();
+}
+
 class EkomMigrationPlan : MigrationPlan
 {
     public const string OrderDataUniqueIndex = "IX_EkomOrders_UniqueId";
@@ -116,6 +129,7 @@ class EkomMigrationPlan : MigrationPlan
         From("native-reservations-v1").To<MigrationEnsureOrderIndexes>("orders-indexes-v1");
         From("orders-indexes-v1").To<MigrationEnsureOrderPerformanceIndexes>("order-performance-indexes-v1");
         From("order-performance-indexes-v1").To<MigrationEnsureLookupIndexes>("lookup-indexes-v1");
+        From("lookup-indexes-v1").To<MigrationEnsureOrderTotalPrecision>("order-total-precision-v1");
     }
 }
 
@@ -168,7 +182,7 @@ class EnsureTablesExist : IComponent
 
             ExecuteMigrationPlan();
         }
-        else if (currentState == "2" || currentState == "native-reservations-v1" || currentState == "orders-indexes-v1" || currentState == "order-performance-indexes-v1")
+        else if (currentState == "2" || currentState == "native-reservations-v1" || currentState == "orders-indexes-v1" || currentState == "order-performance-indexes-v1" || currentState == "lookup-indexes-v1")
         {
             ExecuteMigrationPlan();
         }
