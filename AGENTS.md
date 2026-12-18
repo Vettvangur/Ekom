@@ -18,6 +18,7 @@ This file orients coding agents working in this repository.
 - Ekom AI tests (Umbraco 17/18/19): `dotnet test "Plugins/Ekom.AI.Tests/Ekom.AI.Tests.csproj" -p:EkomAIUmbracoVersion=17` (repeat with `18` and `19`). Packages are `Ekom.AI.U17`, `Ekom.AI.U18` and `Ekom.AI.U19` (no unsuffixed package); they need Umbraco AI of the same major version.
 - Umbraco 19 search tests: `dotnet test "Ekom/Tests/Ekom.U19.Tests/Ekom.U19.Tests.csproj"`
 - Tests (all): `dotnet test "Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj"`
+- Order total migration tests use `EKOM_TEST_SQLSERVER` with a dedicated empty SQL Server database. Run `dotnet test Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj -f net10.0 --filter FullyQualifiedName~OrderTotalMigrationTests` for this fixture. The PR workflow uses an isolated LocalDB database.
 - Tests via site solution: `dotnet test "Ekom Site.sln"`
 - Single test by name: `dotnet test "Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj" --filter "FullyQualifiedName~PriceTests"`
 - Single test by class+method: `dotnet test "Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj" --filter "FullyQualifiedName=Ekom.Tests.Tests.PriceTests.Can_Calculate"`

@@ -83,6 +83,7 @@ static class Registrations
         services.AddTransient<ICheckoutCompletion, CheckoutCompletion>();
         services.AddTransient<LegacyPaymentMigrationService>();
         services.AddHostedService<LegacyPaymentMigrationHostedService>();
+        services.AddHostedService<OrderTotalRepairWorker>();
         // Installed payment provider packages register their own services.
         services.AddEkomPaymentModules(config);
         services.AddTransient<IOrderDiscountCalculationService>(f =>

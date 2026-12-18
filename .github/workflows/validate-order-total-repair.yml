@@ -1,0 +1,40 @@
+name: Validate order total repair
+
+on:
+  pull_request:
+    paths:
+      - 'Ekom/Ekom.Core/Ekom/Services/DatabaseService.OrderTotals.cs'
+      - 'Ekom/Ekom.Core/Ekom/Services/OrderTotalRepairWorker.cs'
+      - 'Ekom/Tests/Ekom.Tests/Tests/OrderTotalMigrationTests.cs'
+      - '.github/workflows/validate-order-total-repair.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  sql-server:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Create an empty SQL Server LocalDB database
+        shell: powershell
+        run: |
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $connection = New-Object System.Data.SqlClient.SqlConnection 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;Database=master'
+          try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = 'CREATE DATABASE EkomOrderTotalTests'
+            $command.ExecuteNonQuery()
+          } finally {
+            $connection.Dispose()
+          }
+      - name: Test the upgrade and background repair
+        env:
+          EKOM_TEST_SQLSERVER: 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;Database=EkomOrderTotalTests;TrustServerCertificate=true'
+        run: dotnet test Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj -f net10.0 --filter FullyQualifiedName~OrderTotalMigrationTests

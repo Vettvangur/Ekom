@@ -97,11 +97,15 @@ The events raised when an order status changes are a separate change in the same
 
 This step also applies to sites already using the current payment packages. On startup, `order-total-precision-v1` changes SQL Server order totals with fewer than two decimal places to `decimal(22,4)`. The extra digits preserve the range of the old `decimal(18,0)` column. New installations use the same precision. SQLite already retains fractions.
 
-Back up the database and test the upgrade on a copy first. The migration holds a schema lock while it changes the column, recovers totals and rebuilds affected Ekom indexes in one transaction. Allow maintenance time on large stores. If a custom index blocks the change, the transaction rolls back. Script that index, remove it before retrying and recreate it afterwards.
+Back up the database and test the upgrade on a copy first. The migration holds a schema lock while it changes the column and rebuilds affected Ekom indexes. It also records the original precision and the highest existing order reference in `EkomOrderTotalRepair`. Startup does not read historical order JSON. Allow maintenance time on large stores. If a custom index blocks the change, the transaction rolls back. Script that index, remove it before retrying and recreate it afterwards.
+
+Once the application has started, a background worker checks up to 50 orders per transaction, waiting one second between batches. It stops at the recorded reference. Each transaction saves `LastReferenceId` with its changes, so another instance or a restarted site can continue safely. When `LastReferenceId` reaches `ThroughReferenceId`, the work is complete. Fresh installs, SQLite sites and databases that finished the original synchronous upgrade have no queued work.
+
+The worker retries lock timeouts, command timeouts and deadlocks up to three times with increasing delays. If a batch still fails, it logs the error and resumes at the next startup. If an earlier release timed out during the schema transaction and rolled it back, the upgrade runs again on startup and queues the repair.
 
 For historical orders, Ekom restores `OrderInfo.ChargedAmount.Value` only when it rounds to the stored total at the previous precision. Draft checkouts keep their submitted totals. For example, a saved amount of 100.90 can explain a stored total of 101. An open or closed order marked **Partially paid** changes to **Paid** only when its captures exactly match the recovered total in the same currency and there are no manual, refund or void transactions. The migration leaves the payment records intact and does not replay checkout or send notifications.
 
-After the upgrade, compare the order list, order details and captured amount for a previously affected order. Review any remaining discrepancies against the provider records. A missing or inconsistent snapshot cannot establish how much the customer owed.
+After the worker finishes, compare the order list, order details and captured amount for a previously affected order. Review any remaining discrepancies against the provider records. A missing or inconsistent snapshot cannot establish how much the customer owed.
 
 ## Before you start
 
