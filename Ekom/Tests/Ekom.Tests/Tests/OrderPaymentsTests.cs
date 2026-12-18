@@ -85,6 +85,29 @@ public sealed class OrderPaymentsTests
         Assert.Equal(PaymentStatus.PartiallyPaid, PaymentStatusCalculator.Calculate(captures, 100m));
     }
 
+    [Theory]
+    [InlineData(100.90, PaymentStatus.Paid)]
+    [InlineData(100.89, PaymentStatus.PartiallyPaid)]
+    public async Task EuroPaymentUsesThePersistedFractionalTotal(decimal captured, PaymentStatus expected)
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(totalAmount: 100.90m);
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId) with { Amount = captured, Currency = "EUR" });
+
+        var result = await fixture.Payments.RecordAsync(new PaymentTransaction
+        {
+            PaymentId = payment.PaymentId,
+            Type = PaymentTransactionType.Captured,
+            TransactionId = "EUR-1",
+        });
+
+        using var db = fixture.Factory.GetDatabase();
+        var order = await db.OrderData.SingleAsync();
+        Assert.Equal(100.90m, order.TotalAmount);
+        Assert.Equal(expected, result.PaymentStatus);
+        Assert.Equal(expected, order.Status.PaymentStatus);
+    }
+
     [Fact]
     public async Task FractionalIskCaptureMarksWholeKronaOrderPaidAndPreservesRecordedAmount()
     {

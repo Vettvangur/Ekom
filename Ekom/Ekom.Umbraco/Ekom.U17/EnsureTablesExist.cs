@@ -189,6 +189,31 @@ internal sealed class MigrationEnsureLookupIndexes : MigrationBase
 #endif
 }
 
+#if UMBRACO_18
+internal sealed class MigrationEnsureOrderTotalPrecision : AsyncMigrationBase
+#else
+internal sealed class MigrationEnsureOrderTotalPrecision : MigrationBase
+#endif
+{
+    private readonly DatabaseService _databaseService;
+
+    public MigrationEnsureOrderTotalPrecision(DatabaseService databaseService, IMigrationContext context)
+        : base(context)
+    {
+        _databaseService = databaseService;
+    }
+
+#if UMBRACO_18
+    protected override Task MigrateAsync()
+    {
+        _databaseService.EnsureOrderTotalPrecision();
+        return Task.CompletedTask;
+    }
+#else
+    protected override void Migrate() => _databaseService.EnsureOrderTotalPrecision();
+#endif
+}
+
 internal sealed class EkomMigrationPlan : MigrationPlan
 {
     public EkomMigrationPlan()
@@ -206,6 +231,7 @@ internal sealed class EkomMigrationPlan : MigrationPlan
         From("native-reservations-v1").To<MigrationEnsureOrderIndexes>("orders-indexes-v1");
         From("orders-indexes-v1").To<MigrationEnsureOrderPerformanceIndexes>("order-performance-indexes-v1");
         From("order-performance-indexes-v1").To<MigrationEnsureLookupIndexes>("lookup-indexes-v1");
+        From("lookup-indexes-v1").To<MigrationEnsureOrderTotalPrecision>("order-total-precision-v1");
     }
 }
 
@@ -260,7 +286,7 @@ internal sealed class EnsureTablesExist : IAsyncComponent
             _logger.LogInformation("Running Ekom warehouse stock migration.");
             await ExecuteMigrationPlanAsync().ConfigureAwait(false);
         }
-        else if (currentState == "3" || currentState == "native-reservations-v1" || currentState == "orders-indexes-v1" || currentState == "order-performance-indexes-v1")
+        else if (currentState == "3" || currentState == "native-reservations-v1" || currentState == "orders-indexes-v1" || currentState == "order-performance-indexes-v1" || currentState == "lookup-indexes-v1")
         {
             await ExecuteMigrationPlanAsync().ConfigureAwait(false);
         }

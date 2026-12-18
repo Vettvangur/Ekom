@@ -60,6 +60,25 @@ public sealed class OrderPerformanceIndexMigrationTests
     }
 
     [Fact]
+    public void OrderTotalMappingPreservesFractionsAndSqliteNeedsNoTableRewrite()
+    {
+        using var fixture = new Fixture();
+        fixture.Service.CreateTables();
+        using var db = fixture.Factory.GetDatabase();
+        var column = db.MappingSchema.GetEntityDescriptor(typeof(OrderData)).Columns.Single(x => x.ColumnName == nameof(OrderData.TotalAmount));
+        Assert.Equal(22, column.Precision);
+        Assert.Equal(4, column.Scale);
+        db.Insert(new OrderData { UniqueId = Guid.NewGuid(), OrderStatusCol = "ReadyForDispatch", TotalAmount = 100.90m });
+        var schema = fixture.Schema();
+
+        fixture.Service.EnsureOrderTotalPrecision();
+        fixture.Service.EnsureOrderTotalPrecision();
+
+        Assert.Equal(schema, fixture.Schema());
+        Assert.Equal(100.90m, db.OrderData.Single().TotalAmount);
+    }
+
+    [Fact]
     public void StatusColumnsUpgradeLegacySqliteTableIdempotently()
     {
         using var fixture = new Fixture();
