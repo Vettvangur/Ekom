@@ -72,12 +72,17 @@ internal sealed partial class CheckoutPaymentAttemptService : IOrderManagerLockS
         var orderKey = orderId.ToString();
         var receipts = await db.GetTable<StockReservationData>()
             .Where(x => x.OrderId == orderKey || ids.Contains(x.Id)).OrderBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
-        var paid = await IsPaidOrCompletedAsync(db, data, ct).ConfigureAwait(false);
+        // A capture can precede the legacy PaidDate and stock receipt. Release Lock resets
+        // checkout for a new payment, so it cannot be used to recover a paid draft.
+        var paidDraft = data.Status is { OrderStatus: Models.Orders.OrderStatus.Draft, PaymentStatus: Models.Orders.PaymentStatus.Paid };
+        var paid = paidDraft || await IsPaidOrCompletedAsync(db, data, ct).ConfigureAwait(false);
         var giftcardRecovery = await db.GetTable<GiftcardReservationRecoveryData>().Where(x => x.OrderId == orderId)
             .OrderBy(x => x.AttemptId).ToListAsync(ct).ConfigureAwait(false);
         var giftcardRecoveryRequired = giftcardRecovery.Any(x => x.State is GiftcardReservationRecoveryState.Pending or GiftcardReservationRecoveryState.Unresolved);
         var reason = giftcardRecoveryRequired ? "Gift-card reservation effects require dedicated gift-card recovery. Reconcile or release the recorded claims before unlocking checkout." : (operation?.ActiveAttemptId != null && attempt == null
-            ? "Checkout history is missing. Contact support before unlocking this order." : chain.Error) ?? (paid || chain.Snapshots.Any(snapshot => snapshot.State == CheckoutPaymentAttemptState.Completed)
+            ? "Checkout history is missing. Contact support before unlocking this order." : chain.Error) ?? (paidDraft
+            ? "Payment was recorded. Open order is blocked while checkout is locked. Check the payment attempt and activity log before reconciling the lock. Do not request another payment."
+            : paid || chain.Snapshots.Any(snapshot => snapshot.State == CheckoutPaymentAttemptState.Completed)
             ? "This order has already been paid or completed and cannot be unlocked."
             : receipts.Any(x => x.State == StockReservationState.Consumed)
                 ? "Stock has already been used to complete this order. Check the order before unlocking it."

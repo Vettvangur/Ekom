@@ -1,4 +1,5 @@
 using Ekom.Events;
+using Ekom.Exceptions;
 using Ekom.Models;
 using Ekom.Models.Orders;
 using Ekom.Models.Payments;
@@ -7,6 +8,8 @@ using LinqToDB;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using System.Data;
+using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 
@@ -90,6 +93,10 @@ internal sealed class OrderPaymentService : IOrderPayments
         if (transaction.Type == PaymentTransactionType.Manual)
             throw new ArgumentException("Manual payment status changes are made through the order state service.", nameof(transaction));
 
+        // Finish committing a verified capture or authorization even if the browser goes away
+        // during COMMIT. Earlier reads and writes can still be cancelled and rolled back.
+        var checkout = ShouldComplete(transaction.Type, transaction.SkipCheckoutCompletion);
+        var completionToken = checkout ? CancellationToken.None : ct;
         OrderPayment payment;
         OrderPaymentTransaction row;
         PaymentStatus? previousStatus = null;
@@ -113,12 +120,10 @@ internal sealed class OrderPaymentService : IOrderPayments
             {
                 // The same provider callback delivered again: nothing new is stored. If the first
                 // delivery stopped before the order was completed, this one finishes the job.
-                await dbTransaction.CommitAsync(ct).ConfigureAwait(false);
-                var completedOnRetry = await CompleteCheckoutAsync(payment, existing.Type, transaction.SkipCheckoutCompletion, ct).ConfigureAwait(false);
-                var statusOnRetry = completedOnRetry
-                    ? await ReapplyStatusAfterCompletionAsync(payment.OrderUniqueId, ct).ConfigureAwait(false)
-                    : order?.Status.PaymentStatus;
-                return new PaymentRecordResult(false, statusOnRetry, existing, completedOnRetry);
+                var retryCheckout = ShouldComplete(existing.Type, transaction.SkipCheckoutCompletion);
+                await dbTransaction.CommitAsync(retryCheckout ? CancellationToken.None : ct).ConfigureAwait(false);
+                return await FinishCheckoutAsync(payment, existing, order?.Status.PaymentStatus, recorded: false,
+                    retryCheckout, ct).ConfigureAwait(false);
             }
 
             var now = DateTime.UtcNow;
@@ -169,7 +174,7 @@ internal sealed class OrderPaymentService : IOrderPayments
                 }, token: ct).ConfigureAwait(false);
             }
 
-            await dbTransaction.CommitAsync(ct).ConfigureAwait(false);
+            await dbTransaction.CommitAsync(completionToken).ConfigureAwait(false);
         }
 
         _cache.Remove(payment.OrderUniqueId);
@@ -180,28 +185,111 @@ internal sealed class OrderPaymentService : IOrderPayments
             row.Type, payment.OrderNumber, payment.OrderUniqueId, payment.PaymentId, payment.ProviderName, row.Amount, row.Currency,
             row.TransactionId, status);
 
-        await OrderEvents.OnPaymentRecordedAsync(this, new PaymentRecordedEventArgs
+        // A browser redirect can disappear as soon as the provider confirms payment. After commit
+        // keep awaiting the work in this scope, but don't let RequestAborted interrupt it.
+        try
         {
-            Payment = payment,
-            Transaction = row,
-            PreviousPaymentStatus = previousStatus,
-            PaymentStatus = status,
-        }, ct).ConfigureAwait(false);
-        if (changedOrder != null)
-            await OrderEvents.RaiseStatusChangesAsync(this, changedOrder, statusesBefore, ct).ConfigureAwait(false);
+            await OrderEvents.OnPaymentRecordedAsync(this, new PaymentRecordedEventArgs
+            {
+                Payment = payment,
+                Transaction = row,
+                PreviousPaymentStatus = previousStatus,
+                PaymentStatus = status,
+            }, completionToken).ConfigureAwait(false);
+            if (changedOrder != null)
+                await OrderEvents.RaiseStatusChangesAsync(this, changedOrder, statusesBefore, completionToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (checkout)
+        {
+            await LogCheckoutAsync(payment, "Payment recorded but a payment or status handler failed before checkout.", ex).ConfigureAwait(false);
+            throw;
+        }
 
         if (amountMismatch != null)
         {
             await RaiseReviewAsync(payment, "amount-mismatch", "Paid amount differs from the order total", amountMismatch).ConfigureAwait(false);
         }
 
-        var completed = await CompleteCheckoutAsync(payment, row.Type, transaction.SkipCheckoutCompletion, ct).ConfigureAwait(false);
-        if (completed)
+        return await FinishCheckoutAsync(payment, row, status, recorded: true, checkout, ct).ConfigureAwait(false);
+    }
+
+    private static bool ShouldComplete(PaymentTransactionType type, bool skip)
+        => !skip && type is PaymentTransactionType.Captured or PaymentTransactionType.Authorized;
+
+    private async Task<PaymentRecordResult> FinishCheckoutAsync(OrderPayment payment, OrderPaymentTransaction row,
+        PaymentStatus? status, bool recorded, bool checkout, CancellationToken requestToken)
+    {
+        var result = new PaymentRecordResult(recorded, status, row);
+        if (!checkout) return result;
+
+        var action = recorded ? "Checkout" : "Checkout retry";
+        var completed = false;
+        try
         {
-            status = await ReapplyStatusAfterCompletionAsync(payment.OrderUniqueId, ct).ConfigureAwait(false) ?? status;
+            completed = await CompleteCheckoutAsync(payment, CancellationToken.None).ConfigureAwait(false);
+            if (!completed) return result;
+
+            status = await ReapplyStatusAfterCompletionAsync(payment.OrderUniqueId, CancellationToken.None).ConfigureAwait(false) ?? status;
+        }
+        catch (Exception ex)
+        {
+            var message = completed
+                ? $"{action} completed but refreshing the payment status failed."
+                : $"{action} failed after payment was recorded.";
+            await LogCheckoutAsync(payment, message, ex).ConfigureAwait(false);
+            throw;
         }
 
-        return new PaymentRecordResult(true, status, row, completed);
+        if (requestToken.IsCancellationRequested || !recorded)
+        {
+            var message = requestToken.IsCancellationRequested
+                ? $"{action} completed even though the payment request was cancelled."
+                : "Checkout completed on retry using the existing payment.";
+            await LogCheckoutAsync(payment, message).ConfigureAwait(false);
+        }
+        return result with { PaymentStatus = status, CheckoutCompleted = true };
+    }
+
+    private async Task LogCheckoutAsync(OrderPayment payment, string message, Exception? failure = null)
+    {
+        // Never copy provider payloads, customer data or arbitrary exception messages into Manager.
+        if (failure != null)
+        {
+            var reason = failure switch
+            {
+                CheckoutConflictException { Reason: CheckoutConflictReason.PaymentReview } => "The payment attempt requires review. Check the checkout lock and payment attempts.",
+                CheckoutConflictException { Reason: CheckoutConflictReason.Busy } => "Another checkout operation holds the lock.",
+                CheckoutConflictException conflict => $"Checkout conflict ({conflict.Reason}).",
+                NotEnoughStockException => "Insufficient stock.",
+                DbException => "A database operation failed.",
+                OperationCanceledException => "A checkout operation was cancelled.",
+                _ => "Check the application logs for details.",
+            };
+            message += $" {reason} Error: {failure.GetType().Name}.";
+        }
+
+        message += $" {PaymentReferences(payment)}";
+
+        try
+        {
+            await using var db = _factory.GetDatabase();
+            await db.InsertAsync(new OrderActivityLog
+            {
+                UniqueID = Guid.NewGuid(),
+                Key = payment.OrderUniqueId,
+                Date = DateTime.Now,
+                UserName = "Ekom",
+                LogType = failure == null ? OrderActivityLogType.Success : OrderActivityLogType.Alert,
+                Log = message,
+            }, token: CancellationToken.None).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Diagnostics must not change the payment outcome or mask a checkout failure.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            _logger.LogError(ex, "Could not save checkout activity for order {OrderId}, payment {PaymentId}: {CheckoutActivity}",
+                payment.OrderUniqueId, payment.PaymentId, message);
+        }
     }
 
     /// <summary>
@@ -276,9 +364,8 @@ internal sealed class OrderPaymentService : IOrderPayments
     /// A captured or authorized payment completes the checkout of an order that is still waiting for its
     /// payment. The legacy status check makes this safe to call again for a repeated callback.
     /// </summary>
-    private async Task<bool> CompleteCheckoutAsync(OrderPayment payment, PaymentTransactionType type, bool skip, CancellationToken ct)
+    private async Task<bool> CompleteCheckoutAsync(OrderPayment payment, CancellationToken ct)
     {
-        if (skip || type is not (PaymentTransactionType.Captured or PaymentTransactionType.Authorized)) return false;
         var completion = _services?.GetService(typeof(ICheckoutCompletion)) as ICheckoutCompletion;
         if (completion == null) return false;
 
@@ -373,7 +460,15 @@ internal sealed class OrderPaymentService : IOrderPayments
             $"{outcome}. Order number: {payment.OrderNumber}; Amount: {row.Amount} {row.Currency}; Payment provider: {payment.ProviderName}");
         if (!string.IsNullOrWhiteSpace(row.TransactionId)) message += $"; Transaction ID: {row.TransactionId}";
         if (!string.IsNullOrWhiteSpace(row.Message)) message += $"; {row.Message}";
-        return message + $"; PaymentId: {payment.PaymentId}.";
+        return message + $"; {PaymentReferences(payment)}";
+    }
+
+    private static string PaymentReferences(OrderPayment payment)
+    {
+        var references = $"PaymentId: {payment.PaymentId}.";
+        if (payment.AttemptId is Guid attemptId) references += $" AttemptId: {attemptId}.";
+        if (Activity.Current is { } activity) references += $" TraceId: {activity.TraceId}.";
+        return references;
     }
 
     public async Task<OrderPayment?> GetAsync(Guid paymentId, CancellationToken ct = default)
