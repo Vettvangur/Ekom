@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using System.Diagnostics;
 using Xunit;
 
 namespace Ekom.Tests.Tests;
@@ -438,6 +439,114 @@ public sealed class OrderPaymentsTests
         Assert.NotNull(view.Current.CapturedUtc);
     }
 
+    [Theory]
+    [InlineData(PaymentTransactionType.Captured, false)]
+    [InlineData(PaymentTransactionType.Authorized, false)]
+    [InlineData(PaymentTransactionType.Captured, true)]
+    public async Task DisconnectAfterRecordingDoesNotInterruptCheckout(PaymentTransactionType type, bool retry)
+    {
+        using var fixture = new Fixture();
+        using var request = new CancellationTokenSource();
+        using var trace = new Activity("Payment callback");
+        trace.Start();
+        var orderId = fixture.AddOpenOrder(legacyStatus: "WaitingForPayment");
+        var attemptId = Guid.NewGuid();
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId) with { AttemptId = attemptId });
+        var transaction = new PaymentTransaction { PaymentId = payment.PaymentId, Type = type };
+        await fixture.PrepareAttemptAsync(orderId, attemptId);
+        if (retry)
+        {
+            await fixture.Payments.RecordAsync(transaction with { SkipCheckoutCompletion = true });
+            fixture.Completion.OnCompleting = request.Cancel;
+        }
+
+        Task Disconnect(object sender, PaymentRecordedEventArgs args, CancellationToken ct)
+        {
+            if (args.Payment.PaymentId == payment.PaymentId)
+            {
+                request.Cancel();
+                ct.ThrowIfCancellationRequested();
+            }
+            return Task.CompletedTask;
+        }
+
+        OrderEvents.PaymentRecordedAsync += Disconnect;
+        PaymentRecordResult result;
+        try
+        {
+            result = await fixture.Payments.RecordAsync(transaction, request.Token);
+        }
+        finally
+        {
+            OrderEvents.PaymentRecordedAsync -= Disconnect;
+        }
+
+        Assert.True(request.IsCancellationRequested);
+        Assert.Equal(!retry, result.Recorded);
+        Assert.True(result.CheckoutCompleted);
+        Assert.Equal(type == PaymentTransactionType.Captured ? PaymentStatus.Paid : PaymentStatus.Authorized, result.PaymentStatus);
+        Assert.False((await fixture.Payments.RecordAsync(transaction)).CheckoutCompleted);
+        Assert.Single(fixture.Completion.Calls);
+        await AssertCompletedAfterDisconnectAsync(fixture, type, payment.PaymentId, attemptId, trace.TraceId);
+    }
+
+    private static async Task AssertCompletedAfterDisconnectAsync(Fixture fixture, PaymentTransactionType type,
+        Guid paymentId, Guid attemptId, ActivityTraceId traceId)
+    {
+        using var db = fixture.Factory.GetDatabase();
+        Assert.Equal(OrderStatus.Open, (await db.OrderData.SingleAsync()).Status.OrderStatus);
+        Assert.Equal(CheckoutPaymentAttemptState.Completed, (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
+        Assert.Null((await db.GetTable<CheckoutPaymentOperationData>().SingleAsync()).Owner);
+        Assert.Equal(1, await db.OrderPaymentTransactions.CountAsync(x => x.TypeCol == type.ToString()));
+        var logs = await db.OrderActivityLog.ToListAsync();
+        Assert.Equal(2, logs.Count);
+        Assert.Single(logs, x => x.Log.Contains("request was cancelled", StringComparison.Ordinal));
+        Assert.All(logs, entry =>
+        {
+            Assert.Equal(OrderActivityLogType.Success, entry.LogType);
+            Assert.Contains(paymentId.ToString(), entry.Log, StringComparison.Ordinal);
+            Assert.Contains(attemptId.ToString(), entry.Log, StringComparison.Ordinal);
+            Assert.Contains(traceId.ToString(), entry.Log, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task CancellationBeforeRecordingDoesNotStoreACapture()
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(legacyStatus: "WaitingForPayment");
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId));
+        var capture = new PaymentTransaction { PaymentId = payment.PaymentId, Type = PaymentTransactionType.Captured };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Payments.RecordAsync(capture, new CancellationToken(true)));
+
+        using var db = fixture.Factory.GetDatabase();
+        Assert.Empty(fixture.Completion.Calls);
+        Assert.False(await db.OrderPaymentTransactions.AnyAsync(x => x.TypeCol == "Captured"));
+        Assert.Empty(await db.OrderActivityLog.ToListAsync());
+    }
+
+    [Fact]
+    public async Task BlockedRetryRecordsReviewReasonWithoutLeakingExceptionDetails()
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(legacyStatus: "WaitingForPayment");
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId) with { AttemptId = Guid.NewGuid() });
+        var capture = new PaymentTransaction { PaymentId = payment.PaymentId, Type = PaymentTransactionType.Captured };
+        await fixture.Payments.RecordAsync(capture with { SkipCheckoutCompletion = true });
+        var conflict = new CheckoutConflictException(CheckoutConflictReason.PaymentReview, "sensitive provider data");
+        fixture.Completion.OnCompleting = () => throw conflict;
+
+        Assert.Same(conflict, await Assert.ThrowsAsync<CheckoutConflictException>(() => fixture.Payments.RecordAsync(capture)));
+
+        using var db = fixture.Factory.GetDatabase();
+        var alert = Assert.Single(await db.OrderActivityLog.ToListAsync(), x => x.LogType == OrderActivityLogType.Alert);
+        Assert.Contains("retry", alert.Log, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("review", alert.Log, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(payment.PaymentId.ToString(), alert.Log, StringComparison.Ordinal);
+        Assert.DoesNotContain("sensitive", alert.Log, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RepeatedCaptureCompletesCheckoutWhenTheFirstDeliveryDidNot()
     {
@@ -455,6 +564,9 @@ public sealed class OrderPaymentsTests
         Assert.True(repeated.CheckoutCompleted);
         using var db = fixture.Factory.GetDatabase();
         Assert.Equal(1, await db.OrderPaymentTransactions.CountAsync(x => x.TypeCol == "Captured"));
+        var logs = await db.OrderActivityLog.ToListAsync();
+        Assert.Contains(logs, x => x.LogType == OrderActivityLogType.Alert && x.Log.Contains("InvalidOperationException", StringComparison.Ordinal));
+        Assert.Contains(logs, x => x.LogType == OrderActivityLogType.Success && x.Log.Contains("completed on retry", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -513,6 +625,29 @@ public sealed class OrderPaymentsTests
         Assert.Equal(CheckoutPaymentAttemptState.Completed, attempt.State);
         Assert.NotNull(attempt.ClosedUtc);
         Assert.Contains(attempt.AttemptId.ToString(), log.Log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ManagerExplainsWhyALockedPaidDraftCannotBeOpenedOrResetForPayment()
+    {
+        using var fixture = new Fixture();
+        var orderId = fixture.AddOpenOrder(legacyStatus: "WaitingForPayment");
+        var attemptId = Guid.NewGuid();
+        await fixture.PrepareAttemptAsync(orderId, attemptId);
+        var payment = await fixture.Payments.CreateAsync(fixture.NewPayment(orderId) with { AttemptId = attemptId });
+        await fixture.Payments.RecordAsync(new PaymentTransaction
+        {
+            PaymentId = payment.PaymentId, Type = PaymentTransactionType.Captured, SkipCheckoutCompletion = true,
+        });
+        using var db = fixture.Factory.GetDatabase();
+        await db.GetTable<CheckoutPaymentOperationData>().Where(x => x.OrderId == orderId).Set(x => x.Owner, "busy").UpdateAsync();
+        Assert.Null((await db.OrderData.SingleAsync()).PaidDate);
+
+        var locked = await CheckoutPaymentAttemptService.ReadManagerLockStatusAsync(db, orderId, CancellationToken.None);
+        Assert.True(locked.PaymentOperationLocked);
+        Assert.False(locked.CanRelease);
+        Assert.Null(locked.ReleaseToken);
+        Assert.Contains("Open order", locked.ReleaseUnavailableReason, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -930,7 +1065,7 @@ public sealed class OrderPaymentsTests
             States = new OrderStateService(Factory, configuration, access.Object, _cache, _attempts, http, handlers, security);
         }
 
-        public async Task FailCompletionAsync(Guid orderId, Guid attemptId)
+        public async Task PrepareAttemptAsync(Guid orderId, Guid attemptId)
         {
             using var db = Factory.GetDatabase();
             var order = await db.OrderData.SingleAsync(x => x.UniqueId == orderId);
@@ -943,6 +1078,13 @@ public sealed class OrderPaymentsTests
                 SubmittedOrderInfo = order.OrderInfo,
                 SubmittedOrderData = System.Text.Json.JsonSerializer.Serialize(order),
             });
+            Completion.Attempts = _attempts;
+        }
+
+        public async Task FailCompletionAsync(Guid orderId, Guid attemptId)
+        {
+            await PrepareAttemptAsync(orderId, attemptId);
+            using var db = Factory.GetDatabase();
             await Assert.ThrowsAsync<InvalidOperationException>(() => _attempts.CompleteAsync(orderId, attemptId,
                 () => throw new InvalidOperationException("Paid completion failed")));
             Assert.Equal(CheckoutPaymentAttemptState.CompletionPending, (await db.GetTable<CheckoutPaymentAttemptData>().SingleAsync()).State);
@@ -996,6 +1138,8 @@ public sealed class OrderPaymentsTests
         public DatabaseFactory Factory { get; set; } = null!;
         public List<(Guid OrderId, Guid? AttemptId)> Calls { get; } = [];
         public bool Fail { get; set; }
+        public Action? OnCompleting { get; set; }
+        public CheckoutPaymentAttemptService? Attempts { get; set; }
 
         /// <summary>The payment's checkout attempt was released before the payment arrived.</summary>
         public bool NeedsReconciliation { get; set; }
@@ -1004,6 +1148,16 @@ public sealed class OrderPaymentsTests
         {
             if (Fail) throw new InvalidOperationException("Checkout completion failed.");
             if (NeedsReconciliation) return false;
+            if (Attempts != null)
+                return await Attempts.CompleteAsync(orderId, attemptId, () => OpenAsync(orderId, attemptId, ct), ct);
+            await OpenAsync(orderId, attemptId, ct);
+            return true;
+        }
+
+        private async Task OpenAsync(Guid orderId, Guid? attemptId, CancellationToken ct)
+        {
+            OnCompleting?.Invoke();
+            ct.ThrowIfCancellationRequested();
             Calls.Add((orderId, attemptId));
             await using var db = Factory.GetDatabase();
             // Like the real completion: the order opens and the legacy status marks it paid.
@@ -1012,7 +1166,6 @@ public sealed class OrderPaymentsTests
                 .Set(x => x.OrderStateCol, nameof(OrderStatus.Open))
                 .Set(x => x.PaymentStateCol, nameof(PaymentStatus.Paid))
                 .UpdateAsync(ct);
-            return true;
         }
     }
 }

@@ -217,8 +217,9 @@ If someone else changed the order while you had it open, the change is refused. 
 
 If the order's checkout is locked, the status change is refused with a message instead of an error page, and the saved status is shown again. Changing the status does not release the lock.
 
-- If the message says checkout is locked: open the order, confirm with the payment provider that no payment is being processed, then use **Release Lock** (see [Checkout lock and manual recovery](#checkout-lock-and-manual-recovery)). Read its warnings, then try the status change again.
-- If the message says the payment needs review or checkout has completed: check the payment and the order first. Do not release the lock or retry without checking.
+- For a **Draft / Paid** order, check **Checkout is locked → Technical details**. A pending completion can be [opened manually](#open-a-paid-draft) once checkout has given up ownership and Ekom can match the capture to the attempt. If ownership remains or reconciliation is required, give support the attempt ID and the trace ID from the activity log. **Release Lock** is disabled for paid drafts.
+- For an unpaid order, check that the previous checkout has stopped and the provider has no payment in progress before using [Release Lock](#checkout-lock-and-manual-recovery).
+- If the payment needs review or checkout has completed, verify the payment and the order before taking further action.
 
 For developers: the status endpoint returns HTTP `409 Conflict` with the message in this case.
 

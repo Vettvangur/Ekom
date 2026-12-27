@@ -324,7 +324,9 @@ When your callback looks up a payment, use the gateway's exact payment reference
 
 A payment provider verifies the gateway's callback and records the outcome with `IOrderPayments.RecordAsync`. When it records a `Captured` or `Authorized` transaction and the order status is still `WaitingForPayment`, Ekom completes the order. Providers do not call completion themselves. See [Payments](payments.md).
 
-Recording a payment writes a `Success` entry to the order activity log and an Information entry to the application log, in the same database transaction as the payment. Both start with the order number and include the amount, currency, provider name, the gateway's transaction ID and the payment ID. A later failure in completion does not remove them.
+Ekom saves the payment and its `Success` activity entry in the same database transaction. The entry includes the order number, amount, currency, provider, transaction ID, payment ID and, when available, the checkout attempt ID and request trace ID. Use the trace ID to find the request in the application logs.
+
+Once Ekom starts committing a capture or authorization that triggers checkout, cancelling the HTTP request no longer cancels completion. Ekom awaits the payment events, checkout and final payment status update in the same request scope. The activity log records completion after a cancelled request, successful retries and failures, including checkout lock conflicts. A failed callback can still mean that payment succeeded. Check the recorded payment before requesting another one.
 
 If the gateway sends the same callback twice, the payment is stored once. If the first callback stopped before the order was completed, the second one finishes the completion.
 
