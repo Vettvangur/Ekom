@@ -119,6 +119,7 @@ The gateway packages need Ekom 1.2 or later. A gateway that has no package can b
 | [Ekom.AI](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.AI) | Read-only order tools for Umbraco AI agents and Copilot (Umbraco 17+) |
 | [Ekom.Brevo](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Brevo) | Brevo contacts, email subscriptions, completed orders and transactional email (Umbraco 17+) |
 | [Ekom.Klaviyo](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Klaviyo) | Order events and catalog synchronization with Klaviyo |
+| [Ekom.Leiftur](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Leiftur) | Completed orders and SMS marketing consent sent to Leiftur (Umbraco 17+) |
 | [Ekom.Mailchimp](https://github.com/Vettvangur/Ekom/tree/Ekom/Plugins/Ekom.Mailchimp) | Mailchimp audience tags, subscriptions, purchase tracking and transactional messages |
 | [Ekom.Printer](https://github.com/Vettvangur/Ekom/tree/Ekom/Ekom/Printing/Ekom.Printer) | Automatic picking-slip printing through a [Windows agent](https://github.com/Vettvangur/Ekom/tree/Ekom/Ekom/Printing/Ekom.Printer.Agent) |
 

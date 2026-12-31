@@ -1,0 +1,28 @@
+name: validate-ekom-leiftur
+
+on:
+  pull_request:
+    paths:
+      - 'Plugins/Ekom.Leiftur/**'
+      - 'Plugins/Ekom.Leiftur.Tests/**'
+      - '.github/workflows/*ekom-leiftur*.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        umbraco: [17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Test Leiftur integration
+        run: dotnet test Plugins/Ekom.Leiftur.Tests/Ekom.Leiftur.Tests.csproj -c Release -p:LeifturUmbracoVersion=${{ matrix.umbraco }}

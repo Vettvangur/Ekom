@@ -4,7 +4,7 @@ This file orients coding agents working in this repository.
 
 ## Scope
 - Repo root: `D:\Ekom\Ekom`
-- Plugins: `Plugins/Ekom.Algolia`, `Plugins/Ekom.Klaviyo`, `Plugins/Ekom.Mailchimp`, `Plugins/Ekom.Brevo`, and `Plugins/Ekom.AI`
+- Plugins: `Plugins/Ekom.Algolia`, `Plugins/Ekom.Klaviyo`, `Plugins/Ekom.Mailchimp`, `Plugins/Ekom.Brevo`, `Plugins/Ekom.Leiftur`, and `Plugins/Ekom.AI`
 - Tests live in: `Ekom/Tests/Ekom.Tests`
 - Solutions: `Ekom Build.sln`, `Ekom Site.sln`
 
@@ -15,6 +15,7 @@ This file orients coding agents working in this repository.
 - Build plugin only: `dotnet build "Plugins/Ekom.Klaviyo/Ekom.Klaviyo.csproj"`
 - Pack plugin: `dotnet pack "Plugins/Ekom.Klaviyo/Ekom.Klaviyo.csproj"`
 - Brevo tests (Umbraco 17/18/19): `dotnet test "Plugins/Ekom.Brevo.Tests/Ekom.Brevo.Tests.csproj" -p:BrevoUmbracoVersion=17` (repeat with `18` and `19`). Brevo supports Umbraco 17+ only.
+- Leiftur tests (Umbraco 17/18/19): `dotnet test "Plugins/Ekom.Leiftur.Tests/Ekom.Leiftur.Tests.csproj" -p:LeifturUmbracoVersion=17` (repeat with `18` and `19`). Leiftur supports Umbraco 17+ only and depends on the `Leiftur.Client` NuGet package.
 - Ekom AI tests (Umbraco 17/18/19): `dotnet test "Plugins/Ekom.AI.Tests/Ekom.AI.Tests.csproj" -p:EkomAIUmbracoVersion=17` (repeat with `18` and `19`). Packages are `Ekom.AI.U17`, `Ekom.AI.U18` and `Ekom.AI.U19` (no unsuffixed package); they need Umbraco AI of the same major version.
 - Umbraco 19 search tests: `dotnet test "Ekom/Tests/Ekom.U19.Tests/Ekom.U19.Tests.csproj"`
 - Tests (all): `dotnet test "Ekom/Tests/Ekom.Tests/Ekom.Tests.csproj"`
