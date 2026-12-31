@@ -38,6 +38,15 @@
     },
     {
       "type": "linked-versions",
+      "groupName": "Ekom.Leiftur",
+      "components": [
+        "Ekom.Leiftur",
+        "Ekom.Leiftur.U18",
+        "Ekom.Leiftur.U19"
+      ]
+    },
+    {
+      "type": "linked-versions",
       "groupName": "Ekom.AI",
       "components": [
         "Ekom.AI.U17",
@@ -248,6 +257,51 @@
         {
           "type": "xml",
           "path": "Ekom.Brevo.U19.csproj",
+          "xpath": "/Project/PropertyGroup/Version"
+        }
+      ],
+      "skip-changelog": true
+    },
+    "Plugins/Ekom.Leiftur": {
+      "component": "Ekom.Leiftur",
+      "package-name": "Ekom.Leiftur",
+      "include-component-in-tag": true,
+      "release-type": "simple",
+      "initial-version": "1.0.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "Ekom.Leiftur.csproj",
+          "xpath": "/Project/PropertyGroup/Version"
+        }
+      ],
+      "changelog-path": "CHANGELOG.md"
+    },
+    "Plugins/Ekom.Leiftur/U18": {
+      "component": "Ekom.Leiftur.U18",
+      "package-name": "Ekom.Leiftur.U18",
+      "include-component-in-tag": true,
+      "release-type": "simple",
+      "initial-version": "1.0.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "Ekom.Leiftur.U18.csproj",
+          "xpath": "/Project/PropertyGroup/Version"
+        }
+      ],
+      "skip-changelog": true
+    },
+    "Plugins/Ekom.Leiftur/U19": {
+      "component": "Ekom.Leiftur.U19",
+      "package-name": "Ekom.Leiftur.U19",
+      "include-component-in-tag": true,
+      "release-type": "simple",
+      "initial-version": "1.0.0",
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "Ekom.Leiftur.U19.csproj",
           "xpath": "/Project/PropertyGroup/Version"
         }
       ],
