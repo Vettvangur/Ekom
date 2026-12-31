@@ -112,3 +112,19 @@ Logs carry the store alias, a correlation id and the outcome. Phone numbers, nam
 - Refunds and cancellations are not reported.
 - Abandoned carts are not reported; Leiftur has no automation for them yet.
 - There is no settings screen in the backoffice. Configuration is in app settings.
+
+## Validation
+
+```shell
+dotnet test Plugins/Ekom.Leiftur.Tests/Ekom.Leiftur.Tests.csproj
+dotnet test Plugins/Ekom.Leiftur.Tests/Ekom.Leiftur.Tests.csproj -p:LeifturUmbracoVersion=18
+dotnet test Plugins/Ekom.Leiftur.Tests/Ekom.Leiftur.Tests.csproj -p:LeifturUmbracoVersion=19
+```
+
+No Leiftur account is needed for the automated tests. Before production, use a test shop connection to verify a checkout with and without the consent box ticked, and a withdrawal.
+
+## Releases
+
+Release automation uses `Ekom.Leiftur-v*`, `Ekom.Leiftur.U18-v*` and `Ekom.Leiftur.U19-v*` tags. Configure NuGet trusted publishing for the three package IDs and workflows before the first release; without it the publishing workflows fail at the NuGet login.
+
+The three packages share one version through the same linked-version configuration as Brevo. The first release is 1.0.0. Conventional commits that touch `Plugins/Ekom.Leiftur` are picked up by release-please into the shared `chore: release Ekom` PR; merging that PR creates the tags, and the tags trigger the matching publishing workflows. No manual tag push is needed.
